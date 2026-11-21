@@ -129,11 +129,19 @@ func TestDownload416KeepsUncertainPart(t *testing.T) {
 	}
 }
 
-// TestDownloadSkipsExistingDest proves the up-front skip reports path/hash and
-// removes a stale .part.
+// TestDownloadSkipsExistingDest proves the up-front skip reports path/hash,
+// removes a stale .part, and verifies the file's length against the server before
+// trusting it: one HEAD, never a re-download.
 func TestDownloadSkipsExistingDest(t *testing.T) {
+	var heads, gets int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Error("server contacted for an already-downloaded file")
+		if r.Method == http.MethodHead {
+			heads++
+			w.Header().Set("Content-Length", "4") // "done"
+			return
+		}
+		gets++
+		t.Error("re-downloaded a file whose length the server confirmed")
 	}))
 	defer srv.Close()
 
@@ -153,6 +161,39 @@ func TestDownloadSkipsExistingDest(t *testing.T) {
 	}
 	if _, err := os.Stat(dest + ".part"); !os.IsNotExist(err) {
 		t.Fatalf("stale .part not removed: %v", err)
+	}
+	if heads != 1 || gets != 0 {
+		t.Fatalf("requests: %d HEAD, %d GET; want exactly one HEAD", heads, gets)
+	}
+}
+
+// TestDownloadRefetchesWhenTheLengthDisagrees proves the skip is conditional: a
+// file whose size the server contradicts is not accepted as complete.
+func TestDownloadRefetchesWhenTheLengthDisagrees(t *testing.T) {
+	body := "hello world"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
+			return
+		}
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "file.bin")
+	if err := os.WriteFile(dest, []byte("truncated"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{HTTP: srv.Client(), Progress: nopProgress{}}
+	if err := c.Download(context.Background(), localURL(srv, "/file.bin"), dest, ""); err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	raw, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if string(raw) != body {
+		t.Fatalf("content = %q, want %q", raw, body)
 	}
 }
 

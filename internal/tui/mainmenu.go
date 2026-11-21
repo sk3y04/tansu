@@ -234,8 +234,8 @@ func (m *model) archiveURLCmd() tea.Cmd {
 	m.archiveRunning = true
 	m.archiveResult = nil
 	return func() tea.Msg {
-		revID, entities, err := archiveURLFromModel(m, coll, url)
-		return archiveDoneMsg{revID: revID, entities: entities, err: err}
+		revIDs, entities, err := archiveURLFromModel(m, coll, url)
+		return archiveDoneMsg{revID: lastRevisionID(revIDs), entities: entities, err: err}
 	}
 }
 
@@ -249,8 +249,8 @@ func (m *model) archiveSessionCmd() tea.Cmd {
 	m.archiveRunning = true
 	m.archiveResult = nil
 	return func() tea.Msg {
-		revID, entities, err := archiveSessionFromModel(m, coll, name)
-		return archiveDoneMsg{revID: revID, entities: entities, err: err}
+		revIDs, entities, err := archiveSessionFromModel(m, coll, name)
+		return archiveDoneMsg{revID: lastRevisionID(revIDs), entities: entities, err: err}
 	}
 }
 
@@ -264,8 +264,8 @@ func (m *model) archiveImportCmd() tea.Cmd {
 	m.archiveRunning = true
 	m.archiveResult = nil
 	return func() tea.Msg {
-		revID, entities, err := archiveImportFromModel(m, coll, dir)
-		return archiveDoneMsg{revID: revID, entities: entities, err: err}
+		revIDs, entities, err := archiveImportFromModel(m, coll, dir)
+		return archiveDoneMsg{revID: lastRevisionID(revIDs), entities: entities, err: err}
 	}
 }
 
@@ -360,6 +360,15 @@ func (m *model) archiveImportWebCmd() tea.Cmd {
 	}
 }
 
+// lastRevisionID is the id the TUI displays when a directory produced several
+// revisions. The API returns all of them; the message shows the newest.
+func lastRevisionID(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[len(ids)-1]
+}
+
 type archiveDoneMsg struct {
 	revID    string
 	entities int
@@ -421,17 +430,17 @@ type manifestDoneMsg struct {
 	err     error
 }
 
-func archiveURLFromModel(m *model, coll string, rawURL string) (string, int, error) {
+func archiveURLFromModel(m *model, coll string, rawURL string) ([]string, int, error) {
 	opts := dispatcher.Options{Config: config.Config{OutputDir: "./downloads"}}
 	mf, err := dispatcher.Scan(m.ctx, rawURL, opts)
 	if err != nil {
-		return "", 0, fmt.Errorf("scan: %w", err)
+		return nil, 0, fmt.Errorf("scan: %w", err)
 	}
 
 	sessName := fmt.Sprintf("archive-url-%d", time.Now().Unix())
 	sess, err := session.OpenOrCreate(sessName, opts.Config)
 	if err != nil {
-		return "", 0, fmt.Errorf("create session: %w", err)
+		return nil, 0, fmt.Errorf("create session: %w", err)
 	}
 	opts.Reporter = sess
 
@@ -443,7 +452,7 @@ func archiveURLFromModel(m *model, coll string, rawURL string) (string, int, err
 	}
 	for _, u := range urls {
 		if err := dispatcher.Dispatch(m.ctx, u, opts); err != nil {
-			return "", 0, fmt.Errorf("download: %w", err)
+			return nil, 0, fmt.Errorf("download: %w", err)
 		}
 	}
 
@@ -460,10 +469,10 @@ func archiveURLFromModel(m *model, coll string, rawURL string) (string, int, err
 	return archive.IngestFromOutput(m.ctx, "./downloads", ingestOpts)
 }
 
-func archiveSessionFromModel(m *model, coll string, name string) (string, int, error) {
+func archiveSessionFromModel(m *model, coll string, name string) ([]string, int, error) {
 	s, err := session.Load(name)
 	if err != nil {
-		return "", 0, err
+		return nil, 0, err
 	}
 
 	ingestOpts := archive.IngestOptions{
@@ -479,7 +488,7 @@ func archiveSessionFromModel(m *model, coll string, name string) (string, int, e
 	return archive.IngestFromOutput(m.ctx, s.Options.OutputDir, ingestOpts)
 }
 
-func archiveImportFromModel(m *model, coll string, dir string) (string, int, error) {
+func archiveImportFromModel(m *model, coll string, dir string) ([]string, int, error) {
 	ingestOpts := archive.IngestOptions{
 		VaultRoot:      "./provenance-vault",
 		CollectionName: coll,

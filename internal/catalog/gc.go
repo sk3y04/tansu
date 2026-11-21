@@ -1,9 +1,12 @@
 package catalog
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sk3y04/provenance-engine/internal/blobstore"
 )
@@ -36,8 +39,14 @@ func GarbageCollect(vaultRoot string, dryRun bool) ([]string, error) {
 		return orphans, nil
 	}
 
+	var failed int
 	for _, h := range orphans {
-		_ = bs.Remove(h)
+		if err := bs.Remove(h); err != nil {
+			failed++
+		}
+	}
+	if failed > 0 {
+		return orphans, fmt.Errorf("garbage collect: %d of %d orphaned blobs could not be removed", failed, len(orphans))
 	}
 
 	return orphans, nil
@@ -60,10 +69,18 @@ func referencedBlobsFromFilesystem(vaultRoot string) (map[string]bool, error) {
 		manifestPath := filepath.Join(revDir, entry.Name(), "manifest.json")
 		data, err := os.ReadFile(manifestPath)
 		if err != nil {
-			continue
+			// Fail closed. Skipping an unreadable revision would make every blob it
+			// referenced look orphaned and delete them, so a read error aborts the
+			// run instead.
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("revision %s has no manifest; refusing to garbage-collect", entry.Name())
+			}
+			return nil, fmt.Errorf("read revision %s: %w", entry.Name(), err)
 		}
-		for _, line := range extractSHA256s(data) {
-			ref[line] = true
+		for _, sha := range extractSHA256s(data) {
+			// Blob names on disk are lower-case; a manifest may carry upper-case
+			// hex, and matching case-sensitively would delete a referenced blob.
+			ref[strings.ToLower(sha)] = true
 		}
 	}
 	return ref, nil
@@ -72,7 +89,8 @@ func referencedBlobsFromFilesystem(vaultRoot string) (map[string]bool, error) {
 func extractSHA256s(data []byte) []string {
 	var result []string
 	str := string(data)
-	for i := 0; i < len(str)-64; i++ {
+	// <=, not <: a digest can end the file, and missing it would orphan its blob.
+	for i := 0; i <= len(str)-64; i++ {
 		candidate := str[i : i+64]
 		if isHex(candidate) {
 			result = append(result, candidate)
@@ -82,6 +100,7 @@ func extractSHA256s(data []byte) []string {
 	return result
 }
 
+// isHex reports whether s is exactly 64 hex characters (either case).
 func isHex(s string) bool {
 	for _, c := range s {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {

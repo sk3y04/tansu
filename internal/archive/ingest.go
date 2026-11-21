@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,10 +26,18 @@ type IngestOptions struct {
 	Source         Source
 	Tool           string
 	ToolVersion    string
+	// CaptureDir is the directory the manifest was read from. When set, item
+	// paths resolve against it and a manifest that claims a different output
+	// directory is refused: a downloaded folder can carry a hand-edited manifest,
+	// and without this a manifest could point the archive at any local tree.
+	CaptureDir string
 }
 
 func IngestCaptureManifest(bs *blobstore.Store, opts IngestOptions, cm *manifest.CaptureManifest) (*Revision, error) {
-	outputDir := cm.OutputDir
+	outputDir, err := resolveCaptureDir(opts, cm)
+	if err != nil {
+		return nil, err
+	}
 	toolVersion := opts.ToolVersion
 	if toolVersion == "" {
 		toolVersion = version.Version
@@ -45,16 +55,20 @@ func IngestCaptureManifest(bs *blobstore.Store, opts IngestOptions, cm *manifest
 			continue
 		}
 
-		if filepath.IsAbs(item.DownloadedPath) {
-			return nil, fmt.Errorf("manifest path %q is absolute", item.DownloadedPath)
-		}
-		fullPath := filepath.Join(outputDir, item.DownloadedPath)
-		if rel, err := filepath.Rel(outputDir, fullPath); err != nil || strings.HasPrefix(rel, "..") {
-			return nil, fmt.Errorf("manifest path %q escapes output dir", item.DownloadedPath)
+		fullPath, err := resolveItemPath(outputDir, item.DownloadedPath)
+		if err != nil {
+			return nil, err
 		}
 
-		if _, err := os.Stat(fullPath); os.IsNotExist(err) {
+		info, statErr := os.Stat(fullPath)
+		if errors.Is(statErr, fs.ErrNotExist) {
 			continue
+		}
+		if statErr != nil {
+			return nil, fmt.Errorf("stat %s: %w", fullPath, statErr)
+		}
+		if info.IsDir() {
+			return nil, fmt.Errorf("manifest path %q is a directory", item.DownloadedPath)
 		}
 
 		actual, err := manifest.FileSha256(fullPath)
@@ -66,7 +80,7 @@ func IngestCaptureManifest(bs *blobstore.Store, opts IngestOptions, cm *manifest
 		}
 
 		blobHash, err := bs.Put(fullPath)
-		if err != nil && err != blobstore.ErrExists {
+		if err != nil && !errors.Is(err, blobstore.ErrExists) {
 			return nil, fmt.Errorf("store blob %s: %w", fullPath, err)
 		}
 
@@ -74,8 +88,10 @@ func IngestCaptureManifest(bs *blobstore.Store, opts IngestOptions, cm *manifest
 			artMap[blobHash] = Artifact{
 				Sha256: blobHash,
 				Path:   filepath.Base(item.DownloadedPath),
-				Size:   item.ByteSize,
-				Kind:   artifactKindFromItem(item.Kind, item.Extractor),
+				// The bytes on disk are the authority: a manifest that under- or
+				// over-states a size must not become the recorded truth.
+				Size: info.Size(),
+				Kind: artifactKindFromItem(item.Kind),
 			}
 		}
 
@@ -143,28 +159,62 @@ func validRevisionID(id string) bool {
 	return true
 }
 
+// WriteRevision writes one revision, atomically.
+//
+// The files are written into a temporary directory beside the target and renamed
+// into place, so a reader never sees a revision directory whose manifest exists
+// but whose entity or artifact list is still missing. A revision id is a content
+// hash, so an id that is already present names the same content and is left as it
+// is rather than rewritten.
 func WriteRevision(vaultRoot string, rev *Revision) error {
-	dir := filepath.Join(vaultRoot, "revisions", rev.ID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("mkdir revision: %w", err)
+	if !validRevisionID(rev.ID) {
+		return fmt.Errorf("invalid revision id %q", rev.ID)
+	}
+	parent := filepath.Join(vaultRoot, "revisions")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return fmt.Errorf("mkdir revisions: %w", err)
+	}
+	final := filepath.Join(parent, rev.ID)
+	if info, err := os.Stat(final); err == nil && info.IsDir() {
+		return nil
 	}
 
-	if err := writeJSON(filepath.Join(dir, "manifest.json"), rev); err != nil {
+	tmp, err := os.MkdirTemp(parent, ".tmp-"+rev.ID[:8]+"-")
+	if err != nil {
+		return fmt.Errorf("create revision staging dir: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.RemoveAll(tmp)
+		}
+	}()
+
+	if err := writeJSON(filepath.Join(tmp, "manifest.json"), rev); err != nil {
 		return err
 	}
-	if err := writeJSONLines(filepath.Join(dir, "entities.jsonl"), rev.Entities); err != nil {
+	if err := writeJSONLines(filepath.Join(tmp, "entities.jsonl"), rev.Entities); err != nil {
 		return err
 	}
-	if err := writeJSONLines(filepath.Join(dir, "artifacts.jsonl"), rev.Artifacts); err != nil {
+	if err := writeJSONLines(filepath.Join(tmp, "artifacts.jsonl"), rev.Artifacts); err != nil {
 		return err
 	}
-	if err := writeJSONLines(filepath.Join(dir, "documents.jsonl"), rev.Documents); err != nil {
+	if err := writeJSONLines(filepath.Join(tmp, "documents.jsonl"), rev.Documents); err != nil {
 		return err
 	}
-	if err := writeJSONLines(filepath.Join(dir, "relations.jsonl"), rev.Relations); err != nil {
+	if err := writeJSONLines(filepath.Join(tmp, "relations.jsonl"), rev.Relations); err != nil {
 		return err
 	}
 
+	if err := os.Rename(tmp, final); err != nil {
+		// Another writer may have committed the same content-addressed revision
+		// between the stat above and this rename; that is success, not a failure.
+		if info, statErr := os.Stat(final); statErr == nil && info.IsDir() {
+			return nil
+		}
+		return fmt.Errorf("commit revision: %w", err)
+	}
+	committed = true
 	return nil
 }
 
@@ -201,7 +251,7 @@ func computeRevisionID(rev *Revision) (string, error) {
 	return hex.EncodeToString(h[:]), nil
 }
 
-func artifactKindFromItem(kind, extractor string) ArtifactKind {
+func artifactKindFromItem(kind string) ArtifactKind {
 	k := strings.ToLower(kind)
 	switch {
 	case strings.Contains(k, "video") || strings.Contains(k, "animated_gif"):
@@ -242,27 +292,41 @@ func writeJSONLines(path string, items interface{}) error {
 		lines = append(lines, string(item))
 	}
 
-	if err := atomicfile.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	body := ""
+	if len(lines) > 0 {
+		body = strings.Join(lines, "\n") + "\n"
+	}
+	if err := atomicfile.WriteFile(path, []byte(body), 0o600); err != nil {
 		return fmt.Errorf("write jsonl: %w", err)
 	}
 	return nil
 }
 
-// IngestFromOutput archives an output directory's captured manifests into the vault.
-// Returns the revision ID and entity count.
-func IngestFromOutput(ctx context.Context, outputDir string, opts IngestOptions) (string, int, error) {
+// IngestFromOutput archives an output directory's captured manifests into the
+// vault.
+//
+// It returns every revision id it wrote, in manifest order, plus the total entity
+// count. Returning only the last id (as this once did) loses revisions: one output
+// directory can hold several runs, and a caller that wants to cite or verify what
+// was archived needs all of them.
+func IngestFromOutput(ctx context.Context, outputDir string, opts IngestOptions) ([]string, int, error) {
 	bs := blobstore.New(opts.VaultRoot)
+	// Every manifest here was found under outputDir, so that directory — not the
+	// manifest's own claim — decides where item paths resolve.
+	if strings.TrimSpace(opts.CaptureDir) == "" {
+		opts.CaptureDir = outputDir
+	}
 
 	runs, err := manifest.ListRunManifests(outputDir)
 	if err != nil {
-		return "", 0, fmt.Errorf("list runs: %w", err)
+		return nil, 0, fmt.Errorf("list runs: %w", err)
 	}
 	if len(runs) == 0 {
-		return "", 0, fmt.Errorf("no capture manifests found in %s/.provenance/runs/", outputDir)
+		return nil, 0, fmt.Errorf("no capture manifests found in %s/.provenance/runs/", outputDir)
 	}
 
 	totalItems := 0
-	var lastRevID string
+	var revIDs []string
 	for _, runPath := range runs {
 		cm, err := manifest.ReadCaptureManifest(runPath)
 		if err != nil {
@@ -270,21 +334,75 @@ func IngestFromOutput(ctx context.Context, outputDir string, opts IngestOptions)
 		}
 		rev, err := IngestCaptureManifest(bs, opts, cm)
 		if err != nil {
-			return "", 0, fmt.Errorf("ingest %s: %w", runPath, err)
+			return nil, 0, fmt.Errorf("ingest %s: %w", runPath, err)
 		}
 		if rev == nil || len(rev.Entities) == 0 {
 			continue
 		}
 		if err := WriteRevision(opts.VaultRoot, rev); err != nil {
-			return "", 0, fmt.Errorf("write revision: %w", err)
+			return nil, 0, fmt.Errorf("write revision: %w", err)
 		}
-		lastRevID = rev.ID
+		revIDs = append(revIDs, rev.ID)
 		totalItems += len(rev.Entities)
 	}
 
 	if totalItems == 0 {
-		return "", 0, fmt.Errorf("no valid entities found in %s", outputDir)
+		return nil, 0, fmt.Errorf("no valid entities found in %s", outputDir)
 	}
 
-	return lastRevID, totalItems, nil
+	return revIDs, totalItems, nil
+}
+
+// resolveCaptureDir decides which directory item paths resolve against.
+//
+// With a CaptureDir (the directory the manifest was found in) that directory
+// wins, and a manifest naming a different one is refused: the manifest is data,
+// the caller's location is context, and only one of them is trustworthy.
+func resolveCaptureDir(opts IngestOptions, cm *manifest.CaptureManifest) (string, error) {
+	capture := strings.TrimSpace(opts.CaptureDir)
+	claimed := strings.TrimSpace(cm.OutputDir)
+	if capture == "" {
+		if claimed == "" {
+			return "", fmt.Errorf("manifest has no output dir and the caller supplied none")
+		}
+		return filepath.Clean(claimed), nil
+	}
+	// Compare resolved paths: a caller may name the directory relatively
+	// ("./downloads") while the manifest recorded the absolute form, and that is
+	// the same tree, not a mismatch.
+	captureAbs, err := filepath.Abs(capture)
+	if err != nil {
+		return "", fmt.Errorf("resolve capture dir %q: %w", capture, err)
+	}
+	if claimed != "" {
+		claimedAbs, err := filepath.Abs(claimed)
+		if err != nil {
+			return "", fmt.Errorf("resolve manifest output dir %q: %w", claimed, err)
+		}
+		if claimedAbs != captureAbs {
+			return "", fmt.Errorf("manifest output dir %q does not match its location %q", claimed, captureAbs)
+		}
+	}
+	return filepath.Clean(captureAbs), nil
+}
+
+// resolveItemPath joins a manifest-relative path onto the capture directory and
+// refuses anything that would leave it. The check is per path component, so a
+// legitimate name such as "..notes/track.mp3" is not mistaken for an escape.
+func resolveItemPath(outputDir, downloadedPath string) (string, error) {
+	if filepath.IsAbs(downloadedPath) {
+		return "", fmt.Errorf("manifest path %q is absolute", downloadedPath)
+	}
+	if strings.ContainsRune(downloadedPath, 0) {
+		return "", fmt.Errorf("manifest path %q contains a NUL byte", downloadedPath)
+	}
+	full := filepath.Join(outputDir, downloadedPath)
+	rel, err := filepath.Rel(outputDir, full)
+	if err != nil {
+		return "", fmt.Errorf("manifest path %q: %w", downloadedPath, err)
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || strings.HasPrefix(rel, "../") {
+		return "", fmt.Errorf("manifest path %q escapes output dir", downloadedPath)
+	}
+	return full, nil
 }

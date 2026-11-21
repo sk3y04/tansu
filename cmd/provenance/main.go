@@ -444,7 +444,7 @@ func addDownloadFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&flagTitleExclude, "title-exclude", "", "Exclude titles/filenames/URLs matching this regex")
 	cmd.Flags().IntVar(&flagLimit, "limit", 0, "Twitter/Reddit/Instagram: limit number of posts")
 	cmd.Flags().StringVar(&flagLayout, "layout", "", "Output layout preset: creator, site, flat, date")
-	cmd.Flags().StringVar(&flagOutputTemplate, "filename-template", "", "Advanced yt-dlp output template, relative to output dir unless absolute")
+	cmd.Flags().StringVar(&flagOutputTemplate, "filename-template", "", "Advanced yt-dlp output template, relative to the output dir (absolute paths and .. segments are refused)")
 	cmd.Flags().StringVar(&flagSpeedLimit, "speed-limit", "", "Limit download speed, e.g. 5MB or 500KB")
 	cmd.Flags().BoolVar(&flagIncludePosts, "include-posts", false, "Download post text, links, and metadata as markdown files (Twitter/Reddit/Instagram)")
 	cmd.Flags().BoolVar(&flagIncludeComments, "include-comments", false, "Download post comments/replies (Reddit)")
@@ -1473,6 +1473,7 @@ func archiveFromOutput(ctx context.Context, outputDir string, src archive.Source
 			fmt.Fprintf(os.Stderr, "[provenance] skipping %s: %v\n", runPath, err)
 			continue
 		}
+		ingestOpts.CaptureDir = outputDir
 		rev, err := archive.IngestCaptureManifest(bs, ingestOpts, cm)
 		if err != nil {
 			return fmt.Errorf("ingest %s: %w", runPath, err)

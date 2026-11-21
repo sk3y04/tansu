@@ -130,7 +130,7 @@ recommended for high-volume tags.
 | `--title-exclude` | string | - | Regex - exclude items where title, filename, or URL matches |
 | `--limit` | int | `0` (unlimited) | Twitter/Reddit/Instagram: max number of posts to fetch. For Twitter/X hashtag search, caps discovered search posts (0 = unlimited) |
 | `--layout` | string | `creator` | Output layout preset (see below) |
-| `--filename-template` | string | - | Advanced yt-dlp output template. Overrides `--layout`. Relative to `--output`. |
+| `--filename-template` | string | - | Advanced yt-dlp output template. Overrides `--layout`. Must be relative to `--output`: an absolute path or a `..` segment is refused. |
 | `--speed-limit` | string | - | Limit download speed: `5MB`, `500KB`, `1M` |
 | `--include-posts` | bool | `false` | Download post text, links, and metadata as markdown. Twitter/Reddit/Instagram. |
 | `--include-comments` | bool | `false` | Download post comments/replies (Reddit) |
@@ -145,7 +145,7 @@ recommended for high-volume tags.
 | `flat` | `%(title)s.%(ext)s` | `Video Title.mp4` |
 | `date` | `%(upload_date>%Y-%m)s/%(title)s.%(ext)s` | `2025-07/Video Title.mp4` |
 
-When `--filename-template` is set, it takes precedence. If the template is absolute, the `--output` directory is ignored.
+When `--filename-template` is set, it takes precedence. The template must stay inside `--output`: an absolute path, a drive prefix or a `..` segment is refused, because a template is an output-path input.
 
 ### Quality behavior
 

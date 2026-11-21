@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -63,7 +64,7 @@ func storeFile(bs *blobstore.Store, path string) (string, int64, error) {
 		return "", 0, fmt.Errorf("stat: %w", err)
 	}
 	hash, err := bs.Put(path)
-	if err != nil && err != blobstore.ErrExists {
+	if err != nil && !errors.Is(err, blobstore.ErrExists) {
 		return "", 0, fmt.Errorf("blob put: %w", err)
 	}
 	return hash, fi.Size(), nil

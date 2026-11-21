@@ -61,7 +61,7 @@ type YtdlpOptions struct {
 	DryRun             bool
 	DownloadArchive    string // path for yt-dlp --download-archive (skip already-downloaded IDs)
 	OutputLayout       string // default | flat | site | creator | date
-	OutputTemplate     string // raw yt-dlp output template, relative to OutputDir unless absolute
+	OutputTemplate     string // yt-dlp output template, relative to OutputDir; absolute paths and .. are refused
 	SpeedLimit         int64  // bytes per second; 0 means unlimited
 	Progress           downloader.ProgressReporter
 	// Events, when set, receives structured progress/warning/item events. The
@@ -158,7 +158,10 @@ func runYtdlpInternal(ctx context.Context, d *Deps, rawURL string, opts YtdlpOpt
 		return "", fmt.Errorf("mkdir output: %w", err)
 	}
 
-	tmpl := renderYtdlpOutputTemplate(outDir, opts)
+	tmpl, err := renderYtdlpOutputTemplate(outDir, opts)
+	if err != nil {
+		return "", err
+	}
 	cmd = cmd.Output(tmpl)
 
 	if opts.AudioOnly {
@@ -195,7 +198,11 @@ func runYtdlpInternal(ctx context.Context, d *Deps, rawURL string, opts YtdlpOpt
 	// Build the underlying *exec.Cmd so we can stream stdout/stderr live AND
 	// capture stderr for post-mortem inspection by the dispatcher.
 	execCmd := cmd.BuildCommand(ctx, rawURL)
-	addYtdlpArgs(execCmd, rawURL, cookiesFromBrowserArgs(opts.CookiesFromBrowser)...)
+	cookieArgs, err := cookiesFromBrowserArgs(opts.CookiesFromBrowser)
+	if err != nil {
+		return "", err
+	}
+	addYtdlpArgs(execCmd, rawURL, cookieArgs...)
 	addYtdlpArgs(execCmd, rawURL, speedLimitArgs(opts.SpeedLimit)...)
 	addYtdlpArgs(execCmd, rawURL, metadataPathArgs(outDir, opts.MetadataDir)...)
 	if opts.Progress != nil && !opts.DryRun {
@@ -488,7 +495,11 @@ func ScanYtdlp(ctx context.Context, d *Deps, rawURL string, opts YtdlpOptions) (
 		cmd = cmd.Cookies(opts.CookiesFile)
 	}
 	execCmd := cmd.BuildCommand(ctx, rawURL)
-	addYtdlpArgs(execCmd, rawURL, cookiesFromBrowserArgs(opts.CookiesFromBrowser)...)
+	cookieArgs, err := cookiesFromBrowserArgs(opts.CookiesFromBrowser)
+	if err != nil {
+		return manifest.Manifest{}, err
+	}
+	addYtdlpArgs(execCmd, rawURL, cookieArgs...)
 	addYtdlpArgs(execCmd, rawURL, speedLimitArgs(opts.SpeedLimit)...)
 	var stdoutBuf, stderrBuf bytes.Buffer
 	execCmd.Stdout = &stdoutBuf
@@ -529,37 +540,81 @@ func ScanYtdlp(ctx context.Context, d *Deps, rawURL string, opts YtdlpOptions) (
 	return manifest.New(rawURL, "yt-dlp", items), nil
 }
 
-func renderYtdlpOutputTemplate(outDir string, opts YtdlpOptions) string {
+func renderYtdlpOutputTemplate(outDir string, opts YtdlpOptions) (string, error) {
 	if outDir == "" {
 		outDir = "downloads"
 	}
-	if strings.TrimSpace(opts.OutputTemplate) != "" {
-		tmpl := opts.OutputTemplate
-		if filepath.IsAbs(tmpl) {
-			return tmpl
+	if tmpl := strings.TrimSpace(opts.OutputTemplate); tmpl != "" {
+		if err := validateOutputTemplate(tmpl); err != nil {
+			return "", err
 		}
-		return filepath.Join(outDir, filepath.FromSlash(tmpl))
+		return filepath.Join(outDir, filepath.FromSlash(tmpl)), nil
 	}
 	switch strings.ToLower(strings.TrimSpace(opts.OutputLayout)) {
 	case "flat":
-		return filepath.Join(outDir, "%(title)s.%(ext)s")
+		return filepath.Join(outDir, "%(title)s.%(ext)s"), nil
 	case "site":
-		return filepath.Join(outDir, "%(extractor)s/%(title)s.%(ext)s")
+		return filepath.Join(outDir, "%(extractor)s/%(title)s.%(ext)s"), nil
 	case "date":
-		return filepath.Join(outDir, "%(upload_date>%Y-%m)s/%(title)s.%(ext)s")
+		return filepath.Join(outDir, "%(upload_date>%Y-%m)s/%(title)s.%(ext)s"), nil
 	case "creator", "":
 		fallthrough
 	default:
-		return filepath.Join(outDir, "%(extractor)s/%(uploader)s/%(title)s.%(ext)s")
+		return filepath.Join(outDir, "%(extractor)s/%(uploader)s/%(title)s.%(ext)s"), nil
 	}
 }
 
-func cookiesFromBrowserArgs(browser string) []string {
-	browser = strings.TrimSpace(browser)
-	if browser == "" {
-		return nil
+// validateOutputTemplate keeps a template inside the output directory.
+//
+// The template is a yt-dlp format string, so its %(...)s fields are expanded by
+// yt-dlp and cannot be checked here. What can be checked is the literal text: an
+// absolute path, a drive prefix, a NUL byte or a ".." segment would let the
+// template place files outside the directory the caller authorized.
+func validateOutputTemplate(tmpl string) error {
+	if filepath.IsAbs(tmpl) || strings.HasPrefix(tmpl, "/") || strings.HasPrefix(tmpl, `\`) {
+		return fmt.Errorf("output template %q must be relative to the output directory", tmpl)
 	}
-	return []string{"--cookies-from-browser", browser}
+	if len(tmpl) >= 2 && tmpl[1] == ':' {
+		return fmt.Errorf("output template %q must not carry a drive prefix", tmpl)
+	}
+	if strings.ContainsRune(tmpl, 0) {
+		return fmt.Errorf("output template contains a NUL byte")
+	}
+	for _, part := range strings.FieldsFunc(tmpl, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if part == ".." || part == "." {
+			return fmt.Errorf("output template %q contains a traversal segment", tmpl)
+		}
+	}
+	return nil
+}
+
+// cookieBrowsers are the values yt-dlp accepts for --cookies-from-browser.
+//
+// yt-dlp's own grammar also allows a keyring suffix and a profile path
+// ("chrome+gnomekeyring:/some/profile"), which would let the value choose a
+// directory to read. This code path only ever needs the browser name, so the
+// vocabulary is a fixed list and anything else is refused.
+var cookieBrowsers = map[string]bool{
+	"brave":    true,
+	"chrome":   true,
+	"chromium": true,
+	"edge":     true,
+	"firefox":  true,
+	"opera":    true,
+	"safari":   true,
+	"vivaldi":  true,
+	"whale":    true,
+}
+
+func cookiesFromBrowserArgs(browser string) ([]string, error) {
+	name := strings.ToLower(strings.TrimSpace(browser))
+	if name == "" {
+		return nil, nil
+	}
+	if !cookieBrowsers[name] {
+		return nil, fmt.Errorf("unsupported browser %q for --cookies-from-browser", browser)
+	}
+	return []string{"--cookies-from-browser", name}, nil
 }
 
 func speedLimitArgs(limit int64) []string {
@@ -648,7 +703,11 @@ func ScanYtdlpResolved(ctx context.Context, d *Deps, rawURL string, opts YtdlpOp
 		cmd = cmd.Cookies(opts.CookiesFile)
 	}
 	execCmd := cmd.BuildCommand(ctx, rawURL)
-	addYtdlpArgs(execCmd, rawURL, cookiesFromBrowserArgs(opts.CookiesFromBrowser)...)
+	cookieArgs, err := cookiesFromBrowserArgs(opts.CookiesFromBrowser)
+	if err != nil {
+		return resolve.Source{}, err
+	}
+	addYtdlpArgs(execCmd, rawURL, cookieArgs...)
 	addYtdlpArgs(execCmd, rawURL, speedLimitArgs(opts.SpeedLimit)...)
 	var stdoutBuf, stderrBuf bytes.Buffer
 	execCmd.Stdout = &stdoutBuf

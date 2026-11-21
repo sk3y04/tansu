@@ -163,18 +163,25 @@ func (c *Client) Download(ctx context.Context, rawURL, dest, referer string) (er
 	c.LastPath = ""
 
 	if fi, err := os.Stat(dest); err == nil && fi.Size() > 0 {
-		// Any leftover .part is stale once the final file exists.
-		_ = os.Remove(dest + ".part")
-		if c.Progress != nil {
-			c.Progress.OnStart(rawURL, dest, fi.Size())
-			c.Progress.OnProgress(rawURL, fi.Size(), fi.Size())
-			c.Progress.OnDone(rawURL, nil)
+		// The file is only evidence of a finished download if it is the length the
+		// server reports. Without that check a truncated or foreign file at this
+		// path would be accepted forever.
+		if size, known := c.remoteSize(ctx, rawURL); !known || size == fi.Size() {
+			// Any leftover .part is stale once the final file is accepted.
+			_ = os.Remove(dest + ".part")
+			if c.Progress != nil {
+				c.Progress.OnStart(rawURL, dest, fi.Size())
+				c.Progress.OnProgress(rawURL, fi.Size(), fi.Size())
+				c.Progress.OnDone(rawURL, nil)
+			}
+			c.LastPath = dest
+			if fh, err := fileHash(dest); err == nil {
+				c.LastHash = fh
+			}
+			return nil
 		}
-		c.LastPath = dest
-		if fh, err := fileHash(dest); err == nil {
-			c.LastHash = fh
-		}
-		return nil
+		// A different length means this is not the resource: fall through and fetch
+		// it, replacing the stale file.
 	}
 
 	if c.BrowserTLS && c.HTTP.Transport == nil {
@@ -341,14 +348,20 @@ func (c *Client) Download(ctx context.Context, rawURL, dest, referer string) (er
 	}
 	reader = newContextReader(ctx, reader)
 	_, copyErr := io.Copy(io.MultiWriter(sinks...), reader)
-	closeErr := f.Close()
 	if pTracker != nil {
 		pTracker.flush()
 	}
 	if copyErr != nil {
+		_ = f.Close()
 		return fmt.Errorf("copy: %w", copyErr)
 	}
-	if closeErr != nil {
+	// Flush to disk before the rename publishes the name: a host crash between the
+	// two would otherwise leave a truncated file that looks complete.
+	if syncErr := f.Sync(); syncErr != nil {
+		_ = f.Close()
+		return fmt.Errorf("sync: %w", syncErr)
+	}
+	if closeErr := f.Close(); closeErr != nil {
 		return fmt.Errorf("close: %w", closeErr)
 	}
 	if err := os.Rename(partPath, dest); err != nil {
@@ -464,4 +477,26 @@ func fileHash(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// remoteSize asks the server how long the resource is. It reports known=false when
+// the server states no length (chunked or a HEAD the server refuses), which the
+// caller treats as "cannot verify" rather than "mismatch".
+func (c *Client) remoteSize(ctx context.Context, rawURL string) (int64, bool) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
+	if err != nil {
+		return 0, false
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return 0, false
+	}
+	if resp.ContentLength <= 0 {
+		return 0, false
+	}
+	return resp.ContentLength, true
 }

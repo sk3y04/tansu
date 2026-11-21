@@ -11,9 +11,17 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var ErrExists = errors.New("blob already exists")
+
+// ErrInvalidHash refuses a reference that is not a lowercase sha256 digest.
+//
+// The hash is used to build a path, so this is a containment check as much as a
+// format check: "../../etc/passwd" is not a digest, and joining it into the blob
+// tree would escape it.
+var ErrInvalidHash = errors.New("blobstore: hash is not a sha256 digest")
 
 type Store struct {
 	Root string
@@ -28,6 +36,15 @@ func (s *Store) blobPath(hash string) string {
 		return filepath.Join(s.Root, "blobs", "sha256", "xx", hash)
 	}
 	return filepath.Join(s.Root, "blobs", "sha256", hash[:2], hash)
+}
+
+// pathFor validates the hash and returns its blob path.
+func (s *Store) pathFor(hash string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(hash))
+	if !isBlobName(normalized) {
+		return "", fmt.Errorf("%w: %q", ErrInvalidHash, hash)
+	}
+	return s.blobPath(normalized), nil
 }
 
 func (s *Store) Put(srcPath string) (string, error) {
@@ -87,17 +104,30 @@ func (s *Store) Put(srcPath string) (string, error) {
 }
 
 func (s *Store) Get(hash string) (*os.File, error) {
-	path := s.blobPath(hash)
+	path, err := s.pathFor(hash)
+	if err != nil {
+		return nil, err
+	}
 	return os.Open(path)
 }
 
 func (s *Store) Exists(hash string) bool {
-	_, err := os.Stat(s.blobPath(hash))
-	return err == nil
+	path, err := s.pathFor(hash)
+	if err != nil {
+		return false
+	}
+	_, statErr := os.Stat(path)
+	return statErr == nil
 }
 
+// Remove deletes one blob. A hash that is not a digest is refused before any
+// path is built, so a malformed reference can never delete something else.
 func (s *Store) Remove(hash string) error {
-	return os.Remove(s.blobPath(hash))
+	path, err := s.pathFor(hash)
+	if err != nil {
+		return err
+	}
+	return os.Remove(path)
 }
 
 func (s *Store) List() ([]string, error) {

@@ -1,7 +1,6 @@
 package resolve
 
 import (
-	"errors"
 	"fmt"
 )
 
@@ -31,12 +30,17 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Cause }
 
+// Is matches by category. An Error with an empty category is a wildcard, so
+// errors.Is(err, &Error{}) reports "this is a resolve error" without naming one.
+//
+// The previous form compared the cause against the target Error, which can never
+// be equal, so the wildcard case silently never matched.
 func (e *Error) Is(target error) bool {
 	t, ok := target.(*Error)
 	if !ok {
 		return false
 	}
-	return e.Category == t.Category || (t.Category == "" && errors.Is(e.Cause, target))
+	return t.Category == "" || e.Category == t.Category
 }
 
 func NewError(category ErrorCategory, message string, cause error) *Error {

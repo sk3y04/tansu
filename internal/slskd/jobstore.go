@@ -111,6 +111,10 @@ type Job struct {
 	SearchID   string `json:"searchId,omitempty"`
 	SearchText string `json:"searchText,omitempty"`
 	Peer       string `json:"peer"`
+	// PeerDirectory is the peer's folder the files were chosen from. It is
+	// display context for a reader, never used to address anything: every file
+	// carries its own remote path.
+	PeerDirectory string `json:"peerDirectory,omitempty"`
 	// DestinationSubdir is pinned at enqueue time ("provenance/<id>").
 	DestinationSubdir string      `json:"destinationSubdir"`
 	Status            JobStatus   `json:"status"`

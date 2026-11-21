@@ -170,6 +170,7 @@ func (i *Ingestor) Ingest(ctx context.Context, job Job) (Job, error) {
 			CollectionName: i.Collection,
 			Source:         archive.Source{Kind: archive.SourceURL, URL: capture.SourceURL, Reference: job.ID},
 			Tool:           "slskd",
+			CaptureDir:     importRoot,
 		}, capture)
 		if err != nil {
 			return i.failImport(job, fmt.Errorf("ingest capture into vault: %w", err))

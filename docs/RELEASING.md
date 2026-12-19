@@ -146,22 +146,23 @@ any of them:
      --repo sk3y04/provenance-engine
    ```
 
-3. **cosign (keyless)** — `cosign sign-blob` wrote a `.pem` certificate and a
-   `.sig` signature next to every binary and the checksums file, and the
-   release attaches them. Verification pins the OIDC issuer and the workflow
-   identity:
+3. **cosign (keyless)** — `cosign sign-blob` wrote one self-contained
+   verification bundle (`.bundle`) next to every binary and the checksums
+   file, and the release attaches them. Verification pins the OIDC issuer and
+   the workflow identity:
 
    ```bash
    cosign verify-blob \
-     --certificate provenance_0.12.0_linux_amd64.pem \
-     --signature provenance_0.12.0_linux_amd64.sig \
+     --bundle provenance_0.12.0_linux_amd64.bundle \
      --certificate-identity-regexp 'https://github.com/sk3y04/provenance-engine/\.github/workflows/release\.yml@' \
      --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
      provenance_0.12.0_linux_amd64
    ```
 
-   Signing is best effort in the workflow (a Sigstore outage cannot block a
-   release), so a missing `.sig` is not automatically a broken artifact.
+   (cosign v3 signs blobs into the bundle format; the v2-era `.sig`/`.pem`
+   pair is superseded.) Signing is best effort in the workflow (a Sigstore
+   outage cannot block a release), so a missing `.bundle` is not automatically
+   a broken artifact.
 
 4. **SBOM** — `dist/sbom.cdx.json` is a CycloneDX 1.x document describing the
    Go module graph the release was built from.

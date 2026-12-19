@@ -95,18 +95,26 @@ jobs:
         if: github.ref_type == 'tag'
         # Best effort: a Sigstore outage must not block an otherwise good
         # release. The binaries, checksums and SBOM are the guarantee.
+        # continue-on-error hides the conclusion from the API, so an ERR trap
+        # turns any failure into an annotation plus the dist listing.
         continue-on-error: true
         shell: bash
         env:
           COSIGN_YES: "true"
         run: |
           set -euo pipefail
+          trap 'code=$?; echo "::error::cosign signing failed (exit $code) at line $LINENO"; ls -la dist/ || true' ERR
           go install github.com/sigstore/cosign/v3/cmd/cosign@v3.1.7
           cosign="$(go env GOPATH)/bin/cosign"
+          "$cosign" version
+          # cosign v3 defaults sign-blob to the bundle format: --bundle is
+          # required, and it replaces the v2 .sig/.pem pair with one
+          # self-contained verification file per artifact.
           for artifact in dist/provenance_* dist/checksums.txt; do
             [[ -f "$artifact" ]] || continue
-            "$cosign" sign-blob "$artifact"
+            "$cosign" sign-blob --bundle "$artifact.bundle" "$artifact"
           done
+          ls -la dist/
 
       - name: Set up Docker Buildx
         if: github.ref_type == 'tag'

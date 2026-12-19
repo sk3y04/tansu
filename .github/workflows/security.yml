@@ -42,7 +42,23 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: Run govulncheck
-        run: govulncheck ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          govulncheck ./... 2>&1 | tee vuln.log
+
+      # The job log needs admin access to read back; annotations do not.
+      - name: Annotate scan result
+        if: always()
+        shell: bash
+        run: |
+          if grep -qE "^Vulnerability #|failed to|panic:|error" vuln.log 2>/dev/null; then
+            grep -E "^Vulnerability #|^ +Module:|^ +Found in:|^ +Fixed in:|Your code is affected|failed to|panic:|error" vuln.log | head -30 | while IFS= read -r line; do
+              echo "::error::govulncheck: $line"
+            done
+          else
+            echo "govulncheck: no reachable vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   snyk:
     name: Snyk Open Source

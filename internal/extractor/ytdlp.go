@@ -657,6 +657,13 @@ func addYtdlpArgs(cmd *exec.Cmd, rawURL string, args ...string) {
 			break
 		}
 	}
+	// BuildCommand ends with a "--" separator before the URL. Insert before
+	// the separator, not after it: flags placed after "--" would be parsed
+	// as additional positional URLs and every extra flag would fail with
+	// "not a valid URL".
+	if idx > 0 && cmd.Args[idx-1] == "--" {
+		idx--
+	}
 	newArgs := make([]string, 0, len(cmd.Args)+len(args))
 	newArgs = append(newArgs, cmd.Args[:idx]...)
 	newArgs = append(newArgs, args...)

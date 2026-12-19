@@ -140,6 +140,49 @@ func TestMetadataPathArgsRespectsCustomAndDot(t *testing.T) {
 	}
 }
 
+// TestAddYtdlpArgsInsertsBeforeSeparator guards the argument-insertion bug:
+// go-ytdlp's BuildCommand ends with a "--" separator before the URL, so extra
+// flags (--paths, --newline, ...) must be inserted BEFORE that separator.
+// Inserting after it made yt-dlp parse every flag as a positional URL and fail
+// with "not a valid URL".
+func TestAddYtdlpArgsInsertsBeforeSeparator(t *testing.T) {
+	const rawURL = "https://example.test/video.mp4"
+	cmd := ytdlp.New().Output("/tmp/out/%(title)s.%(ext)s").Format("best").BuildCommand(context.Background(), rawURL)
+	// Sanity: BuildCommand really does place "--" immediately before the URL.
+	found := false
+	for i, a := range cmd.Args {
+		if a == "--" && i+1 < len(cmd.Args) && cmd.Args[i+1] == rawURL {
+			found = true
+		}
+	}
+	if !found {
+		t.Skipf("BuildCommand layout changed; no '--' before URL: %q", cmd.Args)
+	}
+
+	addYtdlpArgs(cmd, rawURL, "--paths", "video:/tmp/out:/tmp/out/_metadata", "--newline")
+
+	// Every inserted flag must appear before the "--" that precedes the URL.
+	sepIdx := -1
+	for i, a := range cmd.Args {
+		if a == "--" && i+1 < len(cmd.Args) && cmd.Args[i+1] == rawURL {
+			sepIdx = i
+		}
+	}
+	if sepIdx < 0 {
+		t.Fatalf("no '--' before URL after insert: %q", cmd.Args)
+	}
+	// The URL is the last arg; nothing between the flags and it may be a flag.
+	if cmd.Args[len(cmd.Args)-1] != rawURL {
+		t.Fatalf("URL must stay last: %q", cmd.Args)
+	}
+	// No flag token may sit after the separator.
+	for _, a := range cmd.Args[sepIdx+1:] {
+		if strings.HasPrefix(a, "--") {
+			t.Fatalf("flag %q leaked past the '--' separator: %q", a, cmd.Args)
+		}
+	}
+}
+
 // TestInstallToolsDeadURL: a failed auto-install must surface as an error,
 // never a panic. go-ytdlp's MustInstall panics on download failure, which used
 // to take the whole CLI down (stack trace) whenever the network was down. A

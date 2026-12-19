@@ -1,4 +1,4 @@
-## [Unreleased] - 2026-12-19
+## [0.12.0] - 2026-12-19
 
 A completeness pass. It refreshes every dependency, fixes the two real
 regressions that refresh exposed in the BitTorrent layer, hardens three

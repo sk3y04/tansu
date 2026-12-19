@@ -91,7 +91,7 @@ workspace.
   `0.7.0`, so the first engine release is **`v0.7.0`**, continuing the existing
   sequence rather than restarting at `v0.1.0`.
 - The CLI's `--version` comes from `internal/version.Version` (default
-  `0.11.0`). Release builds stamp it via `-ldflags -X …version.Version=<tag
+  `0.12.0`). Release builds stamp it via `-ldflags -X …version.Version=<tag
   without the leading v>` — both `.github/workflows/release.yml` and `make
   release-dry-run` do this, and `make build` stamps `git describe` output.
   Bump the default in `internal/version/version.go` in step with each release
@@ -206,17 +206,17 @@ any of them:
 
 ## Tagging (manual, after review)
 
-The current release is `v0.11.0` (see Versioning above). `v0.10.1` is tagged
-and published; `v0.10.0` was tagged but never published — its release gate
-failed on the seeding defect fixed in 0.10.1, and the tag is left in place as
-an unreleased marker. A minor bump is right for this release: the facade change
-(`Config.DisableHistory`) is additive and no exported signature moved.
+The prepared release is `v0.12.0` (see Versioning above): the dependency
+refresh, the audit-response fixes and the operator-completeness feature pass,
+all additive to the exported API. `v0.11.0` is the previous published release.
+(`v0.10.0` was tagged but never published — its release gate failed on the
+seeding defect fixed in 0.10.1; the tag remains an unreleased marker.)
 
-After the human review gate — `make release-dry-run VERSION=v0.11.0` is the
+After the human review gate — `make release-dry-run VERSION=v0.12.0` is the
 local evidence for the artifact set:
 
 ```bash
-git tag -a v0.11.0 -m "Research and vault release: page-pinned citations, BibTeX/CSL export, vault verify, collection replay, torrent-to-vault handoff"
+git tag -a v0.12.0 -m "Completeness release: dependency refresh + Charm v2 TUI, proxy/subtitles/retries/hooks, config file, update-check/dedup/cookies commands, real vault backup, container image, CI+release hardening"
 git push origin master --tags
 ```
 

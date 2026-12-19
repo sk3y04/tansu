@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
 	"github.com/sk3y04/provenance-engine/internal/history"
@@ -38,7 +38,7 @@ func (m *model) visibleHistory() []history.Run {
 	return out
 }
 
-func (m *model) updateHistory(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateHistory(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.historyFilt.active {
 		switch msg.String() {
 		case "esc":

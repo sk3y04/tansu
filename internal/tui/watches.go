@@ -2,11 +2,12 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
@@ -50,7 +51,7 @@ func newWatchAddForm() watchAddForm {
 		ti := textinput.New()
 		ti.Placeholder = placeholder
 		ti.SetValue(value)
-		ti.Width = 60
+		ti.SetWidth(60)
 		return ti
 	}
 	f := watchAddForm{
@@ -61,7 +62,7 @@ func newWatchAddForm() watchAddForm {
 	return f
 }
 
-func (m *model) updateWatches(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateWatches(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.watchesFilt.active {
 		switch msg.String() {
 		case "esc":
@@ -148,7 +149,7 @@ func (m *model) updateWatches(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateWatchAdd(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateWatchAdd(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	f := m.watchAddForm
 	switch msg.String() {
 	case "esc":
@@ -212,10 +213,19 @@ func (m *model) submitWatchAdd() (tea.Model, tea.Cmd) {
 		m.err = "valid URL or Twitter/X hashtag (e.g. x:#tag) is required"
 		return m, nil
 	}
+	// The watch-add form captures name and URL only; the download config comes
+	// from the user's saved TUI settings so a watch syncs with the same
+	// transfer defaults the interactive grabs use.
+	concurrency := 4
+	if v := strings.TrimSpace(m.cfg.data.Concurrency); v != "" {
+		if n, cerr := strconv.Atoi(v); cerr == nil && n > 0 {
+			concurrency = n
+		}
+	}
 	cfg := config.Config{
-		OutputDir:   "./downloads",
-		Concurrency: 4,
-		Quality:     "best",
+		OutputDir:   m.cfg.data.OutputDir,
+		Concurrency: concurrency,
+		Quality:     m.cfg.data.Quality,
 	}
 	if err := watch.Add(name, url, cfg); err != nil {
 		m.err = err.Error()

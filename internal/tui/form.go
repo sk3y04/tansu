@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
@@ -48,7 +48,7 @@ var formLabels = []string{
 	"Session name",
 }
 
-func (m *model) updateNewDownload(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateNewDownload(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inputs := m.formInputs()
 	totalSteps := m.formStepCount()
 
@@ -109,7 +109,7 @@ func (m *model) updateNewDownload(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			inputs[m.formStep].Focus()
 		}
 		return m, nil
-	case " ":
+	case "space":
 		if m.showAdvanced && m.formStep >= basicStepCount {
 			specs := m.advFieldSpecs()
 			ai := m.formStep - basicStepCount
@@ -270,7 +270,7 @@ func (m *model) submitForm() (tea.Model, tea.Cmd) {
 	return m, m.startRunner(title, []string{url}, opts, sess)
 }
 
-func (m *model) updateCookiePick(msg tea.KeyMsg, inputs []*textinput.Model) (tea.Model, tea.Cmd) {
+func (m *model) updateCookiePick(msg tea.KeyPressMsg, inputs []*textinput.Model) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+f":
 		m.cookiePick.active = false

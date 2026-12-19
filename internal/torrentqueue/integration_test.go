@@ -75,7 +75,7 @@ func newLoopbackSeeder(t *testing.T, name string, files map[string][]byte, uploa
 		t.Fatalf("seeder add: %v", err)
 	}
 	<-tor.GotInfo()
-	tor.VerifyData()
+	tor.VerifyDataContext(context.Background())
 	deadline := time.Now().Add(30 * time.Second)
 	for !tor.Complete().Bool() {
 		if time.Now().After(deadline) {
@@ -188,10 +188,8 @@ func TestQueueRealInterruptAndResume(t *testing.T) {
 	ws, werr := filepath.Join(root, ".provenance", "torrent", "jobs", seed.jobID()), error(nil)
 	_ = werr
 	deadline := time.Now().Add(60 * time.Second)
-	for {
-		if findPart(t, ws) {
-			break
-		}
+	for !findPart(t, ws) {
+
 		select {
 		case sum := <-done:
 			entry, _ := store.Get(entry.ID)
@@ -682,33 +680,63 @@ func TestQueueRealSameWorkspaceRace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first drain: %v", err)
 	}
-	winner, _ := store.Get(first.ID)
-	if winner.Phase != PhaseCompleted || winner.Capture == nil {
-		t.Fatalf("the accepted intent did not complete: %q %+v (%s)", winner.Phase, winner.Capture, winner.LastError)
-	}
-	loser, _ := store.Get(clash.ID)
-	switch loser.Phase {
-	case PhaseBlocked, PhaseFailed:
-	default:
-		t.Fatalf("the conflicting entry ended %q, want blocked (busy) or failed (selection)", loser.Phase)
+
+	requeue := func(id string) {
+		if _, uerr := store.Update(id, func(e *Entry) error {
+			e.NotBefore = time.Time{}
+			e.Phase = PhaseQueued
+			e.Desired = DesiredRun
+			e.Attempt = ""
+			return nil
+		}); uerr != nil {
+			t.Fatal(uerr)
+		}
 	}
 
-	// Second drain: whatever the loser's path, it must not produce a second capture
-	// for this workspace, and a blocked loser is adopted rather than refetched.
-	if _, uerr := store.Update(clash.ID, func(e *Entry) error {
-		e.NotBefore = time.Time{}
-		e.Phase = PhaseQueued
-		e.Desired = DesiredRun
-		e.Attempt = ""
-		return nil
-	}); uerr != nil {
-		t.Fatal(uerr)
+	// Which entry owns the workspace is a genuine race: claiming is FIFO, but
+	// the goroutines compete for the workspace lock, and the winner's selection
+	// becomes the job's immutable one. Both fixtures are valid paths, so either
+	// entry may complete. A drain where neither finished (the lock holder's
+	// transfer failed) gets one bounded retry.
+	fst, clsh := mustGet(t, store, first.ID), mustGet(t, store, clash.ID)
+	if fst.Phase != PhaseCompleted && clsh.Phase != PhaseCompleted {
+		requeue(first.ID)
+		requeue(clash.ID)
+		sum, err = NewRunner(store, realAdapter(), Options{MaxActive: 2, PollInterval: 10 * time.Millisecond, Backoff: time.Minute}).Run(context.Background())
+		if err != nil {
+			t.Fatalf("retry drain: %v", err)
+		}
+		fst, clsh = mustGet(t, store, first.ID), mustGet(t, store, clash.ID)
 	}
+
+	var winner, loser Entry
+	switch {
+	case fst.Phase == PhaseCompleted && clsh.Phase == PhaseCompleted:
+		t.Fatalf("both entries completed on one workspace; the job records a single selection: first=%+v clash=%+v", fst.Capture, clsh.Capture)
+	case clsh.Phase == PhaseCompleted:
+		winner, loser = clsh, fst
+	case fst.Phase == PhaseCompleted:
+		winner, loser = fst, clsh
+	default:
+		t.Fatalf("no entry completed the workspace: first=%q (%s), clash=%q (%s)",
+			fst.Phase, fst.LastError, clsh.Phase, clsh.LastError)
+	}
+	if winner.Capture == nil || winner.Capture.Key == "" {
+		t.Fatalf("the winner completed without a capture: %+v", winner)
+	}
+	// The loser must be backed off or refused, never silently taken over.
+	if loser.Phase != PhaseBlocked && loser.Phase != PhaseFailed {
+		t.Fatalf("the loser ended %q, want blocked (busy) or failed (selection)", loser.Phase)
+	}
+
+	// Second drain: the re-queued loser is refused by the immutable job
+	// selection, and nothing new is published for this workspace.
+	requeue(loser.ID)
 	sum, err = NewRunner(store, realAdapter(), Options{MaxActive: 1, PollInterval: 10 * time.Millisecond, Backoff: time.Minute}).Run(context.Background())
 	if err != nil {
 		t.Fatalf("second drain: %v", err)
 	}
-	final, _ := store.Get(clash.ID)
+	final := mustGet(t, store, loser.ID)
 	if final.Phase == PhaseCompleted {
 		// Completing is only acceptable if it adopted the same capture.
 		if final.Capture == nil || final.Capture.Key != winner.Capture.Key {
@@ -725,12 +753,16 @@ func TestQueueRealSameWorkspaceRace(t *testing.T) {
 	if len(sum.Ran) > 1 {
 		t.Errorf("second drain claimed %v", sum.Ran)
 	}
-	// The conflicting selection never overwrote the job's recorded selection.
+	// The job record keeps the winner's selection: the loser never overwrote it.
 	job, jerr := os.ReadFile(filepath.Join(ws, filepath.FromSlash(".provenance/torrent/"+seed.jobID()+".job.json")))
 	if jerr != nil {
 		t.Fatal(jerr)
 	}
-	if !strings.Contains(string(job), "fixture/a.bin") || strings.Contains(string(job), "fixture/b.bin") {
+	keptSel, refusedSel := "fixture/a.bin", "fixture/b.bin"
+	if winner.ID == clash.ID {
+		keptSel, refusedSel = refusedSel, keptSel
+	}
+	if !strings.Contains(string(job), keptSel) || strings.Contains(string(job), refusedSel) {
 		t.Errorf("job record selection changed: %s", job)
 	}
 }

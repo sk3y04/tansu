@@ -766,8 +766,10 @@ facade API was not changed.
   `[]manifest.Manifest`) stays on internals; the facade's `Resolve` returns a
   facade-owned `Source`, so routing scan through it would change the documented
   JSON/match contract.
-- TUI (`internal/tui`) still uses the dispatcher directly; it is not yet a
-  facade consumer.
+- TUI (`internal/tui`) used to call the dispatcher directly; it now runs
+  `app.Download` (the runner records its own richer per-file history, so the
+  application layer's entry is suppressed with `NoHistory`). It remains
+  outside the public facade, which exists for external Go consumers.
 - Native custom extractors still write some narration to the terminal.
 
 These are the only remaining direct Resolve/Download bypasses.

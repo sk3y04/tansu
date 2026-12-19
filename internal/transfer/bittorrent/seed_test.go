@@ -138,9 +138,7 @@ func TestSeedSessionRefusesDamagedWorkspace(t *testing.T) {
 	if elapsed > 10*time.Second {
 		t.Fatalf("refusal took %s; it must not wait on completion that will never arrive", elapsed)
 	}
-	if err := os.WriteFile(payload, data, 0o644); err == nil {
-		// (restore so the assertion below is about the refusal, not the corruption)
-	}
+	_ = os.WriteFile(payload, data, 0o644) // restore so the assertion below is about the refusal, not the corruption
 	// Nothing republished, nothing fetched: the manifest set is identical.
 	after, err := os.ReadDir(filepath.Join(ws, ".provenance", "runs"))
 	if err != nil {

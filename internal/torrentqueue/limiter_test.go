@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -171,12 +170,12 @@ func payloadBytes(root, jobID string) (int64, bool) {
 		if ierr != nil {
 			return nil
 		}
-		st, isStat := info.Sys().(*syscall.Stat_t)
-		if !isStat {
+		blocks, ok := allocatedBlocks(info)
+		if !ok {
 			supported = false
 			return filepath.SkipAll
 		}
-		total += st.Blocks * 512
+		total += blocks
 		return nil
 	})
 	return total, supported

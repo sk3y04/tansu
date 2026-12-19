@@ -307,10 +307,10 @@ The runner view additionally renders:
 
 ## Runner Lifecycle
 
-1. **Setup** (`startRunner` in `runner.go`): Creates a cancellable context, initializes `runnerState`, redirects `os.Stdout`/`os.Stderr` to capture yt-dlp output.
-2. **Launch**: A `tea.Cmd` goroutine runs `app.Download()` with a `teaReporter` (implements `dispatcher.Reporter`) and `fileReporter` (implements `downloader.ProgressReporter`). Each event is sent as a typed message to the TUI loop.
+1. **Setup** (`startRunner` in `runner.go`): Creates a cancellable context, initializes `runnerState`, and installs an event sink (`newTeaSink`) on the operation context. The TUI is an event consumer: reusable paths never write to a terminal when a sink is carried on the context, so no process-global stdout/stderr redirection is needed (and none is safe in a shared process).
+2. **Launch**: A goroutine calls `app.Download()`, which owns the URL loop, the summary and first-error semantics. A `teaReporter` (implements `dispatcher.Reporter`) records session state and `fileReporter` (implements `downloader.ProgressReporter`) tracks per-file bytes; each event is sent as a typed message to the TUI loop. The application layer's history entry is suppressed (`NoHistory`) because the runner records its own, richer per-file history.
 3. **Live updates**: `runnerEventMsg` updates counters. `fileProgressMsg` updates per-file bars. A `tickMsg` timer samples throughput every 1s for EMA speed/ETA calculation.
-4. **Completion**: `runnerDoneMsg` records the run to history and triggers a desktop notification via `beeep`.
+4. **Completion**: `runnerDoneMsg` records the run to history (`history.Add`) and triggers a desktop notification via `beeep`.
 5. **Teardown**: User presses `esc`/`backspace`/`h`/`q` to return to main menu.
 
 ### Throughput calculation

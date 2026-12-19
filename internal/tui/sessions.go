@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
 	"github.com/sk3y04/provenance-engine/internal/session"
@@ -38,7 +38,7 @@ func (m *model) visibleSessions() []session.Info {
 	return out
 }
 
-func (m *model) updateSessions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateSessions(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.sessFilter.active {
 		switch msg.String() {
 		case "esc":
@@ -134,7 +134,7 @@ func (m *model) updateSessions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateSessionDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateSessionDetail(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h":
 		m.view = viewSessions

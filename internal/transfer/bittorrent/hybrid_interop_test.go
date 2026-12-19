@@ -140,7 +140,7 @@ func TestHybridInteropGeneratorLimitation(t *testing.T) {
 			return aerr
 		}
 		<-tor.GotInfo()
-		return tor.VerifyData()
+		return tor.VerifyDataContext(context.Background())
 	}()
 	if verr == nil {
 		// If a future generator/toolchain makes this fixture verifiable, the

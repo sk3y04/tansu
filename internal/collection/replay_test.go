@@ -53,7 +53,9 @@ func TestCaptureExternalIDsAreStableAndUnique(t *testing.T) {
 	if captureExternalID(a) == captureExternalID(b) {
 		t.Fatalf("two media of one post share external id %q", captureExternalID(a))
 	}
-	if captureExternalID(a) != captureExternalID(a) {
+	firstID := captureExternalID(a)
+	secondID := captureExternalID(a)
+	if firstID != secondID {
 		t.Fatal("capture external id is not deterministic")
 	}
 	// No media id: distinct URLs still get distinct identities.
@@ -71,7 +73,7 @@ func downloadFilesAndReport(t *testing.T, opts dispatcher.Options, urls []string
 	t.Helper()
 	for _, raw := range urls {
 		name := filepath.Base(strings.Split(raw, "?")[0])
-		if err := os.WriteFile(filepath.Join(opts.Config.OutputDir, name), []byte(raw), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(opts.OutputDir, name), []byte(raw), 0o644); err != nil {
 			return err
 		}
 		opts.Reporter.Success(raw)
@@ -231,7 +233,7 @@ func TestSyncRecordsOnlyFullySucceededPosts(t *testing.T) {
 				opts.Reporter.Failure(raw, errors.New("boom"))
 				continue
 			}
-			if err := os.WriteFile(filepath.Join(opts.Config.OutputDir, name), []byte(raw), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(opts.OutputDir, name), []byte(raw), 0o644); err != nil {
 				return err
 			}
 			opts.Reporter.Success(raw)

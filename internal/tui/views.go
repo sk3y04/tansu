@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/history"
 	"github.com/sk3y04/provenance-engine/internal/session"
@@ -35,7 +36,7 @@ var (
 	bannerStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("11")).Padding(0, 1)
 )
 
-func (m *model) View() string {
+func (m *model) View() tea.View {
 	header := titleStyle.Render(" provenance ") + "  " + dim.Render("interactive mode")
 
 	body := ""
@@ -116,7 +117,11 @@ func (m *model) View() string {
 		parts = append(parts, "", statusBar)
 	}
 	parts = append(parts, "", helpFooter.Render(footer))
-	return strings.Join(parts, "\n")
+	// v2 declares terminal features on the view instead of program options.
+	v := tea.NewView(strings.Join(parts, "\n"))
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
 }
 
 func (m *model) renderStatusBar() string {

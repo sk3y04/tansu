@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/archive"
 	"github.com/sk3y04/provenance-engine/internal/catalog"
@@ -39,7 +39,7 @@ type vaultDiffMsg struct {
 	err    error
 }
 
-func (m *model) updateVault(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateVault(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h", "q":
 		m.view = viewMain
@@ -83,7 +83,7 @@ func (m *model) loadRevisionsCmd(collectionName string) tea.Cmd {
 	}
 }
 
-func (m *model) updateVaultRevisions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateVaultRevisions(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h", "q":
 		m.view = viewVault

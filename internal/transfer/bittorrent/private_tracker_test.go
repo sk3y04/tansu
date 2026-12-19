@@ -107,7 +107,7 @@ func newSeederFromMetainfo(t *testing.T, name string, files map[string][]byte, m
 		t.Fatalf("seed torrent: %v", err)
 	}
 	<-tor.GotInfo()
-	if err := tor.VerifyData(); err != nil {
+	if err := tor.VerifyDataContext(context.Background()); err != nil {
 		t.Fatalf("seed verify: %v", err)
 	}
 	waitFor(t, "the seeder to complete", 30*time.Second, func() bool { return tor.Complete().Bool() })

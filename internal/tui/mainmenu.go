@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/archive"
 	"github.com/sk3y04/provenance-engine/internal/catalog"
@@ -44,7 +44,7 @@ var mainItems = []string{
 	"Quit",
 }
 
-func (m *model) updateMain(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateMain(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k":
 		if m.mainCursor > 0 {

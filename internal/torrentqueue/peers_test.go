@@ -69,13 +69,22 @@ func TestQueuePeerLimitPlumbing(t *testing.T) {
 	}
 }
 
+// swarmUpload is the per-seeder upload rate for swarm fixtures. An unlimited
+// loopback seeder finishes the 400 KiB fixture in roughly 10 ms of connection
+// time, a window shorter than the sampler's 20 ms tick, so the first tick can
+// land after every connection has already closed and the measurement reports a
+// false zero. Throttling each seeder keeps the transfer in flight for seconds,
+// long enough for the steady state to be sampled repeatedly. The burst inside
+// newLoopbackSeeder (64 KiB) still exceeds the 16 KiB piece size.
+const swarmUpload = 128 << 10
+
 // seedSwarm starts n seeders for one fixture. More seeders than the limit is what
 // makes the limit observable.
 func seedSwarm(t *testing.T, n int, files map[string][]byte) []*loopbackSeeder {
 	t.Helper()
 	out := make([]*loopbackSeeder, 0, n)
 	for i := 0; i < n; i++ {
-		out = append(out, newLoopbackSeeder(t, "fixture", files, 0))
+		out = append(out, newLoopbackSeeder(t, "fixture", files, swarmUpload))
 	}
 	return out
 }

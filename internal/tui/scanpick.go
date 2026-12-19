@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
@@ -18,7 +18,7 @@ import (
 // Scan & pick view
 // ---------------------------------------------------------------------------
 
-func (m *model) updateScanPick(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateScanPick(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.scan.awaitURL {
 		switch msg.String() {
 		case "esc":
@@ -86,7 +86,7 @@ func (m *model) updateScanPick(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.scan.cursor < len(visible)-1 {
 			m.scan.cursor++
 		}
-	case " ":
+	case "space":
 		if len(visible) == 0 {
 			return m, nil
 		}
@@ -133,7 +133,7 @@ func (m *model) updateScanPick(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateScanAdvanced(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateScanAdvanced(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	f := &m.scan.advForm
 	steps := len(advFieldSpecDefs)
 	switch msg.String() {
@@ -145,7 +145,7 @@ func (m *model) updateScanAdvanced(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		f.step = (f.step + 1) % steps
 	case "shift+tab", "up":
 		f.step = (f.step - 1 + steps) % steps
-	case " ":
+	case "space":
 		_, isBool := f.spec(f.step)
 		if isBool {
 			if bp := f.boolPtr(f.step); bp != nil {

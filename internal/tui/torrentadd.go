@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
@@ -160,13 +160,13 @@ func (m *model) updateTorrentAdd(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.add = torrentAddState{}
 		m.view = viewTorrentQueue
 		return m, m.refreshQueue()
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.updateTorrentAddKeys(msg)
 	}
 	return m, nil
 }
 
-func (m *model) updateTorrentAddKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateTorrentAddKeys(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	switch m.add.stage {
 	case addForm:
@@ -220,7 +220,7 @@ func (m *model) updateTorrentAddKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.add.cursor < len(m.add.files)-1 {
 				m.add.cursor++
 			}
-		case " ":
+		case "space":
 			if len(m.add.files) > 0 {
 				path := m.add.files[m.add.cursor].Path
 				m.add.picked[path] = !m.add.picked[path]

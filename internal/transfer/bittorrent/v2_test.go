@@ -117,6 +117,18 @@ func v2Layout(pieceLen int64, files map[string][]byte) (metainfo.FileTree, map[s
 func v2MetaInfo(t *testing.T, name string, pieceLen int64, files map[string][]byte) *metainfo.MetaInfo {
 	t.Helper()
 	ft, layers := v2Layout(pieceLen, files)
+	if len(files) == 1 {
+		// anacrolix/torrent >= 1.65 resolves a v2 file tree holding a single
+		// file as a single-file torrent: the payload is laid out at the storage
+		// root under the tree entry's own name, and the torrent name is never a
+		// directory around a lone file (Info.v2Root). Wrapping the one file in a
+		// directory named after the torrent keeps the name/file layout these
+		// fixtures intend: the single-entry rule then names that directory and
+		// the file lands under it, exactly as the unwrapped tree did on older
+		// libraries. Hybrid fixtures are unaffected - their v1 files list keeps
+		// v2Root from resolving.
+		ft = metainfo.FileTree{Dir: map[string]metainfo.FileTree{name: ft}}
+	}
 	ftBytes, err := ft.MarshalBencode()
 	if err != nil {
 		t.Fatalf("marshal file tree: %v", err)
@@ -222,7 +234,7 @@ func newMetaSeeder(t *testing.T, name string, files map[string][]byte, mi *metai
 		t.Fatalf("seed torrent: %v", err)
 	}
 	<-tor.GotInfo()
-	if err := tor.VerifyData(); err != nil {
+	if err := tor.VerifyDataContext(context.Background()); err != nil {
 		t.Fatalf("seed verify: %v", err)
 	}
 	deadline := time.Now().Add(30 * time.Second)

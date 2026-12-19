@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
@@ -336,7 +336,7 @@ func (m *model) updateQueue(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.refreshQueue()
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.updateQueueKeys(msg)
 	}
 	return m, nil
@@ -358,7 +358,7 @@ func (m *model) finishQueueRefresh() tea.Cmd {
 	return tea.Batch(m.queueDurableCmd(gen, seq, root), m.queueLiveCmd(gen, root))
 }
 
-func (m *model) updateQueueKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateQueueKeys(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	total := len(m.queueRows())
 	switch msg.String() {
 	case "esc", "backspace":

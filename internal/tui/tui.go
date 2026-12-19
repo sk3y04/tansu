@@ -5,9 +5,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/charmbracelet/bubbles/progress"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/archive"
 	"github.com/sk3y04/provenance-engine/internal/collection"
@@ -23,7 +23,9 @@ import (
 func Run(ctx context.Context) error {
 	rl := ratelimit.New()
 	m := newModel(ctx, rl)
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	// v2 sets AltScreen and MouseMode as fields on the tea.View returned by
+	// View(); the program takes no option flags for them.
+	p := tea.NewProgram(m)
 	m.program = p
 	_, err := p.Run()
 	return err
@@ -328,7 +330,7 @@ func newAdvOptsForm() advOptsForm {
 		ti := textinput.New()
 		ti.Placeholder = placeholder
 		ti.SetValue(value)
-		ti.Width = 40
+		ti.SetWidth(40)
 		return ti
 	}
 	return advOptsForm{
@@ -479,76 +481,76 @@ func newModel(ctx context.Context, rl *ratelimit.Manager) *model {
 	m.scan.filter.input = newFilterInput()
 	m.scan.urlInput = textinput.New()
 	m.scan.urlInput.Placeholder = "x.com/..., reddit.com/..., etc."
-	m.scan.urlInput.Width = 70
+	m.scan.urlInput.SetWidth(70)
 	m.scan.checked = map[int]bool{}
 	m.scan.advForm = newAdvOptsForm()
 	m.cfg.applyScanValues(&m.scan.advForm)
 	m.collFilter.input = newFilterInput()
 	m.archiveQuery = textinput.New()
 	m.archiveQuery.Placeholder = "search archived content..."
-	m.archiveQuery.Width = 50
+	m.archiveQuery.SetWidth(50)
 	m.encodeInput = textinput.New()
 	m.encodeInput.Placeholder = "input directory (or .)"
-	m.encodeInput.Width = 50
+	m.encodeInput.SetWidth(50)
 	m.encodeEncoder = textinput.New()
 	m.encodeEncoder.Placeholder = "auto, qsv, amf, nvenc"
 	m.encodeEncoder.SetValue("auto")
-	m.encodeEncoder.Width = 50
+	m.encodeEncoder.SetWidth(50)
 	m.encodeQuality = textinput.New()
 	m.encodeQuality.Placeholder = "quality (1-51, default 30)"
 	m.encodeQuality.SetValue("30")
-	m.encodeQuality.Width = 50
+	m.encodeQuality.SetWidth(50)
 	m.archiveCollection = textinput.New()
 	m.archiveCollection.Placeholder = "collection name"
-	m.archiveCollection.Width = 50
+	m.archiveCollection.SetWidth(50)
 	m.archiveURLInput = textinput.New()
 	m.archiveURLInput.Placeholder = "URL to archive"
-	m.archiveURLInput.Width = 50
+	m.archiveURLInput.SetWidth(50)
 	m.archiveSessionName = textinput.New()
 	m.archiveSessionName.Placeholder = "session name"
-	m.archiveSessionName.Width = 50
+	m.archiveSessionName.SetWidth(50)
 	m.archiveImportDir = textinput.New()
 	m.archiveImportDir.Placeholder = "directory with manifests"
-	m.archiveImportDir.Width = 50
+	m.archiveImportDir.SetWidth(50)
 	m.archiveImportPDFPath = textinput.New()
 	m.archiveImportPDFPath.Placeholder = "PDF file path"
-	m.archiveImportPDFPath.Width = 50
+	m.archiveImportPDFPath.SetWidth(50)
 	m.archiveImportGitURL = textinput.New()
 	m.archiveImportGitURL.Placeholder = "https://github.com/user/repo"
-	m.archiveImportGitURL.Width = 50
+	m.archiveImportGitURL.SetWidth(50)
 	m.archiveImportGitRef = textinput.New()
 	m.archiveImportGitRef.Placeholder = "branch or tag (optional)"
-	m.archiveImportGitRef.Width = 50
+	m.archiveImportGitRef.SetWidth(50)
 	m.archiveImportDocsURL = textinput.New()
 	m.archiveImportDocsURL.Placeholder = "https://docs.example.com"
-	m.archiveImportDocsURL.Width = 50
+	m.archiveImportDocsURL.SetWidth(50)
 	m.archiveImportDocsScope = textinput.New()
 	m.archiveImportDocsScope.Placeholder = "scope (e.g., /docs/)"
-	m.archiveImportDocsScope.Width = 50
+	m.archiveImportDocsScope.SetWidth(50)
 	m.archiveImportDocsMax = textinput.New()
 	m.archiveImportDocsMax.Placeholder = "max pages (optional)"
-	m.archiveImportDocsMax.Width = 50
+	m.archiveImportDocsMax.SetWidth(50)
 	m.archiveImportOpenAPIPath = textinput.New()
 	m.archiveImportOpenAPIPath.Placeholder = "openapi.yaml path"
-	m.archiveImportOpenAPIPath.Width = 50
+	m.archiveImportOpenAPIPath.SetWidth(50)
 	m.archiveImportWebURL = textinput.New()
 	m.archiveImportWebURL.Placeholder = "URL to archive"
-	m.archiveImportWebURL.Width = 50
+	m.archiveImportWebURL.SetWidth(50)
 	m.archiveImportWebScope = textinput.New()
 	m.archiveImportWebScope.Placeholder = "scope (optional)"
-	m.archiveImportWebScope.Width = 50
+	m.archiveImportWebScope.SetWidth(50)
 	m.archiveImportWebMax = textinput.New()
 	m.archiveImportWebMax.Placeholder = "max pages (optional)"
-	m.archiveImportWebMax.Width = 50
+	m.archiveImportWebMax.SetWidth(50)
 	m.archiveImportWebChromePath = textinput.New()
 	m.archiveImportWebChromePath.Placeholder = "chrome path (optional)"
-	m.archiveImportWebChromePath.Width = 50
+	m.archiveImportWebChromePath.SetWidth(50)
 	m.manifestPath = textinput.New()
 	m.manifestPath.Placeholder = "manifest.json path"
-	m.manifestPath.Width = 50
+	m.manifestPath.SetWidth(50)
 	m.manifestDir = textinput.New()
 	m.manifestDir.Placeholder = "directory to verify"
-	m.manifestDir.Width = 50
+	m.manifestDir.SetWidth(50)
 	return m
 }
 
@@ -556,7 +558,7 @@ func newFilterInput() textinput.Model {
 	ti := textinput.New()
 	ti.Placeholder = "filter..."
 	ti.Prompt = "/ "
-	ti.Width = 40
+	ti.SetWidth(40)
 	return ti
 }
 
@@ -657,14 +659,14 @@ func newDownloadForm() downloadForm {
 		ti := textinput.New()
 		ti.Placeholder = placeholder
 		ti.SetValue(value)
-		ti.Width = 60
+		ti.SetWidth(60)
 		return ti
 	}
 	mk40 := func(placeholder, value string) textinput.Model {
 		ti := textinput.New()
 		ti.Placeholder = placeholder
 		ti.SetValue(value)
-		ti.Width = 40
+		ti.SetWidth(40)
 		return ti
 	}
 	df := downloadForm{

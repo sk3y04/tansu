@@ -115,7 +115,7 @@ In the interactive TUI, watches are managed from the "Watches" screen:
 | Action | Key | Description |
 |--------|-----|-------------|
 | Run | `enter` | Run selected watch subscription |
-| Add | `n` | Open add-form (name + URL + download flags) |
+| Add | `n` | Open add-form (name + URL; the download config is inherited from your saved TUI settings defaults) |
 | Delete | `d` ×2 | Remove with double-press confirmation |
 | Filter | `/` | Fuzzy filter by name or URL |
 

@@ -98,7 +98,7 @@ func newSeederRateLimited(t *testing.T, name string, pieceLen int64, files map[s
 		t.Fatalf("seed torrent: %v", err)
 	}
 	<-tor.GotInfo()
-	if err := tor.VerifyData(); err != nil {
+	if err := tor.VerifyDataContext(context.Background()); err != nil {
 		t.Fatalf("seed verify: %v", err)
 	}
 	// Verification marks pieces asynchronously; poll instead of asserting on

@@ -6,9 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/progress"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/progress"
+	tea "charm.land/bubbletea/v2"
 	"github.com/gen2brain/beeep"
+	"github.com/sk3y04/provenance-engine/internal/app"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
 	"github.com/sk3y04/provenance-engine/internal/event"
 	"github.com/sk3y04/provenance-engine/internal/history"
@@ -20,7 +21,7 @@ import (
 // Runner: live download view
 // ---------------------------------------------------------------------------
 
-func (m *model) updateRunner(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateRunner(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h", "q":
 		if m.runner.done {
@@ -37,8 +38,8 @@ func (m *model) updateRunner(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *model) startRunner(title string, urls []string, opts dispatcher.Options, sess *session.Session) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.view = viewRunner
-	bar := progress.New(progress.WithDefaultGradient(), progress.WithoutPercentage())
-	bar.Width = 30
+	bar := progress.New(progress.WithDefaultBlend(), progress.WithoutPercentage())
+	bar.SetWidth(30)
 	m.runner = runnerState{
 		title:        title,
 		urls:         append([]string(nil), urls...),
@@ -63,16 +64,16 @@ func (m *model) startRunner(title string, urls []string, opts dispatcher.Options
 	sink := newTeaSink(prog)
 	opts.Events = sink
 	ctx = event.WithSink(ctx, sink)
+	// The runner records its own, richer history (per-file sizes, outcomes and
+	// watch names), so the application layer's coarser entry is suppressed.
+	opts.NoHistory = true
 
 	go func() {
 		defer cancel()
-		var firstErr error
-		for _, u := range urls {
-			if err := dispatcher.Dispatch(ctx, u, opts); err != nil && firstErr == nil {
-				firstErr = err
-			}
-		}
-		prog.Send(runnerDoneMsg{err: firstErr})
+		// app.Download owns the URL loop, the summary and first-error
+		// semantics; the TUI no longer reimplements them against the
+		// dispatcher directly.
+		prog.Send(runnerDoneMsg{err: app.Download(ctx, urls, "", opts)})
 	}()
 
 	return tickEvery(time.Second)

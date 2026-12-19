@@ -478,19 +478,6 @@ func (l *qbtLab) listenPort(t *testing.T) int {
 	return prefs.ListenPort
 }
 
-// probePeerPort dials the peer endpoint from the host and reports the outcome,
-// so a transfer failure can be attributed to reachability rather than guessed at.
-func (l *qbtLab) probePeerPort(t *testing.T) {
-	t.Helper()
-	conn, err := net.DialTimeout("tcp", l.peerAddr(), 5*time.Second)
-	if err != nil {
-		t.Logf("lab: peer endpoint %s is NOT reachable from the host: %v", l.peerAddr(), err)
-		return
-	}
-	_ = conn.Close()
-	t.Logf("lab: peer endpoint %s accepts TCP", l.peerAddr())
-}
-
 // dumpTorrent logs what the reference client thinks of a torrent and which
 // peers it is connected to. Only called on a failure path, to attribute it.
 func (l *qbtLab) dumpTorrent(t *testing.T, hash string) {
@@ -510,29 +497,6 @@ func (l *qbtLab) dumpTorrent(t *testing.T, hash string) {
 		return
 	}
 	t.Logf("lab peers: %s", out)
-}
-
-// dumpLog prints the reference client's own application log, which is where an
-// inbound peer rejection is recorded when there is one.
-func (l *qbtLab) dumpLog(t *testing.T) {
-	t.Helper()
-	out, err := l.api(http.MethodGet,
-		"/api/v2/log/main?normal=true&info=true&warning=true&critical=true", nil)
-	if err != nil {
-		t.Logf("lab log: %v", err)
-		return
-	}
-	var entries []struct {
-		Message string `json:"message"`
-		Type    int    `json:"type"`
-	}
-	if err := json.Unmarshal(out, &entries); err != nil {
-		t.Logf("lab log (raw): %s", out)
-		return
-	}
-	for _, e := range entries {
-		t.Logf("lab log[%d]: %s", e.Type, e.Message)
-	}
 }
 
 // api performs one authenticated WebUI call.
@@ -749,15 +713,6 @@ func (l *qbtLab) files(hash string) ([]map[string]any, error) {
 	return files, nil
 }
 
-// restart stops and starts the container against the same volumes, then logs in
-// again (the WebUI password is per-process).
-func (l *qbtLab) restart() {
-	l.t.Helper()
-	l.stopContainer()
-	l.run(l.webPort)
-	l.login()
-}
-
 func (l *qbtLab) stopContainer() {
 	if !l.started {
 		return
@@ -799,30 +754,4 @@ func (l *qbtLab) seedPayload(name string, files map[string][]byte) {
 // downloadedPath is where a torrent's files land inside the mounted data dir.
 func (l *qbtLab) downloadedPath(parts ...string) string {
 	return filepath.Join(append([]string{l.data, "downloads"}, parts...)...)
-}
-
-// freePort asks the kernel for a port to give a host-side listener.
-func freePort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("free port: %v", err)
-	}
-	defer func() { _ = ln.Close() }()
-	return ln.Addr().(*net.TCPAddr).Port
-}
-
-// hostBridgeIP is the address the container must dial to reach this host.
-func (l *qbtLab) hostBridgeIP() string {
-	l.t.Helper()
-	out, err := exec.Command("docker", "network", "inspect", l.network,
-		"-f", "{{(index .IPAM.Config 0).Gateway}}").Output()
-	if err != nil {
-		l.t.Fatalf("network gateway: %v", err)
-	}
-	gw := strings.TrimSpace(string(out))
-	if gw == "" {
-		l.t.Fatal("lab network reports no gateway")
-	}
-	return gw
 }

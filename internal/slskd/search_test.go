@@ -365,10 +365,10 @@ func TestSearchDeletesAfterSettle(t *testing.T) {
 // allowed to discard results the user already has.
 func TestSearchDeleteFailureDoesNotFailSearch(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost:
+		switch r.Method {
+		case http.MethodPost:
 			writeJSON(w, 200, map[string]any{"id": "s1", "isComplete": false})
-		case r.Method == http.MethodGet:
+		case http.MethodGet:
 			writeJSON(w, 200, map[string]any{"id": "s1", "isComplete": true, "responses": twoPeerResponses()})
 		default:
 			http.Error(w, "nope", http.StatusInternalServerError)

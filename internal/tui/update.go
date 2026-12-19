@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/internal/diagnose"
@@ -22,7 +22,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			if m.view == viewRunner && !m.runner.done && m.runner.cancel != nil {
@@ -36,9 +36,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.updateView(msg)
 
-	case tea.MouseEvent:
-		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
-			return m.handleMouseClick(msg.Y)
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			return m.handleMouseClick(msg.Mouse().Y)
 		}
 
 	case queueDurableMsg, queueLiveMsg, queuePollMsg, queueActionMsg:
@@ -382,7 +382,7 @@ type archiveSearchMsg struct {
 	query string
 }
 
-func (m *model) updateView(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateView(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch m.view {
 	case viewMain:
 		return m.updateMain(msg)
@@ -442,7 +442,7 @@ func (m *model) updateView(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateArchiveSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.view = viewMain
@@ -507,7 +507,7 @@ func (m *model) performArchiveSearch() tea.Cmd {
 	}
 }
 
-func (m *model) updateEncode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateEncode(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.encodeRunning {
 		return m, nil
 	}
@@ -568,7 +568,7 @@ func (m *model) updateEncode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h":
 		m.view = viewMain
@@ -644,7 +644,7 @@ func (m *model) updateArchiveMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateArchiveURL(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveURL(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -693,7 +693,7 @@ func (m *model) updateArchiveURL(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveSession(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveSession(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -742,7 +742,7 @@ func (m *model) updateArchiveSession(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveImport(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveImport(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -791,7 +791,7 @@ func (m *model) updateArchiveImport(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveImportPDF(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveImportPDF(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -838,7 +838,7 @@ func (m *model) updateArchiveImportPDF(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveImportGit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveImportGit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -896,7 +896,7 @@ func (m *model) updateArchiveImportGit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveImportDocs(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveImportDocs(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -965,7 +965,7 @@ func (m *model) updateArchiveImportDocs(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateArchiveImportOpenAPI(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveImportOpenAPI(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -1012,7 +1012,7 @@ func (m *model) updateArchiveImportOpenAPI(msg tea.KeyMsg) (tea.Model, tea.Cmd) 
 	return m, cmd
 }
 
-func (m *model) updateArchiveImportWeb(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateArchiveImportWeb(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.archiveRunning {
 		return m, nil
 	}
@@ -1098,7 +1098,7 @@ func (m *model) updateArchiveImportWeb(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateManifestShow(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateManifestShow(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h":
 		m.view = viewMain
@@ -1128,7 +1128,7 @@ func (m *model) updateManifestShow(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *model) updateManifestVerify(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateManifestVerify(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.updateManifestShow(msg)
 }
 

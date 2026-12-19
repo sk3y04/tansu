@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/ratelimit"
@@ -39,7 +39,7 @@ func TestFKeyFromSessionsList(t *testing.T) {
 	m.sessions = infos
 	m.sessCursor = 0
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
 	if cmd == nil {
 		t.Fatalf("no cmd returned for f key")
 	}

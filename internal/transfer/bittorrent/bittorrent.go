@@ -1499,6 +1499,7 @@ func (s *Session) waitComplete(ctx context.Context, o *opened, selected []valida
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	var settledSince time.Time
+	var lastWritten int64 = -1
 	peerRetryAt := time.Now().Add(peerRetryInterval)
 	for {
 		// Sample first, so the tick that observes completion reports the final value
@@ -1523,17 +1524,44 @@ func (s *Session) waitComplete(ctx context.Context, o *opened, selected []valida
 			o.t.DisallowDataDownload()
 			return fmt.Errorf("%w: %s: the metainfo for this piece carries no v2 hash", ErrUnsupportedIdentity, rel)
 		}
-		if o.selectedPiecesSettled(selected) {
-			// Verified pieces that never reach their final names mean the
-			// storage layer failed to promote a part file. The library only logs
-			// that, so report it rather than wait for the transfer deadline.
+		// A storage layer that refuses MarkComplete leaves two diagnosable
+		// stalls, and the library only logs the failed mark:
+		//
+		//   - pieces verified complete while the part file was never promoted;
+		//   - pieces incomplete, at rest and unrecorded while the part files
+		//     already hold the full payload. anacrolix/torrent >= 1.66 asks
+		//     storage for the completion after a failed mark instead of
+		//     assuming it, so the record of an un-promoted payload never
+		//     appears and waiting cannot converge.
+		//
+		// A stall must be distinguishable from slow progress: the second form
+		// only counts while the verified byte total is not moving, and it only
+		// fires when a selected file has no final name on disk - a finalized
+		// file with incomplete pieces is a hash problem, not a finalization
+		// one, and the deadline owns it.
+		written := int64(0)
+		for _, sf := range selected {
+			written += sf.file.BytesCompleted()
+		}
+		progressed := written != lastWritten
+		lastWritten = written
+		settled := o.selectedPiecesSettled(selected)
+		if settled || (o.selectedPiecesAtRest(selected) && o.selectedPayloadOnDisk(selected) && !progressed && o.selectedPiecesUnrecorded(selected)) {
 			if settledSince.IsZero() {
 				settledSince = time.Now()
 			} else if time.Since(settledSince) > finalizeGrace {
 				sf := selected[0]
 				_, ferr := o.finalizedPath(sf.rel)
-				return fmt.Errorf("%w: %s: pieces are complete but the file was never finalized: %v",
-					ErrNotFinalized, sf.rel, ferr)
+				if settled {
+					return fmt.Errorf("%w: %s: pieces are complete but the file was never finalized: %v",
+						ErrNotFinalized, sf.rel, ferr)
+				}
+				if ferr != nil {
+					return fmt.Errorf("%w: %s: the payload is on disk but was never finalized: storage never recorded the piece completions: %v",
+						ErrNotFinalized, sf.rel, ferr)
+				}
+				// The file is finalized; the incomplete pieces are a hash problem.
+				settledSince = time.Time{}
 			}
 		} else {
 			settledSince = time.Time{}
@@ -1601,6 +1629,59 @@ func (o *opened) selectedPiecesSettled(selected []validatedFile) bool {
 		}
 	}
 	return true
+}
+
+// selectedPiecesAtRest reports whether every piece covering a selected file is
+// idle: nothing is being hashed, queued for hashing or marked. Unlike
+// selectedPiecesSettled it ignores whether the piece is complete, because a
+// storage layer that refuses MarkComplete can leave pieces incomplete and at
+// rest forever - the library asks storage for the completion after a failed
+// mark and never retries it on its own.
+func (o *opened) selectedPiecesAtRest(selected []validatedFile) bool {
+	for _, sf := range selected {
+		for i := sf.file.BeginPieceIndex(); i < sf.file.EndPieceIndex(); i++ {
+			st := o.t.Piece(i).State()
+			if st.Hashing || st.QueuedForHash || st.Marking {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// selectedPayloadOnDisk reports whether every selected file already holds its
+// full length in its part file: the payload arrived and only storage's record
+// of it is missing. A short or absent part file means bytes are still in
+// flight, which is a download, not a stall.
+func (o *opened) selectedPayloadOnDisk(selected []validatedFile) bool {
+	for _, sf := range selected {
+		full, err := joinWithin(o.staging, sf.rel)
+		if err != nil {
+			return false
+		}
+		fi, err := os.Lstat(full + ".part")
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() < sf.file.Length() {
+			return false
+		}
+	}
+	return true
+}
+
+// selectedPiecesUnrecorded reports whether any selected piece's completion is
+// unknown rather than answered. A failed MarkComplete leaves the piece out of
+// storage's record, and from v1.66 on the library asks storage instead of
+// assuming, so the piece stays unrecorded forever. A piece the library has a
+// definite answer for - hash failed and marked not complete, as unrepairable
+// corruption leaves it - belongs to the deadline, not to this diagnosis.
+func (o *opened) selectedPiecesUnrecorded(selected []validatedFile) bool {
+	for _, sf := range selected {
+		for i := sf.file.BeginPieceIndex(); i < sf.file.EndPieceIndex(); i++ {
+			if !o.t.Piece(i).State().Ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // finalizedPath returns the on-disk path of a completed file, rejecting a

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 )
 
@@ -176,7 +175,7 @@ func TestShareAddCreatesHardlinksAndRescans(t *testing.T) {
 func TestShareAddFailsFastOnCrossDevice(t *testing.T) {
 	m, src, root := shareFixture(t, map[string]string{"Album/track.flac": "aaaa"})
 	m.link = func(oldname, newname string) error {
-		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.EXDEV}
+		return crossDeviceLinkError(oldname, newname)
 	}
 	_, _, err := m.Add(context.Background(), src, "MyMusic")
 	if err == nil {

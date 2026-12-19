@@ -30,7 +30,7 @@ func (w *watchedSeed) Serve(ctx context.Context) error {
 	go func() {
 		deadline := time.Now().Add(60 * time.Second)
 		for time.Now().Before(deadline) {
-			if addr := w.SeedSession.Address(); addr != "" {
+			if addr := w.Address(); addr != "" {
 				select {
 				case w.addr <- addr:
 				default:
@@ -42,7 +42,7 @@ func (w *watchedSeed) Serve(ctx context.Context) error {
 	}()
 	go func() {
 		for ctx.Err() == nil {
-			w.uploaded.Store(w.SeedSession.UploadedBytes())
+			w.uploaded.Store(w.UploadedBytes())
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()

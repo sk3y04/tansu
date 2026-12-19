@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/internal/collection"
@@ -23,7 +23,7 @@ type collectionsLoadedMsg struct {
 	err  error
 }
 
-func (m *model) updateCollections(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateCollections(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.collFilter.active {
 		switch msg.String() {
 		case "esc":
@@ -113,7 +113,7 @@ func (m *model) updateCollections(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateCollectionDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateCollectionDetail(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "backspace", "h":
 		m.view = viewCollections

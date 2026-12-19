@@ -289,7 +289,7 @@ type announcedSeed struct {
 func (a *announcedSeed) Serve(ctx context.Context) error {
 	go func() {
 		for i := 0; i < 6000; i++ {
-			if addr := a.SeedSession.Address(); addr != "" {
+			if addr := a.Address(); addr != "" {
 				_ = os.WriteFile(a.marker, []byte(addr), 0o644)
 				return
 			}

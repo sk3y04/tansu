@@ -46,6 +46,7 @@ jobs:
         run: |
           set -o pipefail
           govulncheck ./... 2>&1 | tee vuln.log
+          echo "govulncheck exit code: ${PIPESTATUS[0]}"
 
       # The job log needs admin access to read back; annotations do not.
       - name: Annotate scan result
@@ -56,8 +57,11 @@ jobs:
             grep -E "^Vulnerability #|^ +Module:|^ +Found in:|^ +Fixed in:|Your code is affected|failed to|panic:|error" vuln.log | head -30 | while IFS= read -r line; do
               echo "::error::govulncheck: $line"
             done
+          elif [ -s vuln.log ]; then
+            echo "::error::govulncheck exited non-zero without a recognizable report; log tail follows"
+            tail -n 30 vuln.log | while IFS= read -r line; do echo "::error::$line"; done
           else
-            echo "govulncheck: no reachable vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::govulncheck produced no output at all (killed step or silent crash); see the step log"
           fi
 
   snyk:

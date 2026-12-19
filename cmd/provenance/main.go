@@ -187,6 +187,7 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 	root.AddCommand(vaultCmd())
 	root.AddCommand(searchCmd())
 	root.AddCommand(tuiCmd())
+	root.AddCommand(serveCmd())
 	root.AddCommand(encodeCmd())
 	root.AddCommand(torrentCmd())
 	root.AddCommand(soulseekCmd())
@@ -248,7 +249,7 @@ func parseRepeatInterval(s string) (time.Duration, error) {
 
 func shouldSkipAutoInstall(cmd *cobra.Command) bool {
 	switch cmd.Name() {
-	case "help", "install", "doctor", "history", "status", "sessions", "tui", "completion", "manifest", "search", "cite", "diff", "update-check", "dedup", "cookies":
+	case "help", "install", "doctor", "history", "status", "sessions", "tui", "completion", "manifest", "search", "cite", "diff", "update-check", "dedup", "cookies", "serve":
 		return true
 	}
 	path := cmd.CommandPath()

@@ -46,9 +46,14 @@ web-install:
 
 web-build:
 	cd web && npm run build
-	@# vite emptyOutDir removes the committed .gitkeep; restore it so the
-	@# tree stays tidy and a clean checkout always has an embeddable dist/.
-	touch web/dist/.gitkeep
+	@# vite emptyOutDir removes the committed .gitkeep; restore it (with its
+	@# comment) so the tree stays tidy and a clean checkout always has an
+	@# embeddable dist/.
+	@test -f web/dist/.gitkeep || printf '%s\n' \
+		'# Placeholder so the embed directory exists before the first SPA build;' \
+		'# `//go:embed all:dist` in web/webapi requires at least one file in dist/.' \
+		'# `vite build` (emptyOutDir) removes it; `make web-build` restores it.' \
+		> web/dist/.gitkeep
 
 # Regenerate the TypeScript client from contracts/openapi.yaml. CI checks the
 # diff like `go mod tidy`; never hand-edit web/src/api/schema.d.ts.

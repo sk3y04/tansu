@@ -18,6 +18,9 @@ export default tseslint.config(
   {
     rules: {
       "vue/multi-word-component-names": "off",
+      // TypeScript already resolves globals like MouseEvent; no-undef is
+      // redundant and misfires inside <script setup> type annotations.
+      "no-undef": "off",
     },
   },
 );

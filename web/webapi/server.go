@@ -1,0 +1,330 @@
+package webapi
+
+import (
+	"context"
+	"crypto/subtle"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/version"
+)
+
+// defaultBodyLimit is the JSON body ceiling for every route except the ones
+// that opt into a larger limit (torrent inspect: 8 MiB for .torrent uploads).
+const defaultBodyLimit int64 = 1 << 20
+
+// Config wires the server. Everything optional degrades to a documented
+// state instead of failing: the UI states *why* an action is unavailable.
+type Config struct {
+	// Engine drives capture in-process. Required for /v1/jobs and
+	// /v1/capabilities tool status; nil makes those subsystems degraded.
+	Engine *engine.Engine
+	// Dist is the embedded SPA tree (web.Dist()); nil serves the API-only
+	// hint page at /.
+	Dist fs.FS
+	// Token is the shared bearer token. Empty means auth is disabled
+	// (explicit dev wiring only); production serve always sets one.
+	Token string
+	// ListenAddr is the bound address, echoed by /v1/health.
+	ListenAddr string
+	// StartedAt anchors uptime reporting.
+	StartedAt time.Time
+	// Logger receives the redacted access log. Defaults to slog.Default().
+	Logger *slog.Logger
+	// Subsystems reports per-subsystem runner ownership for /v1/capabilities.
+	// Nil means "unknown" → reported as starting.
+	Subsystems func() []SubsystemState
+}
+
+// SubsystemState is the contract's degraded-state DTO.
+type SubsystemState struct {
+	Subsystem string `json:"subsystem"`
+	State     string `json:"state"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+// Server is the configured web transport.
+type Server struct {
+	cfg    Config
+	hub    *Hub
+	router chi.Router
+}
+
+// New constructs the server and its router.
+func New(cfg Config) *Server {
+	if cfg.StartedAt.IsZero() {
+		cfg.StartedAt = time.Now()
+	}
+	if cfg.Logger == nil {
+		slogHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})
+		cfg.Logger = slog.New(slogHandler)
+	}
+	s := &Server{cfg: cfg, hub: NewHub()}
+	s.router = s.buildRouter()
+	return s
+}
+
+// Hub exposes the SSE hub (used by handlers and tests).
+func (s *Server) Hub() *Hub { return s.hub }
+
+// Router exposes the chi router (used by httptest and cmd wiring).
+func (s *Server) Router() http.Handler { return s.router }
+
+// ListenAndServe binds and serves. Port conflict fails closed: the error is
+// returned, never silently rebound to another interface.
+func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           s.router,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+		return nil
+	case err := <-errCh:
+		if err == http.ErrServerClosed {
+			return nil
+		}
+		return err
+	}
+}
+
+// buildRouter registers the routes that exist at this milestone. Feature
+// routes (jobs, sessions, library, torrents, soulseek, encode, settings) are
+// added by their milestones; the contract in contracts/openapi.yaml is the
+// target surface, not a day-one implementation.
+func (s *Server) buildRouter() chi.Router {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(s.requestID)
+	r.Use(s.accessLog)
+
+	r.Route("/v1", func(r chi.Router) {
+		// Health is the only public route.
+		r.Get("/health", s.handleHealth)
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireToken)
+			r.Get("/capabilities", s.handleCapabilities)
+			r.Get("/version", s.handleVersion)
+			r.Get("/diagnostics", s.handleDiagnostics)
+			r.Get("/events", s.handleGlobalEvents)
+			// Per-job SSE: the hub exists from M1; the job registry that
+			// publishes into it lands in M2.
+			r.Get("/jobs/{id}/events", s.handleJobEvents)
+		})
+	})
+
+	// M2+: capture (resolve/jobs/sessions), history, library, torrents,
+	// soulseek, encode, settings, cookies, install, update-check.
+
+	// SPA: everything that is not /v1 falls through to the embedded build.
+	r.NotFound(s.handleSPA)
+	r.Get("/", s.handleSPA)
+	if s.cfg.Dist != nil {
+		r.Handle("/assets/*", http.FileServerFS(s.cfg.Dist))
+	}
+	return r
+}
+
+// handleSPA serves the embedded SPA with history-API fallback, or an
+// API-only JSON hint page when no build output is embedded.
+func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Dist == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name":    "provenance serve",
+			"version": version.Version,
+			"spa":     false,
+			"hint":    "No web/dist build embedded. Run `make web-build` (or `cd web && npm run build`) and rebuild to serve the SPA. The API is fully operational under /v1.",
+			"api":     "/v1/health",
+		})
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	if path == "" {
+		path = "index.html"
+	}
+	// Real files are served as-is; anything else falls back to index.html so
+	// client-side routes keep working on hard refresh.
+	if f, err := s.cfg.Dist.Open(path); err == nil {
+		st, err := f.Stat()
+		if err == nil && !st.IsDir() {
+			w.Header().Set("Content-Type", contentTypeFor(path))
+			http.ServeContent(w, r, path, st.ModTime(), f.(io.ReadSeeker))
+			_ = f.Close()
+			return
+		}
+		_ = f.Close()
+	}
+	index, err := s.cfg.Dist.Open("index.html")
+	if err != nil {
+		writeError(w, &APIError{Code: CodeInternal, Message: "SPA assets are corrupt", Status: http.StatusInternalServerError})
+		return
+	}
+	defer func() { _ = index.Close() }()
+	st, _ := index.Stat()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "index.html", st.ModTime(), index.(io.ReadSeeker))
+}
+
+func contentTypeFor(path string) string {
+	switch {
+	case strings.HasSuffix(path, ".html"):
+		return "text/html; charset=utf-8"
+	case strings.HasSuffix(path, ".js"):
+		return "text/javascript; charset=utf-8"
+	case strings.HasSuffix(path, ".css"):
+		return "text/css; charset=utf-8"
+	case strings.HasSuffix(path, ".json"):
+		return "application/json"
+	case strings.HasSuffix(path, ".svg"):
+		return "image/svg+xml"
+	case strings.HasSuffix(path, ".png"):
+		return "image/png"
+	case strings.HasSuffix(path, ".woff2"):
+		return "font/woff2"
+	default:
+		return "application/octet-stream"
+	}
+}
+
+// requestID attaches a per-request ID used by the access log and echoed in
+// the X-Request-ID response header.
+func (s *Server) requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := newRequestID()
+		ctx := context.WithValue(r.Context(), requestIDKey{}, id)
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+type requestIDKey struct{}
+
+// requestIDFrom returns the request ID stored by the requestID middleware.
+func requestIDFrom(ctx context.Context) string {
+	if id, ok := ctx.Value(requestIDKey{}).(string); ok {
+		return id
+	}
+	return ""
+}
+
+var reqIDMu sync.Mutex
+var reqIDCounter uint64
+
+func newRequestID() string {
+	reqIDMu.Lock()
+	reqIDCounter++
+	n := reqIDCounter
+	reqIDMu.Unlock()
+	return time.Now().UTC().Format("150405.000") + "-" + itoa(n)
+}
+
+func itoa(n uint64) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
+}
+
+// accessLog logs one line per request. The token, cookie values and keys
+// never reach the log: only method, path, status, duration and request ID.
+func (s *Server) accessLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+		s.cfg.Logger.Info("http",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", rec.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+			"request_id", requestIDFrom(r.Context()),
+		)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// Flush and Unwrap keep the recorder transparent to ResponseController:
+// embedding the http.ResponseWriter interface only promotes Write and
+// WriteHeader, so without these the SSE writer would see ErrNotSupported and
+// treat it as a dead connection after the first frame.
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// requireToken enforces the shared bearer token. Comparison is constant-time;
+// the token itself is never echoed anywhere.
+func (s *Server) requireToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Token == "" {
+			// Auth disabled: only legitimate for an explicit dev wiring.
+			next.ServeHTTP(w, r)
+			return
+		}
+		given, ok := bearerToken(r)
+		if !ok || subtle.ConstantTimeCompare([]byte(given), []byte(s.cfg.Token)) != 1 {
+			writeError(w, &APIError{Code: CodeUnauthorized, Message: "missing or invalid bearer token", Status: http.StatusUnauthorized})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func bearerToken(r *http.Request) (string, bool) {
+	auth := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if len(auth) > len(prefix) && strings.EqualFold(auth[:len(prefix)], prefix) {
+		return strings.TrimSpace(auth[len(prefix):]), true
+	}
+	return "", false
+}
+
+// bodyLimit caps the request body; routes opt into larger limits.
+func (s *Server) bodyLimit(max int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.ContentLength > max {
+				writeError(w, &APIError{Code: CodePayloadTooLarge, Message: "request body too large", Status: http.StatusRequestEntityTooLarge})
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, max)
+			next.ServeHTTP(w, r)
+		})
+	}
+}

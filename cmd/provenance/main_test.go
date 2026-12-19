@@ -52,6 +52,7 @@ func TestShouldSkipAutoInstall(t *testing.T) {
 		{[]string{"collect", "sync"}, false},
 		{[]string{"watch", "run"}, false},
 		{[]string{"encode"}, false},
+		{[]string{"serve"}, true},
 	}
 	for _, tc := range cases {
 		root := &cobra.Command{Use: "provenance"}

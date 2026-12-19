@@ -9,6 +9,7 @@ go 1.27.2
 require (
 	github.com/anacrolix/torrent v1.66.2
 	github.com/sk3y04/provenance-engine v0.12.0
+	github.com/sk3y04/provenance-engine/web v0.0.0
 	github.com/spf13/cobra v1.10.2
 )
 
@@ -62,6 +63,7 @@ require (
 	github.com/edsrzf/mmap-go v1.1.0 // indirect
 	github.com/esiqveland/notify v0.14.0 // indirect
 	github.com/gen2brain/beeep v0.12.0 // indirect
+	github.com/go-chi/chi/v5 v5.5.0 // indirect
 	github.com/go-json-experiment/json v0.0.0-20260623181947-01eb4420fa68 // indirect
 	github.com/go-llsqlite/adapter v0.0.0-20230927005056-7f5ce7f0c916 // indirect
 	github.com/go-llsqlite/crawshaw v0.5.6-0.20250312230104-194977a03421 // indirect
@@ -154,3 +156,5 @@ require (
 // Consumers of the published module ignore replace directives, so this is
 // invisible downstream.
 replace github.com/sk3y04/provenance-engine => ../..
+
+replace github.com/sk3y04/provenance-engine/web => ../../web

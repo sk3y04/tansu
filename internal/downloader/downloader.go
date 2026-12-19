@@ -53,6 +53,11 @@ type Client struct {
 	// RateLimiter, when non-nil, is used to throttle per-host request rates.
 	RateLimiter *ratelimit.Manager
 
+	// allowPrivate lifts the private-network guards (dial, request URL and
+	// redirects). Only UseProxy sets it: an operator who configures an explicit
+	// proxy has declared that local and internal destinations are intentional.
+	allowPrivate bool
+
 	// LastHash is the SHA-256 hex digest of the most recently downloaded file.
 	// Set by Download on success; empty on failure.
 	LastHash string
@@ -88,10 +93,22 @@ func NewDialer() *net.Dialer {
 // CDN host fails in seconds instead of stalling for the full per-request
 // budget. The 30 minute Timeout still caps the total streaming time.
 func New() *Client {
-	dialer := NewDialer()
-	transport := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           dialer.DialContext,
+	c := &Client{}
+	c.HTTP = &http.Client{
+		Timeout:       30 * time.Minute,
+		Transport:     newTransport(http.ProxyFromEnvironment),
+		CheckRedirect: c.redirectGuard(),
+	}
+	return c
+}
+
+// newTransport builds the bounded download transport with the given proxy
+// resolution. Its dialer refuses private-network destinations; UseProxy swaps
+// in an unguarded dialer because an explicit proxy is operator intent.
+func newTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
+	return &http.Transport{
+		Proxy:                 proxy,
+		DialContext:           NewDialer().DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
 		IdleConnTimeout:       90 * time.Second,
@@ -99,13 +116,46 @@ func New() *Client {
 		ExpectContinueTimeout: 1 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 	}
-	return &Client{
-		HTTP: &http.Client{
-			Timeout:       30 * time.Minute,
-			Transport:     transport,
-			CheckRedirect: SafeRedirect,
-		},
+}
+
+// redirectGuard bounds redirect chains and, unless UseProxy has lifted the
+// private-network guards, refuses redirects into private networks.
+func (c *Client) redirectGuard() func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		if c.allowPrivate {
+			return nil
+		}
+		return SafeRedirect(req, via)
 	}
+}
+
+// UseProxy routes every request through the given proxy URL and lifts the
+// private-network guards: local testing and a proxy endpoint on the same
+// machine stop being refused. The environment proxy settings (HTTP_PROXY and
+// friends) are ignored once this is set. It requires the default transport
+// New() installs.
+func (c *Client) UseProxy(rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("parse proxy URL: %w", err)
+	}
+	if u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf("proxy URL %q must be absolute (scheme and host required)", rawURL)
+	}
+	tr, ok := c.HTTP.Transport.(*http.Transport)
+	if !ok {
+		return fmt.Errorf("proxy requires the default http.Transport, got %T", c.HTTP.Transport)
+	}
+	tr.Proxy = http.ProxyURL(u)
+	tr.DialContext = (&net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	c.allowPrivate = true
+	return nil
 }
 
 var privateNetworks = []string{
@@ -189,7 +239,7 @@ func (c *Client) Download(ctx context.Context, rawURL, dest, referer string) (er
 	}
 
 	if u, err := url.Parse(rawURL); err == nil {
-		if isPrivateHost(u.Hostname()) {
+		if isPrivateHost(u.Hostname()) && !c.allowPrivate {
 			return fmt.Errorf("refusing to fetch from private network %q", u.Hostname())
 		}
 		if c.RateLimiter != nil {

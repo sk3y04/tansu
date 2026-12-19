@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +50,13 @@ func rdOAuthToken() string {
 	}
 	return ""
 }
+
+// rdStatusError is an HTTP status failure from Reddit's JSON API or HTML
+// pages. It is typed so callers can react to specific codes (notably 403,
+// where the HTML fallback can rescue the fetch).
+type rdStatusError struct{ code int }
+
+func (e rdStatusError) Error() string { return fmt.Sprintf("reddit status %d", e.code) }
 
 type rdGalleryItem struct {
 	MediaID string `json:"media_id"`
@@ -137,6 +145,8 @@ type RdOptions struct {
 	IncludePosts    bool
 	IncludeComments bool
 	CommentLimit    int
+	// ProxyURL routes native media downloads through an explicit proxy.
+	ProxyURL string
 	// Events, when set, receives presentation-neutral structured events. When
 	// set, this path does not write to the terminal.
 	Events event.Sink
@@ -258,7 +268,7 @@ func fetchRdPage(ctx context.Context, d *Deps, cookiesFile string, target RdTarg
 			preview, _ := io.ReadAll(io.LimitReader(resp.Body, rdErrorPreviewLimit))
 			_ = resp.Body.Close()
 			body := string(preview)
-			lastErr = fmt.Errorf("reddit status %d", resp.StatusCode)
+			lastErr = rdStatusError{code: resp.StatusCode}
 			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("status %d", resp.StatusCode), "[reddit] response: %s\n", sanitizeErrorBody(body))
 			if resp.StatusCode == http.StatusTooManyRequests {
 				if err := sleepCtx(ctx, rdMaxRetryBackoff); err != nil {
@@ -290,17 +300,53 @@ func fetchRdPage(ctx context.Context, d *Deps, cookiesFile string, target RdTarg
 }
 
 func FetchAllRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTarget, rl *ratelimit.Manager) ([]rdPost, error) {
+	return fetchAllRdPosts(ctx, d, cookiesFile, target, rl, false)
+}
+
+// fetchAllRdPosts pages through the listing, preferring the JSON API. When
+// Reddit's network security answers the JSON API with 403 (it blocks
+// cookie-authenticated .json requests from non-browser clients), it falls
+// back to scraping the equivalent old.reddit.com HTML pages, which the same
+// cookies still unlock. includePosts requests selftext enrichment for self
+// posts, which the HTML listing does not carry.
+func fetchAllRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTarget, rl *ratelimit.Manager, includePosts bool) ([]rdPost, error) {
 	var all []rdPost
 	after := ""
+	htmlMode := false
+	seen := map[string]bool{}
 	for {
-		page, nextAfter, err := fetchRdPage(ctx, d, cookiesFile, target, after, rl)
+		var page []rdPost
+		var nextAfter string
+		var err error
+		if htmlMode {
+			page, nextAfter, err = fetchRdListingHTML(ctx, d, cookiesFile, target, after, len(all), rl)
+		} else {
+			page, nextAfter, err = fetchRdPage(ctx, d, cookiesFile, target, after, rl)
+			var se rdStatusError
+			if errors.As(err, &se) && se.code == http.StatusForbidden && cookiesFile != "" {
+				narratef(ctx, kindInfo, reasonInfo, "", "reddit JSON API blocked (403); falling back to HTML pages", "[provenance] reddit JSON API returned 403; falling back to old.reddit.com HTML pages\n")
+				htmlMode = true
+				continue
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
 		if len(page) == 0 {
 			break
 		}
-		all = append(all, page...)
+		for _, p := range page {
+			if htmlMode {
+				if seen[p.Data.ID] {
+					continue
+				}
+				seen[p.Data.ID] = true
+				if err := rdEnrichHTMLPost(ctx, d, cookiesFile, &p, includePosts, rl); err != nil {
+					narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("could not enrich post %s", p.Data.ID), "[provenance] WARNING: reddit post %s: %v (media may be incomplete)\n", p.Data.ID, err)
+				}
+			}
+			all = append(all, p)
+		}
 		if nextAfter == "" || nextAfter == after {
 			break
 		}
@@ -573,7 +619,7 @@ func ScanReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, 
 	if err != nil {
 		return manifest.Manifest{}, err
 	}
-	posts, err := FetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter)
+	posts, err := fetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
 	if err != nil {
 		return manifest.Manifest{}, err
 	}
@@ -584,13 +630,14 @@ func ScanReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, 
 	return m.Filter(opts.Filter)
 }
 
-func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, opts RdOptions, dryRun bool) error {
+func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, opts RdOptions, dryRun bool) (err error) {
+	defer func() { err = classifyNativeError("reddit", rawURL, err) }()
 	dep := depsFor(opts.Deps)
 	target, err := ParseRdURL(rawURL)
 	if err != nil {
 		return err
 	}
-	posts, err := FetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter)
+	posts, err := fetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
 	if err != nil {
 		return err
 	}
@@ -680,9 +727,10 @@ func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile stri
 					continue
 				}
 				pool.SubmitWithHooks(func() error {
-					dl := downloader.New()
-					dl.SpeedLimit = opts.SpeedLimit
-					dl.Progress = progressFor(ctx, opts.Progress)
+					dl, derr := downloadClientFor(opts.ProxyURL, opts.SpeedLimit, progressFor(ctx, opts.Progress))
+					if derr != nil {
+						return derr
+					}
 					if err := dl.Download(ctx, furl, dest, ""); err != nil {
 						return err
 					}
@@ -755,7 +803,7 @@ func ScanRedditResolved(ctx context.Context, rawURL, outDir, cookiesFile string,
 	if err != nil {
 		return resolve.Source{}, err
 	}
-	posts, err := FetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter)
+	posts, err := fetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
 	if err != nil {
 		return resolve.Source{}, err
 	}

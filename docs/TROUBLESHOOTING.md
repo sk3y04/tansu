@@ -162,6 +162,19 @@ export REDDIT_CLIENT_SECRET="your-secret"
 provenance grab https://www.reddit.com/r/subreddit
 ```
 
+### `reddit status 403` / "blocked by network security"
+
+Reddit's WAF blocks cookie-authenticated requests to the `.json` API from
+non-browser clients. With a valid `--cookies` file, provenance automatically
+falls back to scraping the `old.reddit.com` HTML pages, which the same cookies
+still unlock — you'll see `falling back to old.reddit.com HTML pages` and the
+download proceeds normally.
+
+If the fallback also fails or reports `login required`, the cookies are stale
+or anonymous: re-export a fresh logged-in `cookies.txt` for `reddit.com` and
+retry. NSFW subreddits require a logged-in session.
+
+
 ## Sessions
 
 ### Session file locked or corrupted

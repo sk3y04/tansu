@@ -87,3 +87,36 @@ func containsAnySub(s string, needles ...string) bool {
 	}
 	return false
 }
+
+// classifyNativeError categorizes a failure from the API-based extractors
+// (twitter, reddit, instagram, album) with the same kind vocabulary as
+// classifyYtdlpError, so the engine facade's typed Kind contract holds for
+// native sources too. Their messages carry the HTTP status ("twitter status
+// 403"), so the needles below mirror the yt-dlp classifier's. Unknown causes
+// are left uncategorized on purpose: the facade defaults those to Temporary,
+// and inventing a stronger kind from a message would be worse than admitting
+// ignorance. The message text is preserved - engineerr.Error returns the
+// underlying cause's message unchanged.
+func classifyNativeError(op, rawURL string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return engineerr.New(engineerr.Canceled, op, rawURL, err)
+	}
+	h := strings.ToLower(err.Error())
+	switch {
+	case containsAnySub(h, "status 401", "status 403", "unauthorized", "forbidden",
+		"cookies file is required", "login", "challenge page", "load cookies"):
+		return engineerr.New(engineerr.AuthRequired, op, rawURL, err)
+	case containsAnySub(h, "status 429", "too many requests", "rate limit"):
+		return engineerr.New(engineerr.RateLimited, op, rawURL, err)
+	case containsAnySub(h, "status 404", "status 410", "not found", "not available", "gone"):
+		return engineerr.New(engineerr.Permanent, op, rawURL, err)
+	case containsAnySub(h, "not a reddit url", "not an instagram url", "not a instagram url",
+		"not a valid ", "invalid instagram shortcode", "parse url"):
+		return engineerr.New(engineerr.Validation, op, rawURL, err)
+	default:
+		return err
+	}
+}

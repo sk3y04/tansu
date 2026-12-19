@@ -348,6 +348,30 @@ API paths:
 
 Cursor-based via `after` field. The response includes an `after` token; if empty or unchanged, pagination stops.
 
+### HTML fallback on 403
+
+Reddit's network security answers cookie-authenticated `.json` requests from
+non-browser clients with `403` (an HTML "blocked by network security" page),
+while the same cookies still unlock the server-rendered `old.reddit.com` HTML
+pages. When the JSON API returns 403 and a cookie file is present,
+`fetchAllRdPosts` transparently switches to scraping the equivalent HTML
+listing (`internal/extractor/reddit_html.go`):
+
+- Subreddit: `/r/{name}/new/`, user: `/user/{name}/submitted/`, paginated with
+  the same `after=t3_…` cursor (25 posts/page).
+- Each `div.thing`'s `data-*` attributes map onto the same `rdPostData` the
+  JSON path produces, so media classification/download is unchanged. The HTML
+  listing already resolves crossposts to their media URL in `data-url`.
+- Gallery posts and (with `--include-posts`) self posts are enriched by
+  fetching the post permalink: gallery items come from `data-media-ids` +
+  `preview.redd.it` thumbnails (full res = `i.redd.it/{id}.{ext}`), selftext
+  from the post's `usertext-body .md`.
+- Hosted videos (`v.redd.it`) are routed through yt-dlp via the post page, as
+  in the JSON path.
+
+Without cookies the fallback is skipped (anonymous HTML hits the login wall),
+and the original 403 is surfaced.
+
 ### Media type detection
 
 `rdPostMedia(post)` classifies each post into one of several categories:

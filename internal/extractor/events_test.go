@@ -38,6 +38,49 @@ func TestClassifyYtdlpError(t *testing.T) {
 	}
 }
 
+func TestClassifyNativeError(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want engineerr.Kind // "" means deliberately left uncategorized
+	}{
+		{"canceled", context.Canceled, engineerr.Canceled},
+		{"deadline", context.DeadlineExceeded, engineerr.Canceled},
+		{"twitter 401", errors.New("twitter status 401"), engineerr.AuthRequired},
+		{"reddit 403", errors.New("reddit comments status 403: forbidden"), engineerr.AuthRequired},
+		{"missing cookies", errors.New("cookies file is required for Twitter/X"), engineerr.AuthRequired},
+		{"challenge page", errors.New("instagram profile/pui/ top served an HTML challenge page instead of JSON: <html>"), engineerr.AuthRequired},
+		{"twitter 429", errors.New("twitter status 429"), engineerr.RateLimited},
+		{"album too many", errors.New("album api request failed after 3 attempts: too many requests"), engineerr.RateLimited},
+		{"post not found", errors.New("twitter: post not found: 123"), engineerr.Permanent},
+		{"instagram 404", errors.New("instagram status 404"), engineerr.Permanent},
+		{"not a reddit url", errors.New("not a reddit url: https://example.com"), engineerr.Validation},
+		{"invalid shortcode", errors.New("invalid instagram shortcode: !!"), engineerr.Validation},
+		{"unknown stays uncategorized", errors.New("album page listed no files (structure may have changed): x"), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := classifyNativeError("twitter", "https://example.com/v", tc.err)
+			if got := engineerr.KindOf(err); got != tc.want {
+				t.Fatalf("KindOf = %q, want %q (%v)", got, tc.want, err)
+			}
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("errors.Is does not reach the cause")
+			}
+			// The message must survive categorization unchanged.
+			if err.Error() != tc.err.Error() {
+				t.Fatalf("message changed: %q, want %q", err.Error(), tc.err.Error())
+			}
+		})
+	}
+}
+
+func TestClassifyNativeErrorNil(t *testing.T) {
+	if err := classifyNativeError("reddit", "https://example.com/r", nil); err != nil {
+		t.Fatalf("nil error must stay nil, got %v", err)
+	}
+}
+
 func TestEventProgressEmitsStructuredEvents(t *testing.T) {
 	var got []event.Event
 	ep := newEventProgress(context.Background(), event.Func(func(_ context.Context, e event.Event) {

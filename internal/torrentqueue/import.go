@@ -9,6 +9,7 @@ package torrentqueue
 // content-addressed and the blob store is idempotent.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -184,13 +185,22 @@ func importCommittedCapture(entry Entry, root string) (*archive.Revision, error)
 		return nil, fmt.Errorf("write vault revision: %w", err)
 	}
 	now := time.Now()
-	if err := catalog.UpsertCollection(vault, archive.ArchiveCollection{
+	col := archive.ArchiveCollection{
 		Name:      target.Collection,
 		VaultRoot: vault,
 		CreatedAt: now,
 		UpdatedAt: now,
-	}); err != nil {
+	}
+	if err := catalog.UpsertCollection(vault, col); err != nil {
 		return nil, fmt.Errorf("record vault collection: %w", err)
+	}
+	if catalog.HasStore() {
+		// PostgreSQL is a best-effort query index and the disk record above is
+		// authoritative, so a failed PG write is reported but does not fail the
+		// import. The handoff runs without a caller context, hence Background.
+		if err := catalog.Store().UpsertCollection(context.Background(), col); err != nil {
+			fmt.Fprintf(os.Stderr, "[provenance] warning: PG collection write failed: %v\n", err)
+		}
 	}
 	return rev, nil
 }

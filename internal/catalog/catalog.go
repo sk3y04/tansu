@@ -71,6 +71,11 @@ func UpsertCollection(vaultRoot string, col archive.ArchiveCollection) error {
 	found := false
 	for i, c := range cols {
 		if c.Name == col.Name {
+			// A re-archive must not reset the recorded creation time; only a
+			// missing one on the stored record falls back to the caller's.
+			if !c.CreatedAt.IsZero() {
+				col.CreatedAt = c.CreatedAt
+			}
 			cols[i] = col
 			found = true
 			break

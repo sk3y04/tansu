@@ -51,7 +51,7 @@ func (s *PgStore) UpsertCollection(ctx context.Context, col archive.ArchiveColle
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO archive_collections (name, vault_root, description, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5)
-		 ON CONFLICT (name) DO UPDATE SET vault_root=$2, description=$3, updated_at=$5`,
+		 ON CONFLICT (name) DO UPDATE SET vault_root=EXCLUDED.vault_root, description=EXCLUDED.description, updated_at=EXCLUDED.updated_at`,
 		col.Name, col.VaultRoot, col.Description, col.CreatedAt, time.Now())
 	return err
 }

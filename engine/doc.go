@@ -6,13 +6,26 @@
 //
 // # Scope
 //
-// The first release supports exactly two operations:
+// The core download surface is two operations on Engine:
 //
 //   - Resolve discovers a source and its items without downloading.
 //   - Download resolves as needed and writes artifacts under Config.WorkDir.
 //
-// Archive, vault, collection, encode, and import functionality remain
-// CLI-local until a private consumer needs them.
+// Feature facades added since the first release live beside them as
+// package-level functions over the same internals:
+//
+//   - Torrent: InspectTorrent, FetchTorrent.
+//   - Vault: VaultBrowse, VaultSearch.
+//   - Encode: EncodeCapabilities, Encode.
+//   - Soulseek (via an external slskd): CheckSoulseek, SoulseekSearch,
+//     SoulseekEnqueue, SoulseekJobs, SoulseekCancel, SoulseekPoll,
+//     SoulseekIngest, plus profile loading helpers.
+//   - Subscriptions: Collections, Watches (read-only summaries).
+//
+// They follow the same rules as the core surface: facade-owned DTOs, typed
+// errors, no internal types, and no terminal requirement. Import, archive
+// mutation and watch/collection editing remain CLI-local until a private
+// consumer needs them.
 //
 // # Lifecycle
 //

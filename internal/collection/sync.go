@@ -302,19 +302,29 @@ func partitionNewItems(items []manifest.Item, seen map[string]bool) (newURLs, ne
 }
 
 func recordCapture(c Collection, sessName string, urlToItem map[string]manifest.Item) ([]string, error) {
-	outputDir := c.Options.OutputDir
+	_, committed, err := RecordCaptures(c.Options.OutputDir, c.URL, c.Site, c.Options, sessName, urlToItem)
+	return committed, err
+}
+
+// RecordCaptures writes one run capture manifest — per-item JSON plus the run
+// record — for a set of freshly downloaded items under outputDir, and returns
+// the run path it wrote. It is the shared recorder behind `collect sync
+// --record` and `archive url`: both download first and then need the durable
+// capture that archive.FromOutput ingests. Identity, hashing and text capture
+// rules are the same for both callers.
+func RecordCaptures(outputDir, sourceURL, site string, cfg config.Config, sessName string, urlToItem map[string]manifest.Item) (runPath string, committed []string, err error) {
 	if strings.TrimSpace(outputDir) == "" {
 		outputDir = "."
 	}
 	cm := &manifest.CaptureManifest{
 		Format:       manifest.CaptureFormatVersion,
-		SourceURL:    c.URL,
-		Site:         c.Site,
+		SourceURL:    sourceURL,
+		Site:         site,
 		DownloadedAt: time.Now().UTC(),
 		OutputDir:    outputDir,
 		Tool:         "provenance",
 		ToolVersion:  version.Version,
-		Options:      config.CaptureOptionsFromConfig(c.Options),
+		Options:      config.CaptureOptionsFromConfig(cfg),
 	}
 
 	// Persist items in a stable order so capture manifests are reproducible
@@ -325,14 +335,14 @@ func recordCapture(c Collection, sessName string, urlToItem map[string]manifest.
 	}
 	sort.Strings(urls)
 
-	committed := make([]string, 0, len(urls))
+	committed = make([]string, 0, len(urls))
 	items := make([]manifest.CaptureItem, 0, len(urls))
 	for _, u := range urls {
 		item := urlToItem[u]
 		dest := item.Destination
 		if dest == "" {
 			if strings.TrimSpace(item.Filename) == "" {
-				return nil, fmt.Errorf("artifact for %s has no destination", redact.URL(item.URL))
+				return "", nil, fmt.Errorf("artifact for %s has no destination", redact.URL(item.URL))
 			}
 			dest = filepath.Join(outputDir, item.Filename)
 		}
@@ -342,18 +352,18 @@ func recordCapture(c Collection, sessName string, urlToItem map[string]manifest.
 		}
 		rel, rerr := filepath.Rel(outputDir, fullPath)
 		if rerr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("artifact for %s escapes the output directory", redact.URL(item.URL))
+			return "", nil, fmt.Errorf("artifact for %s escapes the output directory", redact.URL(item.URL))
 		}
 		fi, serr := os.Stat(fullPath)
 		if serr != nil {
-			return nil, fmt.Errorf("artifact for %s is not available: %w", redact.URL(item.URL), serr)
+			return "", nil, fmt.Errorf("artifact for %s is not available: %w", redact.URL(item.URL), serr)
 		}
 		if !fi.Mode().IsRegular() {
-			return nil, fmt.Errorf("artifact for %s is not a regular file", redact.URL(item.URL))
+			return "", nil, fmt.Errorf("artifact for %s is not a regular file", redact.URL(item.URL))
 		}
 		hash, herr := manifest.FileSha256(fullPath)
 		if herr != nil {
-			return nil, fmt.Errorf("hash artifact for %s: %w", redact.URL(item.URL), herr)
+			return "", nil, fmt.Errorf("hash artifact for %s: %w", redact.URL(item.URL), herr)
 		}
 
 		ci := manifest.CaptureItem{
@@ -397,17 +407,17 @@ func recordCapture(c Collection, sessName string, urlToItem map[string]manifest.
 
 	for i := range items {
 		if err := manifest.WriteCaptureItem(outputDir, items[i].ExternalID, &items[i]); err != nil {
-			return nil, fmt.Errorf("write capture item %s: %w", items[i].ExternalID, err)
+			return "", nil, fmt.Errorf("write capture item %s: %w", items[i].ExternalID, err)
 		}
 	}
 	cm.Items = items
-	runPath := manifest.RunPath(outputDir)
+	runPath = manifest.RunPath(outputDir)
 	if err := manifest.WriteCaptureManifest(outputDir, runPath, cm); err != nil {
-		return nil, fmt.Errorf("write capture manifest: %w", err)
+		return "", nil, fmt.Errorf("write capture manifest: %w", err)
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "[provenance] recorded %d capture items to %s/.provenance/\n", len(cm.Items), outputDir)
 	sort.Strings(committed)
-	return committed, nil
+	return runPath, committed, nil
 }
 
 // captureExternalID is a stable, artifact-level identity: extractor plus the

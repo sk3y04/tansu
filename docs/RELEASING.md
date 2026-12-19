@@ -63,20 +63,24 @@ go list -f '{{.ImportPath}}' ./engine/...
 
 `engine/externaltest` is a separate Go module that imports only the facade using
 exported identifiers. It is compiled by `make engine-example` and by the
-`External consumer` CI job.
+`External consumer` CI job. It now covers every exported surface: the core
+Resolve/Download pair plus Torrent, Vault, Encode, Soulseek and Subscriptions.
 
-Because no tag exists yet, the repository root carries a `go.work` workspace
-that provides the parent module to `engine/externaltest`. This avoids a `replace`
-directive in `engine/externaltest/go.mod`; the trade-off is that the module has
-no pinned `require` and must not be tidied before the first tag. After `v0.1.0`
-is published, a real consumer depends on the tag directly:
+The repository root carries a `go.work` workspace that provides the parent module
+to `engine/externaltest`. This avoids a `replace` directive and, more
+importantly, a pinned `require`: a pinned tag would compile the consumer against
+the last release instead of the working tree, defeating the point of verifying
+unreleased facade changes at HEAD. Tags v0.7.0-v0.11.0 are published; a real
+consumer depends on a tag directly with no workspace:
 
 ```bash
-go get github.com/sk3y04/provenance-engine@v0.1.0
+go get github.com/sk3y04/provenance-engine@v0.11.0
 ```
 
-At that point the workspace can be deleted and the external test can pin the
-tag (then `go mod tidy` is safe again).
+Because the workspace is the only provider of the parent module, the external
+test carries no pinned require and must not be tidied on its own. Once a
+facade change is released, the pinned-tag example above works without the
+workspace.
 
 ## Versioning
 
@@ -122,6 +126,83 @@ These are recorded as open questions; no legal conclusion is drawn here.
 2. **Transitive Go dependency licenses.** A tool such as `go-licenses` should be
    run and its output reviewed; the MIT license requires retaining third-party
    copyright notices in distributions.
+
+## Verifying a release
+
+Every tag publish produces four independent guarantees; consumers can check
+any of them:
+
+1. **Checksums** — `checksums.txt` covers every binary:
+
+   ```bash
+   sha256sum -c checksums.txt
+   ```
+
+2. **SLSA build provenance** — each binary carries an attestation bound to the
+   workflow run that built it. With the GitHub CLI:
+
+   ```bash
+   gh attestation verify provenance_0.12.0_linux_amd64 \
+     --repo sk3y04/provenance-engine
+   ```
+
+3. **cosign (keyless)** — `cosign sign-blob` wrote a `.pem` certificate and a
+   `.sig` signature next to every binary and the checksums file, and the
+   release attaches them. Verification pins the OIDC issuer and the workflow
+   identity:
+
+   ```bash
+   cosign verify-blob \
+     --certificate provenance_0.12.0_linux_amd64.pem \
+     --signature provenance_0.12.0_linux_amd64.sig \
+     --certificate-identity-regexp 'https://github.com/sk3y04/provenance-engine/\.github/workflows/release\.yml@' \
+     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+     provenance_0.12.0_linux_amd64
+   ```
+
+   Signing is best effort in the workflow (a Sigstore outage cannot block a
+   release), so a missing `.sig` is not automatically a broken artifact.
+
+4. **SBOM** — `dist/sbom.cdx.json` is a CycloneDX 1.x document describing the
+   Go module graph the release was built from.
+
+## Distribution channels
+
+- **GitHub releases** — binaries, checksums, SBOM, cosign material, notes.
+- **Container image** — `ghcr.io/sk3y04/provenance-engine:<tag>` and `:latest`
+  (see the Dockerfile; static binary, distro ffmpeg, yt-dlp auto-installs on
+  first use, Chrome not bundled).
+- **Homebrew** — no tap is automated yet. To publish one, create a
+  `homebrew-tap` repository and keep `Formula/provenance.rb` in step with each
+  tag (url and sha256 from `checksums.txt`):
+
+  ```ruby
+  class Provenance < Formula
+    version "0.12.0"
+    desc "Single-binary media collector, source archive, and knowledge vault"
+    homepage "https://github.com/sk3y04/provenance-engine"
+    license "MIT"
+    on_macos do
+      on_arm do
+        url "https://github.com/sk3y04/provenance-engine/releases/download/v#{version}/provenance_#{version}_darwin_arm64.tar.gz"
+        sha256 "<darwin-arm64 checksum>"
+      end
+    end
+    on_linux do
+      on_intel do
+        url "https://github.com/sk3y04/provenance-engine/releases/download/v#{version}/provenance_#{version}_linux_amd64.tar.gz"
+        sha256 "<linux-amd64 checksum>"
+      end
+    end
+    def install
+      bin.install "provenance"
+    end
+  end
+  ```
+
+  (The formula assumes tarball assets; until release artifacts are archived
+  per platform, download the bare binaries and adjust `install`/`url`
+  accordingly.)
 
 ## Tagging (manual, after review)
 

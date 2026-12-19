@@ -68,13 +68,39 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Test
-        run: go test -race -count=1 -coverprofile=coverage.out ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -race -count=1 -coverprofile=coverage.out ./... 2>&1 | tee test-race.log
+
+      # Surface failed tests as annotations so the job summary names them
+      # without opening the raw log.
+      - name: Annotate test failures
+        if: always()
+        shell: bash
+        run: |
+          {
+            grep -E "^[[:space:]]*--- FAIL: " test-race.log | sed -E 's/^[[:space:]]*--- FAIL: ([^ (]+).*/::error::test \1 failed (see the Test step log)/'
+            grep -E "^FAIL[[:space:]]" test-race.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed/'
+          } || true
 
       # Order-independence check: randomizes test order inside every package.
       # No race detector, so it stays cheap; an order-dependent test fails here
       # and only here. The seed is printed in the failure output when it trips.
       - name: Test (shuffled order)
-        run: go test -count=1 -shuffle=on ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -count=1 -shuffle=on ./... 2>&1 | tee test-shuffle.log
+
+      - name: Annotate shuffle failures
+        if: always()
+        shell: bash
+        run: |
+          {
+            grep -E "^[[:space:]]*--- FAIL: " test-shuffle.log | sed -E 's/^[[:space:]]*--- FAIL: ([^ (]+).*/::error::test \1 failed under shuffle (see the shuffled-order step log)/'
+            grep -E "^FAIL[[:space:]]" test-shuffle.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed under shuffle/'
+          } || true
 
       - name: Coverage summary
         run: |
@@ -162,7 +188,19 @@ jobs:
       # process semantics, and the Windows/darwin skips inside the suite. The
       # race job above stays the single source for data races.
       - name: Test
-        run: go test -count=1 ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -count=1 ./... 2>&1 | tee test-cross.log
+
+      - name: Annotate test failures
+        if: always()
+        shell: bash
+        run: |
+          {
+            grep -E "^[[:space:]]*--- FAIL: " test-cross.log | sed -E 's/^[[:space:]]*--- FAIL: ([^ (]+).*/::error::test \1 failed on ${{ matrix.os }} (see the Test step log)/'
+            grep -E "^FAIL[[:space:]]" test-cross.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed on ${{ matrix.os }}/'
+          } || true
 
   external:
     name: External consumer

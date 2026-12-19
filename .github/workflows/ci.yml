@@ -74,15 +74,19 @@ jobs:
           go test -race -count=1 -coverprofile=coverage.out ./... 2>&1 | tee test-race.log
 
       # Surface failed tests as annotations so the job summary names them
-      # without opening the raw log.
+      # without opening the raw log. A failure with no FAIL lines at all
+      # (killed step, OOM, truncated build) dumps the log tail instead.
       - name: Annotate test failures
         if: always()
         shell: bash
         run: |
-          {
+          if grep -qE "^[[:space:]]*--- FAIL: |^FAIL[[:space:]]" test-race.log 2>/dev/null; then
             grep -E "^[[:space:]]*--- FAIL: " test-race.log | sed -E 's/^[[:space:]]*--- FAIL: ([^ (]+).*/::error::test \1 failed (see the Test step log)/'
             grep -E "^FAIL[[:space:]]" test-race.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed/'
-          } || true
+          else
+            echo "::error::the Test step failed without FAIL lines (killed step, OOM or truncated build); log tail follows"
+            tail -n 40 test-race.log 2>/dev/null | while IFS= read -r line; do echo "::error::${line}"; done
+          fi
 
       # Order-independence check: randomizes test order inside every package.
       # No race detector, so it stays cheap; an order-dependent test fails here
@@ -97,10 +101,13 @@ jobs:
         if: always()
         shell: bash
         run: |
-          {
+          if grep -qE "^[[:space:]]*--- FAIL: |^FAIL[[:space:]]" test-shuffle.log 2>/dev/null; then
             grep -E "^[[:space:]]*--- FAIL: " test-shuffle.log | sed -E 's/^[[:space:]]*--- FAIL: ([^ (]+).*/::error::test \1 failed under shuffle (see the shuffled-order step log)/'
             grep -E "^FAIL[[:space:]]" test-shuffle.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed under shuffle/'
-          } || true
+          else
+            echo "::error::the shuffled-order step failed without FAIL lines (killed step, OOM or truncated build); log tail follows"
+            tail -n 40 test-shuffle.log 2>/dev/null | while IFS= read -r line; do echo "::error::${line}"; done
+          fi
 
       - name: Coverage summary
         run: |
@@ -197,10 +204,13 @@ jobs:
         if: always()
         shell: bash
         run: |
-          {
+          if grep -qE "^[[:space:]]*--- FAIL: |^FAIL[[:space:]]" test-cross.log 2>/dev/null; then
             grep -E "^[[:space:]]*--- FAIL: " test-cross.log | sed -E 's/^[[:space:]]*--- FAIL: ([^ (]+).*/::error::test \1 failed on ${{ matrix.os }} (see the Test step log)/'
             grep -E "^FAIL[[:space:]]" test-cross.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed on ${{ matrix.os }}/'
-          } || true
+          else
+            echo "::error::the Test step failed on ${{ matrix.os }} without FAIL lines (killed step, OOM or truncated build); log tail follows"
+            tail -n 40 test-cross.log 2>/dev/null | while IFS= read -r line; do echo "::error::${line}"; done
+          fi
 
   external:
     name: External consumer

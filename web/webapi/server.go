@@ -3,11 +3,13 @@ package webapi
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +17,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/provenance-engine/internal/filelock"
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
@@ -27,7 +31,16 @@ const defaultBodyLimit int64 = 1 << 20
 type Config struct {
 	// Engine drives capture in-process. Required for /v1/jobs and
 	// /v1/capabilities tool status; nil makes those subsystems degraded.
-	Engine *engine.Engine
+	Engine Engine
+	// NewEngine builds a per-job engine override (cookie consent). Defaults
+	// to engine.New; tests may inject a fake.
+	NewEngine func(cfg engine.Config) (Engine, error)
+	// SessionConfig is the download configuration new sessions are created
+	// with (output dir, quality, concurrency, ...).
+	SessionConfig config.Config
+	// StateDir anchors server-owned state (runner locks). Empty falls back to
+	// the user cache dir, mirroring the session store's resolution.
+	StateDir string
 	// Dist is the embedded SPA tree (web.Dist()); nil serves the API-only
 	// hint page at /.
 	Dist fs.FS
@@ -54,9 +67,16 @@ type SubsystemState struct {
 
 // Server is the configured web transport.
 type Server struct {
-	cfg    Config
-	hub    *Hub
-	router chi.Router
+	cfg       Config
+	hub       *Hub
+	router    chi.Router
+	engine    Engine
+	newEngine func(cfg engine.Config) (Engine, error)
+	jobs      *jobRegistry
+
+	runnerLock       *filelock.Lock
+	runnerLockHeld   bool
+	runnerLockReason string
 }
 
 // New constructs the server and its router.
@@ -68,9 +88,66 @@ func New(cfg Config) *Server {
 		slogHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})
 		cfg.Logger = slog.New(slogHandler)
 	}
-	s := &Server{cfg: cfg, hub: NewHub()}
+	if cfg.NewEngine == nil {
+		cfg.NewEngine = func(c engine.Config) (Engine, error) { return engine.New(c) }
+	}
+	s := &Server{cfg: cfg, hub: NewHub(), engine: cfg.Engine, newEngine: cfg.NewEngine, jobs: newJobRegistry()}
+	s.acquireRunnerLock()
+	if s.cfg.Subsystems == nil {
+		s.cfg.Subsystems = s.defaultSubsystems
+	}
 	s.router = s.buildRouter()
 	return s
+}
+
+// acquireRunnerLock takes the job runner lock: serve owns the foreground
+// runner for the jobs it starts. When another process already holds it, the
+// downloads subsystem degrades to view_only (reads work, job creation is
+// refused with a stated reason) instead of failing silently.
+func (s *Server) acquireRunnerLock() {
+	dir := s.cfg.StateDir
+	if dir == "" {
+		base, err := os.UserCacheDir()
+		if err != nil || base == "" {
+			// No state directory to lock against: run without a runner lock
+			// rather than pinning the server to view-only forever.
+			s.runnerLockHeld = true
+			s.runnerLockReason = "state directory unavailable; running without runner lock"
+			return
+		}
+		dir = filepath.Join(base, "provenance")
+	}
+	lockPath := filepath.Join(dir, "web", "jobs-runner.lock")
+	lk, err := filelock.TryAcquire(lockPath)
+	if err != nil {
+		if errors.Is(err, filelock.ErrLocked) {
+			s.runnerLockHeld = false
+			s.runnerLockReason = "another process holds the job runner lock"
+			return
+		}
+		s.runnerLockHeld = false
+		s.runnerLockReason = "runner lock unavailable: " + err.Error()
+		return
+	}
+	s.runnerLock = lk
+	s.runnerLockHeld = true
+}
+
+// defaultSubsystems reports the downloads subsystem state from the runner
+// lock and engine presence. Other subsystems report starting until their
+// milestones wire them in.
+func (s *Server) defaultSubsystems() []SubsystemState {
+	state := "ready"
+	reason := ""
+	switch {
+	case s.engine == nil:
+		state = "degraded"
+		reason = "no engine configured"
+	case !s.runnerLockHeld:
+		state = "view_only"
+		reason = s.runnerLockReason
+	}
+	return []SubsystemState{{Subsystem: "downloads", State: state, Reason: reason}}
 }
 
 // Hub exposes the SSE hub (used by handlers and tests).
@@ -123,9 +200,25 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/version", s.handleVersion)
 			r.Get("/diagnostics", s.handleDiagnostics)
 			r.Get("/events", s.handleGlobalEvents)
-			// Per-job SSE: the hub exists from M1; the job registry that
-			// publishes into it lands in M2.
+
+			// Capture (M2): resolve preview, jobs, sessions.
+			r.Post("/resolve", s.handleResolve)
+			r.Post("/jobs", s.handleCreateJob)
+			r.Get("/jobs", s.handleListJobs)
+			r.Get("/jobs/{id}", s.handleGetJob)
 			r.Get("/jobs/{id}/events", s.handleJobEvents)
+			r.Post("/jobs/{id}/cancel", s.handleCancelJob)
+			r.Post("/jobs/{id}/confirm-cookie", s.handleConfirmCookie)
+			r.Get("/sessions", s.handleListSessions)
+			r.Get("/sessions/{name}", s.handleGetSession)
+			r.Delete("/sessions/{name}", s.handleDeleteSession)
+			r.Post("/sessions/{name}/resume", s.handleResumeSession)
+			r.Post("/sessions/{name}/retry-failed", s.handleRetryFailedSession)
+
+			// History (M2).
+			r.Get("/history", s.handleListHistory)
+			r.Delete("/history", s.handleClearHistory)
+			r.Delete("/history/{id}", s.handleDeleteHistory)
 		})
 	})
 

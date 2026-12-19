@@ -94,14 +94,16 @@ func (h *Hub) stream(jobID string) *jobStream {
 	return s
 }
 
-// Publish assigns the next sequence, appends to the replay buffer and fans
-// the event out. terminal closes the stream after this event: subscribers
+// sequenceSetter lets a payload stamp its own monotonic sequence after the
+// hub assigns the frame ID, so the wire `sequence` always equals the SSE id.
+type sequenceSetter interface {
+	setSequence(int64)
+}
+
+// Publish assigns the next sequence, appends the event to the replay buffer
+// and fans it out. terminal closes the stream after this event: subscribers
 // drain the buffered frames and their channels are then closed.
 func (h *Hub) Publish(jobID, name string, payload any, terminal bool) error {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
-	}
 	s := h.stream(jobID)
 
 	h.mu.Lock()
@@ -113,6 +115,14 @@ func (h *Hub) Publish(jobID, name string, payload any, terminal bool) error {
 
 	s.mu.Lock()
 	s.nextID++
+	if seq, ok := payload.(sequenceSetter); ok {
+		seq.setSequence(s.nextID)
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("marshal event: %w", err)
+	}
 	frame := streamEvent{id: s.nextID, name: name, payload: data, terminal: terminal}
 	s.buffer = append(s.buffer, frame)
 	if len(s.buffer) > eventBuffer {
@@ -170,8 +180,14 @@ func (h *Hub) PublishEngine(jobID string, e engine.Event, terminal bool) error {
 	if terminal {
 		payload.State = "completed"
 	}
-	return h.Publish(jobID, string(e.Kind), payload, terminal)
+	// Pass a pointer so Publish can stamp the monotonic sequence into the
+	// payload before marshaling (sequenceSetter has a pointer receiver).
+	return h.Publish(jobID, string(e.Kind), &payload, terminal)
 }
+
+// setSequence stamps the frame's monotonic sequence; Publish calls it after
+// assigning the frame ID so the wire `sequence` always equals the SSE id.
+func (p *jobEventPayload) setSequence(id int64) { p.Sequence = id }
 
 type eventError struct {
 	Code    string `json:"code"`

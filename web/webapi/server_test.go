@@ -159,8 +159,7 @@ func TestVersionAndCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s2 := newTestServer(t, false)
-	s2.cfg.Engine = eng
+	s2 := New(Config{Token: "test-token", Engine: eng, StartedAt: time.Now()})
 	w = do(s2, authed(httptest.NewRequest(http.MethodGet, "/v1/capabilities", nil)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("capabilities with engine: got %d", w.Code)

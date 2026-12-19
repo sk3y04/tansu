@@ -43,8 +43,8 @@ type toolStatusDTO struct {
 // degrades with a reason — the UI states why, never silently disables.
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	resp := capabilitiesResponse{}
-	if s.cfg.Engine != nil {
-		for _, t := range s.cfg.Engine.Capabilities(r.Context()) {
+	if s.engine != nil {
+		for _, t := range s.engine.Capabilities(r.Context()) {
 			resp.Tools = append(resp.Tools, toolStatusDTO{Name: t.Name, Required: t.Required, Available: t.Available})
 		}
 	} else {
@@ -71,8 +71,8 @@ type diagnosticsResponse struct {
 // never appear; the export is safe to attach to a bug report.
 func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 	caps := capabilitiesResponse{}
-	if s.cfg.Engine != nil {
-		for _, t := range s.cfg.Engine.Capabilities(r.Context()) {
+	if s.engine != nil {
+		for _, t := range s.engine.Capabilities(r.Context()) {
 			caps.Tools = append(caps.Tools, toolStatusDTO{Name: t.Name, Required: t.Required, Available: t.Available})
 		}
 	}

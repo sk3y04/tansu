@@ -3,12 +3,25 @@
 // health gating. Views are stubs until their milestone fills them in; the
 // shell itself must prove the design system: tokens, primitives, states,
 // keyboard/focus, reduced motion, one h1.
-import { onMounted, ref } from "vue";
+import { onMounted, ref, type Component } from "vue";
 import { api, hasToken, setToken } from "./api/client";
 import PvButton from "./components/PvButton.vue";
 import PvState from "./components/PvState.vue";
 import StubView from "./views/StubView.vue";
+import CaptureView from "./views/CaptureView.vue";
+import JobsView from "./views/JobsView.vue";
+import SessionsView from "./views/SessionsView.vue";
+import HistoryView from "./views/HistoryView.vue";
 import { VIEWS, type ViewId, type ViewMeta } from "./views/views";
+
+// Real views replace their stubs as milestones land; everything else keeps
+// the design-proof stub so the nav stays complete and honest.
+const REAL_VIEWS: Partial<Record<ViewId, Component>> = {
+  capture: CaptureView,
+  jobs: JobsView,
+  sessions: SessionsView,
+  history: HistoryView,
+};
 
 const active = ref<ViewId>("capture");
 const unlocked = ref(hasToken());
@@ -124,7 +137,10 @@ onMounted(() => {
           :message="bootMessage"
           @retry="retry"
         >
-          <StubView
+          <!-- Real views render directly; unimplemented views keep the stub.
+               The extra props fall through as attrs on stub views only. -->
+          <component
+            :is="REAL_VIEWS[active] ?? StubView"
             :view-id="active"
             :views="views"
           />

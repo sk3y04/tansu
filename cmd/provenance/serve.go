@@ -52,6 +52,7 @@ func serveCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&flagWebListen, "web-listen", "", "Listen address (default 127.0.0.1:8791; env "+webListenEnv+")")
 	cmd.Flags().StringVar(&flagWebToken, "web-token", "", "Shared bearer token (env "+webTokenEnv+"); generated and persisted when unset")
+	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
 	return cmd
 }
 
@@ -79,11 +80,12 @@ func runServe(cmd *cobra.Command) error {
 	}
 
 	srv := webapi.New(webapi.Config{
-		Engine:     eng,
-		Dist:       web.Dist(),
-		Token:      token,
-		ListenAddr: listen,
-		StartedAt:  time.Now(),
+		Engine:        eng,
+		SessionConfig: opts.Config,
+		Dist:          web.Dist(),
+		Token:         token,
+		ListenAddr:    listen,
+		StartedAt:     time.Now(),
 	})
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)

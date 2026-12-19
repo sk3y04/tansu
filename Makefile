@@ -11,7 +11,7 @@ PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 win
 DIST := dist
 
 test:
-	go test -race ./...
+	go test -race -count=1 ./...
 
 vet:
 	go vet ./...
@@ -20,7 +20,12 @@ lint:
 	golangci-lint run ./...
 
 fmt:
-	gofmt -l .
+	@unformatted="$$(gofmt -l .)"; \
+	if [ -n "$$unformatted" ]; then \
+		echo "unformatted files (run gofmt -w):"; \
+		echo "$$unformatted"; \
+		exit 1; \
+	fi
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o provenance ./cmd/provenance/

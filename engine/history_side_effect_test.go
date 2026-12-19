@@ -21,7 +21,7 @@ func TestFacadeDownloadWritesCLIHistoryByDefault(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.json")
 	t.Setenv("PROVENANCE_HISTORY_FILE", path)
 
-	eng, err := New(Config{WorkDir: t.TempDir()})
+	eng, err := New(Config{WorkDir: t.TempDir(), RetryAttempts: 1})
 	if err != nil {
 		t.Fatalf("new engine: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestFacadeDisableHistoryLeavesHistoryFileUntouched(t *testing.T) {
 
 	// Pre-seed the file through the default path so "untouched" means
 	// byte-identical rather than merely "not created".
-	writer, err := New(Config{WorkDir: t.TempDir()})
+	writer, err := New(Config{WorkDir: t.TempDir(), RetryAttempts: 1})
 	if err != nil {
 		t.Fatalf("new writer engine: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestFacadeDisableHistoryLeavesHistoryFileUntouched(t *testing.T) {
 		t.Fatalf("pre-seed history: %v", err)
 	}
 
-	silent, err := New(Config{WorkDir: t.TempDir(), DisableHistory: true})
+	silent, err := New(Config{WorkDir: t.TempDir(), DisableHistory: true, RetryAttempts: 1})
 	if err != nil {
 		t.Fatalf("new silent engine: %v", err)
 	}

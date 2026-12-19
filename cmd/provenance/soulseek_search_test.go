@@ -140,7 +140,6 @@ func TestSoulseekJobsWithoutMountFails(t *testing.T) {
 // simulates the download by writing the file into the pinned destination.
 func fakeSlskdServer(t *testing.T, mount string) *httptest.Server {
 	t.Helper()
-	const remote = `music\Album\track.flac`
 	const payload = "flac-bytes"
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

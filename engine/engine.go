@@ -60,6 +60,15 @@ func New(cfg Config) (*Engine, error) {
 	default:
 		return nil, &Error{Kind: ErrorValidation, Op: "new", Err: fmt.Errorf("unsupported quality %q", cfg.Quality)}
 	}
+	if cfg.ProxyURL != "" {
+		pu, perr := url.Parse(cfg.ProxyURL)
+		if perr != nil || pu.Scheme == "" || pu.Host == "" {
+			return nil, &Error{Kind: ErrorValidation, Op: "new", Err: fmt.Errorf("ProxyURL %q is not an absolute proxy URL (want scheme://host[:port])", cfg.ProxyURL)}
+		}
+	}
+	if cfg.RetryAttempts < 0 {
+		return nil, &Error{Kind: ErrorValidation, Op: "new", Err: fmt.Errorf("RetryAttempts must not be negative (got %d)", cfg.RetryAttempts)}
+	}
 	if cfg.Concurrency < 1 {
 		cfg.Concurrency = DefaultConcurrency
 	}
@@ -243,6 +252,11 @@ func (e *Engine) options(f FilterOptions, limit int, includePosts, includeCommen
 			SpeedLimit:         e.cfg.SpeedLimit,
 			ChromePath:         e.cfg.ChromePath,
 			OutputLayout:       e.cfg.OutputLayout,
+			ProxyURL:           e.cfg.ProxyURL,
+			WriteSubs:          e.cfg.WriteSubs,
+			SubLangs:           e.cfg.SubLangs,
+			RetryAttempts:      e.cfg.RetryAttempts,
+			OnSuccess:          e.cfg.OnSuccess,
 		},
 		RateLimiter: e.limiter,
 		Deps:        e.deps,

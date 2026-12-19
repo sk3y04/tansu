@@ -1,5 +1,9 @@
 # provenance
 
+[![CI](https://github.com/sk3y04/provenance-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/sk3y04/provenance-engine/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sk3y04/provenance-engine)](https://github.com/sk3y04/provenance-engine/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 > Single-binary media collector, source archive, and knowledge vault.
 
 Provenance downloads media from thousands of sites (YouTube, Twitter/X, Reddit, Instagram, TikTok, and more), supports incremental collection sync, and optionally archives content into a searchable, citable vault.
@@ -127,7 +131,7 @@ Deep dive: [`docs/EXTRACTORS.md`](docs/EXTRACTORS.md)
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, data flow, design decisions, package reference |
 | [`TREEVIEW.md`](TREEVIEW.md) | File-level reference — every source file |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Build, test, conventions |
-| [`CHANGELOG`](CHANGELOG) | Version history |
+| [`CHANGELOG.md`](CHANGELOG.md) | Version history |
 
 ## License
 

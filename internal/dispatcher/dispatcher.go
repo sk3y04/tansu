@@ -213,6 +213,15 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 		return engineerr.New(engineerr.Validation, "classify", rawURL, err)
 	}
 
+	// The success hook is independent of the reporter and of retries: it fires
+	// once per successfully dispatched URL, after the retry budget is spent.
+	defer func() {
+		if err != nil || opts.DryRun || opts.OnSuccess == "" {
+			return
+		}
+		runSuccessHook(ctx, rawURL, opts, site)
+	}()
+
 	emitEvent(ctx, opts.Events, event.Event{
 		Kind: event.KindStageChanged, Stage: event.StageResolving, URL: rawURL,
 	})
@@ -230,8 +239,87 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 		Progress:           opts.FileProgress,
 		Events:             opts.Events,
 		AutoInstall:        d.AutoInstall,
+		ProxyURL:           opts.ProxyURL,
+		WriteSubs:          opts.WriteSubs,
+		SubLangs:           opts.SubLangs,
 	}
 
+	// A single dispatched URL gets the same retry budget a batch media file
+	// gets: transient, throttled and uncategorized failures retry with the
+	// pool's doubling backoff; permanent, invalid, unsupported and
+	// cancellation never do. Config.RetryAttempts overrides the default.
+	attempts := opts.RetryAttempts
+	if attempts <= 0 {
+		attempts = defaultRetryAttempts
+	}
+	err = retryTransient(ctx, attempts,
+		func() error { return dispatchSite(ctx, d, rawURL, opts, site, ytOpts) },
+		func(attempt int, retryErr error, wait time.Duration) {
+			narratef(ctx, kindWarn, event.ReasonRetry, rawURL,
+				fmt.Sprintf("transient failure, retrying (%d/%d) after %s: %v", attempt, attempts, wait, retryErr),
+				"[provenance] transient failure, retrying (%d/%d) after %s: %v\n", attempt, attempts, wait, retryErr)
+		})
+	return err
+}
+
+// defaultRetryAttempts matches the worker pool's fixed retry budget, so a
+// single dispatched URL and a batch media file fail the same number of times.
+const defaultRetryAttempts = 3
+
+// retryBackoffBase is the first retry wait; it doubles after every attempt up
+// to maxRetryBackoff. Both are variables so tests can compress the schedule.
+var (
+	retryBackoffBase = time.Second
+	maxRetryBackoff  = 30 * time.Second
+)
+
+// retryTransient runs op until it succeeds, the attempt budget is spent, or the
+// failure stops being retryable. onRetry narrates each retry before its wait.
+// A cancelled context ends the wait between attempts without swallowing the
+// error the last op produced.
+func retryTransient(ctx context.Context, attempts int, op func() error, onRetry func(attempt int, err error, wait time.Duration)) error {
+	err := op()
+	for attempt := 1; err != nil && attempt < attempts && retryableDispatchError(err); attempt++ {
+		wait := retryBackoffBase << (attempt - 1)
+		if wait <= 0 || wait > maxRetryBackoff {
+			// The shift overflows for absurd attempt counts; clamp to the cap
+			// rather than timer a negative duration, which fires immediately.
+			wait = maxRetryBackoff
+		}
+		if onRetry != nil {
+			onRetry(attempt, err, wait)
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return err
+		}
+		err = op()
+	}
+	return err
+}
+
+// retryableDispatchError reports whether another attempt can change the
+// outcome: transient, throttled and uncategorized failures retry; permanent,
+// invalid, unsupported and cancellations never do.
+func retryableDispatchError(err error) bool {
+	if worker.IsPermanent(err) {
+		return false
+	}
+	switch engineerr.KindOf(err) {
+	case engineerr.Permanent, engineerr.Validation, engineerr.UnsupportedSource, engineerr.Canceled:
+		return false
+	default:
+		return true
+	}
+}
+
+// dispatchSite routes one classified URL to its extractor. It is the unit the
+// retry loop re-runs: classification, option building and the reporter
+// lifecycle stay outside it.
+func dispatchSite(ctx context.Context, d *extractor.Deps, rawURL string, opts Options, site Site, ytOpts extractor.YtdlpOptions) error {
 	switch site {
 	case SitePatreon:
 		return extractor.RunYtdlp(ctx, d, rawURL, ytOpts)
@@ -244,6 +332,7 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 			Limit:        opts.PostLimit,
 			RateLimiter:  opts.RateLimiter,
 			IncludePosts: opts.IncludePosts,
+			ProxyURL:     opts.ProxyURL,
 		}, opts.DryRun)
 
 	case SiteReddit:
@@ -255,6 +344,8 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 			IncludePosts:    opts.IncludePosts,
 			IncludeComments: opts.IncludeComments,
 			CommentLimit:    opts.CommentLimit,
+			Limit:           opts.PostLimit,
+			ProxyURL:        opts.ProxyURL,
 		}, opts.DryRun)
 
 	case SiteInstagram:
@@ -265,6 +356,7 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 			Limit:        opts.PostLimit,
 			RateLimiter:  opts.RateLimiter,
 			IncludePosts: opts.IncludePosts,
+			ProxyURL:     opts.ProxyURL,
 		}, opts.DryRun)
 
 	case SiteAlbum:
@@ -274,6 +366,7 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 			Progress:    opts.FileProgress,
 			Limit:       opts.PostLimit,
 			RateLimiter: opts.RateLimiter,
+			ProxyURL:    opts.ProxyURL,
 		}, opts.DryRun)
 
 	case SiteGeneric:
@@ -674,6 +767,9 @@ func batchYtOpts(d *extractor.Deps, opts Options, archivePath string) extractor.
 		Progress:           opts.FileProgress,
 		Events:             opts.Events,
 		AutoInstall:        d.AutoInstall,
+		ProxyURL:           opts.ProxyURL,
+		WriteSubs:          opts.WriteSubs,
+		SubLangs:           opts.SubLangs,
 	}
 }
 

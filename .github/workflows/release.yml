@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +55,11 @@ jobs:
       - name: Run tests
         run: make test
 
+      - name: Quality gates
+        run: |
+          go vet ./...
+          make engine-example
+
       - name: Build provenance
         shell: bash
         env:
@@ -75,6 +82,80 @@ jobs:
           (cd dist && sha256sum * > checksums.txt)
           ls -l dist
 
+      - name: Generate SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/anchore/syft/cmd/syft@v1.58.0
+          "$(go env GOPATH)/bin/syft" dir:. -o cyclonedx-json=dist/sbom.cdx.json
+          ls -l dist/sbom.cdx.json
+
+      - name: Sign artifacts with cosign (keyless)
+        if: github.ref_type == 'tag'
+        # Best effort: a Sigstore outage must not block an otherwise good
+        # release. The binaries, checksums and SBOM are the guarantee.
+        continue-on-error: true
+        shell: bash
+        env:
+          COSIGN_YES: "true"
+        run: |
+          set -euo pipefail
+          go install github.com/sigstore/cosign/v3/cmd/cosign@v3.1.7
+          cosign="$(go env GOPATH)/bin/cosign"
+          for artifact in dist/provenance_* dist/checksums.txt; do
+            [[ -f "$artifact" ]] || continue
+            "$cosign" sign-blob "$artifact"
+          done
+
+      - name: Set up Docker Buildx
+        if: github.ref_type == 'tag'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        if: github.ref_type == 'tag'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # The image is a deployment artifact: static binary, distro ffmpeg, no
+      # Chrome. yt-dlp auto-installs into the container cache on first use;
+      # see the Dockerfile for the trade-offs.
+      - name: Build and push container image
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/sk3y04/provenance-engine:${{ github.ref_name }}
+            ghcr.io/sk3y04/provenance-engine:latest
+          build-args: |
+            VERSION=${{ steps.version.outputs.value }}
+
+      - name: Extract release notes from CHANGELOG.md
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          awk -v header="## [$version]" '
+            index($0, header) == 1 { capture = 1; next }
+            capture && /^## \[/ { exit }
+            capture { print }
+          ' CHANGELOG.md > release-notes.md
+          if [[ ! -s release-notes.md ]]; then
+            echo "_No CHANGELOG.md section found for ${GITHUB_REF_NAME}._" > release-notes.md
+          fi
+
+      - name: Attest build provenance
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/provenance_*
+
       - name: Publish GitHub release
         if: github.ref_type == 'tag'
         shell: bash
@@ -84,5 +165,5 @@ jobs:
           set -euo pipefail
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
-            --notes "See CHANGELOG for details." \
+            --notes-file release-notes.md \
             dist/*

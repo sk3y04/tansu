@@ -190,6 +190,12 @@ func (s *Session) AddURLs(urls []string, source string) (int, error) {
 	return 0, nil
 }
 
+// Queue records a discovered URL. It is deliberately fire-and-forget like the
+// rest of the Reporter surface: a failed save is printed as a warning by
+// saveWithRetryLocked and retried, but the URL stays in the in-memory ledger
+// either way, so the dispatch loop never blocks on session durability. A crash
+// between a warning and a later successful save loses the entry from the
+// session file only - the download itself is unaffected.
 func (s *Session) Queue(url, source string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

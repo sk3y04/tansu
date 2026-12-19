@@ -1,7 +1,8 @@
 # Treeview - File Reference
 
-File-level reference for every Go source file in the module (297 files),
-regenerated for the `v0.11.0` release. Test files are listed with their coverage.
+File-level reference for every Go source file in the module, kept current
+after the post-`v0.11.0` feature pass; earlier vintages are in git history.
+Test files are listed with their coverage.
 Package-level design lives in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md);
 the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
@@ -11,13 +12,17 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 |---|---|
 | `go.mod` / `go.sum` | Module `github.com/sk3y04/provenance-engine`, Go 1.27+ |
 | `go.work` / `go.work.sum` | Local workspace linking the external-consumer module |
-| `Makefile` | `test` (race), `vet`, `lint`, `fmt`, `build`, `engine-example`, `release-dry-run` |
+| `Makefile` | `test` (race, -count=1), `vet`, `lint`, `fmt` (fails when unformatted), `build`, `engine-example`, `release-dry-run` |
 | `README.md` | Quick start, four levels (grab/collect/archive/import), extractor table |
-| `CHANGELOG` | Keep-a-Changelog history |
-| `CONTRIBUTING.md` | Build/test conventions (hermetic fixture tests, no live services) |
+| `CHANGELOG.md` | Keep-a-Changelog history (renders on GitHub) |
+| `CONTRIBUTING.md` | Build/test conventions (hermetic fixture tests, opt-in PG integration) |
+| `SECURITY.md` | Vulnerability reporting policy and trust model |
 | `LICENSE` | MIT |
-| `.golangci.yml` | Lint config: errcheck, govet, ineffassign, staticcheck, unused, misspell, unconvert, gosec |
-| `.github/workflows/` | CI (test/lint/build/external consumer), release, security, dependency review |
+| `Dockerfile` | Multi-stage container image: static binary + distro ffmpeg; yt-dlp auto-installs on first use, Chrome not bundled |
+| `.dockerignore` | Keeps the build context to source + go.mod/go.sum |
+| `.golangci.yml` | Lint config: errcheck, govet, ineffassign, staticcheck, unused, misspell, unconvert, gosec; test files analyzed |
+| `.github/dependabot.yml` | Weekly grouped minor/patch updates for go.mod and Actions |
+| `.github/workflows/` | CI (test with PG service + coverage / lint / build matrix / cross-platform test / external consumer), release (provenance attestations, changelog notes), security (govulncheck + Snyk), dependency review |
 
 ## `cmd/provenance/` — CLI entry point
 
@@ -38,6 +43,13 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `soulseek_shares_test.go` | Shares/uploads CLI wiring, configured-root requirement |
 | `main_test.go` | Command tree, auto-install skip table (including `torrent` and `soulseek`), exit-code mapping |
 | `compat_baseline_test.go` | CLI contract baseline against the real binary: exit codes, stderr/stdout separation, `torrent queue list`/`status` `--json` shapes |
+| `update.go` | `update-check`: latest GitHub release lookup and semver-aware comparison; reports, never installs |
+| `update_test.go` | Release lookup against a local server, version-comparison table |
+| `flagdefaults.go` | `applyFlagDefaults`: JSON flag-defaults file applied to unset flags only; missing default is quiet, malformed default warns |
+| `flagdefaults_test.go` | Precedence (command line wins), unknown keys, bad values, missing/malformed file modes |
+| `dedup.go` | `dedup DIR [--delete]`: content-hash duplicate groups and keep-first deletion |
+| `dedup_test.go` | Grouping, waste accounting, `.provenance` skipping, delete-keeps-first |
+| `cookies.go` | `cookies FILE`: read-only Netscape export inspection with an expiring-window flag |
 
 
 ## `engine/` — public facade
@@ -53,9 +65,10 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `engine_internal_test.go` | Mapping, artifact scan, error categorization, sinks |
 | `example_test.go` | Compile-time external usage examples |
 | `capability_test.go` | Capability report shape |
+| `crossdev_unix_test.go` / `crossdev_other_test.go` | Cross-device link error fixture: real `syscall.EXDEV` on unix, message-equivalent elsewhere |
 | `no_terminal_test.go` | No terminal output with a sink (and nil sink); slow/panicking sink regression |
 | `history_side_effect_test.go` | The facade's CLI-history side effect: written by default, untouched with `Config.DisableHistory` |
-| `externaltest/consumer.go` | Standalone external module importing only the facade (`make engine-example`) |
+| `externaltest/consumer.go` | Standalone external module importing only the facade; compile-verifies every surface (Resolve/Download plus Torrent, Vault, Encode, Soulseek, Subscriptions) |
 | `engine_concurrent_test.go` | Concurrent `Resolve`/`Download` alongside `Capabilities` re-probing (race regression) |
 
 
@@ -77,8 +90,10 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `dispatcher.go` | `Classify`/`Dispatch`/`Scan`/`ScanResolved`/`BatchDispatch`; site routing; URL archives; link caches; browser-fallback orchestration; `Options`/`Reporter`/`Counts` |
+| `dispatcher.go` | `Classify`/`Dispatch`/`Scan`/`ScanResolved`/`BatchDispatch`; site routing; URL archives; link caches; browser-fallback orchestration; `Options`/`Reporter`/`Counts`; per-URL transient retry (`retryTransient`) |
 | `narrate.go` | Transport-neutral narration helper, redacted `emitEvent`, `depsFor` |
+| `hook.go` | `--on-success` shell hook: `runHookCommand`/`runSuccessHook` with run env, timeout and cause-reporting errors |
+| `hook_test.go` | Hook shell choice, env visibility, timeout/cancellation errors |
 | `dispatcher_test.go` | Routing, archives, summary compatibility |
 | `events_test.go` | Structured event emission (summary facts, response errors) |
 | `archive_test.go` | URL archive and link-cache handling |
@@ -95,10 +110,12 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `twitter_search.go` | Authenticated hashtag media search (`SearchTimeline` POST, `x:#tag` sources) |
 | `twitter_source.go` | Twitter URL/source classification (profile, status, hashtag) |
 | `reddit.go` | Reddit JSON API: subreddits/users, galleries, videos/embeds via yt-dlp, comments, OAuth support |
+| `reddit_html.go` | HTML fallback for Reddit's 403 network-security block on cookie-authenticated JSON requests; typed `rdStatusError` drives the rescue |
 | `instagram.go` | Instagram REST v1: profiles, posts, reels, stories, highlights; host cascade; server-rendered page fallback; cookie domain filtering |
 | `album.go` | Album sites: index resolution, signing API, CDN fetch with retry/backoff |
 | `browser.go` | Headless Chrome (chromedp): playlist link scraping, pagination, media-URL sniffing fallback |
-| `helpers.go` | Shared helpers: cookie loading/filtering, filename sanitization, error-preview truncation, file writes |
+| `helpers.go` | Shared helpers: cookie loading/filtering, filename sanitization, error-preview truncation, file writes, `downloadClientFor` (shared proxy/speed/progress download client) |
+| `cookies.go` | `InspectCookies`: read-only Netscape export summary (total/expired/expiring counts, domain spread) |
 | `deps.go` | Per-engine `Deps` (HTTP client, query-ID cache, tool paths); shared concurrency-safe transport with private-network dial guard |
 | `emit.go` | `narrate`/`narratef`/`narrateOut`, cancellable `sleepCtx`, capped `retryAfterDelay`, event-backed progress adapter |
 | `events.go` | Event emission helpers and progress-reporter bridging for extractor paths |
@@ -112,6 +129,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `twitter_single_test.go` | Single-post resolution via fixture GraphQL server |
 | `twitter_search_test.go` / `twitter_source_test.go` | Hashtag search pagination/media; source classification |
 | `reddit_test.go` / `reddit_fixtures_test.go` | Reddit parsing and API fixtures |
+| `reddit_html_test.go` / `cookies_test.go` | HTML fallback rescue paths; cookie-export inspection |
 | `instagram_test.go` | Instagram parsing, cookie filtering, host fallback fixtures |
 | `album_test.go` | Album API/signing resolution fixtures |
 | `resolve_test.go` / `scan_test.go` | Resolved-source mapping; scan preflight |
@@ -129,6 +147,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `utls_transport.go` | Chrome-fingerprint uTLS transport for CDNs that block Go's handshake |
 | `sniff.go` | Magic-byte media sniffing (`SniffExt`) |
 | `downloader_test.go` | Empty-part restart, Range resume, 416 recovery/preservation, skip path, URL/dial/redirect guards, Content-Range parsing |
+| `proxy_test.go` | `UseProxy` routing through a forwarding proxy, private-network guard lifting, redirect lifting |
 | `limitreader_test.go` | Speed-limit cancellation and throttle preservation |
 | `sniff_test.go` | Magic-byte extension detection |
 
@@ -239,6 +258,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `store_test.go` / `sync_test.go` | Persistence and sync/dedup behavior |
 | `capture_test.go` | Capture-to-record path and duplicate handling |
 | `replay_test.go` | Seen-identity stability, per-collection serialization, seen/result write-failure boundaries |
+| `record_test.go` | The shared capture recorder (`RecordCaptures`): run manifest, item hashes, missing-artifact refusal |
 
 
 ## `internal/manifest/` — scan & capture records
@@ -265,7 +285,9 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | File | Purpose |
 |---|---|
 | `config.go` | `Config` shared by dispatcher/session/watch/history; `CaptureOptionsFromConfig` |
+| `file.go` | Flag-defaults file: `LoadFlagDefaults` (JSON flag→value with bool/number normalization) and `DefaultFlagConfigPath` (XDG resolution) |
 | `config_test.go` | Persisted JSON field names, omitempty shape, round trip, capture mapping |
+| `file_test.go` | Defaults normalization, malformed/missing files, XDG path |
 
 ## `internal/archive/` — vault domain
 
@@ -276,9 +298,11 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `diff.go` | Field-level entity diffing between revisions |
 | `ingest_test.go` / `diff_test.go` | Ingest invariants (traversal, hash mismatch, missing files, dedupe, round trip); diff behavior |
 | `locator.go` | Page-pinned passage locators: archived blob SHA-256, physical page, printed label, normalized rectangles; resolves a passage through the revision manifest |
+| `backup.go` | `BackupVault`: deterministic tar.gz of the vault with an in-archive manifest, atomic publication, self-containment guard; `ReadBackupManifest` |
 | `verify.go` | Read-only `VerifyVault`: hashes each referenced blob once, reports missing/mismatch/unreadable/invalid and shared-blob reference counts; never repairs |
 | `locator_test.go` | Locator resolution against archived bytes; page-pinned citation ids stay stable |
 | `verify_test.go` | Clean vault, shared blobs, missing/mismatch/unreadable manifests, empty vault |
+| `backup_test.go` | Round-trip fidelity, manifest counts, self-containment refusal, cancellation |
 
 ## `internal/blobstore/` — content-addressed storage
 
@@ -298,6 +322,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `gc.go` | Garbage collection: unreferenced blobs, dry-run safety |
 | `retention.go` | Newest-N-per-collection pruning |
 | `gc_test.go` / `retention_test.go` | Referenced blobs survive, dry-run deletes nothing; retention scoping |
+| `catalog_test.go` | JSON collection store: round trip and CreatedAt preservation across re-archives |
 | `pg_test.go` | PostgreSQL-backed catalog tests (gated on `PROVENANCE_DATABASE_URL`) |
 
 
@@ -399,7 +424,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `admit.go` | One admission path for the CLI and the TUI |
 | `actions.go` | Intent transitions shared by the CLI and the TUI |
 | `live.go` | Read-only Unix-socket snapshots (`queue live`), progress projection and rate baseline per attempt |
-| `import.go` | Optional vault handoff for a committed capture: independent, idempotent import step that retries without re-downloading |
+| `import.go` | Optional vault handoff for a committed capture: independent, idempotent import step that retries without re-downloading; syncs the collection to PostgreSQL as well as disk |
 | `actions_test.go` | Intent transitions and their guards |
 | `cancel_test.go` | Cancel as a distinct terminal intent: keeps payload/workspace, not resumed, retry reopens |
 | `import_test.go` | Durable/idempotent handoff, import failure keeps the capture, symlink escape rejection, target conflicts |
@@ -407,6 +432,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `filesource_probe_test.go` | Direct-vs-queue isolation probe |
 | `integration_test.go` | End-to-end queue runs against a local seeder |
 | `limiter_test.go` | Shared budgets and peer limits |
+| `blocks_unix_test.go` / `blocks_other_test.go` | `allocatedBlocks` platform split: st_blocks payload measurement on unix, unsupported elsewhere |
 | `live_barrier_test.go` | Close barrier and slot lifetime |
 | `live_progress_test.go` | Rate rules, attempt isolation, old/new snapshot compatibility |
 | `live_test.go` | Snapshot endpoint behaviour |

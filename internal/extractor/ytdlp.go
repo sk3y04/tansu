@@ -75,6 +75,14 @@ type YtdlpOptions struct {
 	// subtitles will be placed. Empty means "_metadata"; set to "." to keep
 	// the legacy behaviour of writing them next to the media file.
 	MetadataDir string
+	// ProxyURL routes yt-dlp through an explicit proxy (yt-dlp --proxy). Empty
+	// keeps the default environment proxy behaviour.
+	ProxyURL string
+	// WriteSubs asks yt-dlp to download subtitle sidecars (--write-subs).
+	WriteSubs bool
+	// SubLangs is the optional subtitle language selection (--sub-langs);
+	// empty means every available language.
+	SubLangs string
 }
 
 const ytdlpProgressMarker = "PROVENANCE_YTDLP_PROGRESS:"
@@ -189,6 +197,17 @@ func runYtdlpInternal(ctx context.Context, d *Deps, rawURL string, opts YtdlpOpt
 
 	if opts.CookiesFile != "" {
 		cmd = cmd.Cookies(opts.CookiesFile)
+	}
+
+	if opts.ProxyURL != "" {
+		cmd = cmd.Proxy(opts.ProxyURL)
+	}
+
+	if opts.WriteSubs {
+		cmd = cmd.WriteSubs()
+		if opts.SubLangs != "" {
+			cmd = cmd.SubLangs(opts.SubLangs)
+		}
 	}
 
 	if opts.DryRun {
@@ -494,6 +513,9 @@ func ScanYtdlp(ctx context.Context, d *Deps, rawURL string, opts YtdlpOptions) (
 	if opts.CookiesFile != "" {
 		cmd = cmd.Cookies(opts.CookiesFile)
 	}
+	if opts.ProxyURL != "" {
+		cmd = cmd.Proxy(opts.ProxyURL)
+	}
 	execCmd := cmd.BuildCommand(ctx, rawURL)
 	cookieArgs, err := cookiesFromBrowserArgs(opts.CookiesFromBrowser)
 	if err != nil {
@@ -701,6 +723,9 @@ func ScanYtdlpResolved(ctx context.Context, d *Deps, rawURL string, opts YtdlpOp
 	cmd := ytdlp.New().Simulate().PrintJSON()
 	if opts.CookiesFile != "" {
 		cmd = cmd.Cookies(opts.CookiesFile)
+	}
+	if opts.ProxyURL != "" {
+		cmd = cmd.Proxy(opts.ProxyURL)
 	}
 	execCmd := cmd.BuildCommand(ctx, rawURL)
 	cookieArgs, err := cookiesFromBrowserArgs(opts.CookiesFromBrowser)

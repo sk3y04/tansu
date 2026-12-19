@@ -41,6 +41,9 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 		{"bad-quality", engine.Config{WorkDir: "x", Quality: "4k"}},
 		{"negative-speed", engine.Config{WorkDir: "x", SpeedLimit: -1}},
 		{"negative-timeout", engine.Config{WorkDir: "x", Timeout: -time.Second}},
+		{"relative-proxy", engine.Config{WorkDir: "x", ProxyURL: "127.0.0.1:8080"}},
+		{"proxy-without-host", engine.Config{WorkDir: "x", ProxyURL: "http://"}},
+		{"negative-retries", engine.Config{WorkDir: "x", RetryAttempts: -1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

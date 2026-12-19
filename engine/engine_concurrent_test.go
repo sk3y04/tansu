@@ -18,7 +18,7 @@ import (
 // The URL is a parseable-but-dead host, so the operation exercises the real
 // tool-report read path without contacting a live service. Run with -race.
 func TestCapabilitiesConcurrentWithResolve(t *testing.T) {
-	eng, err := engine.New(engine.Config{WorkDir: t.TempDir()})
+	eng, err := engine.New(engine.Config{WorkDir: t.TempDir(), RetryAttempts: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,14 +15,43 @@ type Config struct {
     Filter             manifest.FilterOptions     // Include/exclude/size/title filters
     PostLimit          int                        // Twitter/Reddit/Instagram post limit
     IncludePosts       bool                       // Download post markdown
+    IncludeComments    bool                       // Download post comments/replies (Reddit)
+    CommentLimit       int                        // Max comments per post (Reddit)
     CookiesFromBrowser string                     // Browser name for yt-dlp cookie extraction
     OutputLayout       string                     // Output layout preset
     OutputTemplate     string                     // Advanced yt-dlp output template
     SpeedLimit         int64                      // Bytes per second limit
+    ChromePath         string                     // Chrome/Chromium binary for browser fallback
+    ProxyURL           string                     // Explicit proxy for downloads and yt-dlp
+    WriteSubs          bool                       // Download subtitle sidecars
+    SubLangs           string                     // Subtitle language selection
+    RetryAttempts      int                        // Per-URL attempts for transient failures
+    OnSuccess          string                     // Shell command run after each successful URL
 }
 ```
 
 This struct is serialized as JSON in session files, watch subscriptions, and history records.
+
+## Flag defaults file
+
+The CLI keeps operator defaults in a JSON file: `$XDG_CONFIG_HOME/provenance/config.json`
+(fallback `~/.config/provenance/config.json`), overridable per run with `--config`. Keys are
+long flag names, values are the strings the flag would take:
+
+```json
+{
+  "output": "~/Downloads",
+  "quality": "720",
+  "concurrency": "8",
+  "on-success": "notify-send 'provenance' 'download finished'"
+}
+```
+
+Precedence is command line > file > built-in default: a flag set on the command line always
+wins (`cobra`'s `Changed` mark), and a file key no flag of the running command has is ignored.
+A rejected value warns on stderr and keeps the built-in default; a missing default file is
+silently fine, while an explicit `--config` that does not exist is an error. Booleans and
+numbers in the file are normalized to flag text (`true`, `8`).
 
 ---
 
@@ -109,7 +138,7 @@ When ffmpeg is available, yt-dlp merges video+audio streams to mp4 and embeds th
 | Default | `false` |
 | Env var | none |
 
-When true, yt-dlp extracts audio only (`-x --audio-format mp3 --audio-quality 0`). Requires ffmpeg. Produces 320kbps MP3 files. Twitter/Reddit extractors are unaffected (they download media files as-is).
+When true, yt-dlp extracts audio only (`-x --audio-format mp3 --audio-quality 0`). Requires ffmpeg. Produces MP3 files at VBR V0 (~245 kb/s average, variable — not CBR 320). Twitter/Reddit extractors are unaffected (they download media files as-is).
 
 ### `NoArchive`
 
@@ -175,6 +204,26 @@ When true, saves a `.md` file for each tweet, Reddit post, or Instagram post alo
 
 Files are written to `{output}/(twitter|reddit|instagram)/{creator}/posts/{id}.md`.
 
+### `IncludeComments`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--include-comments` |
+| Default | `false` |
+| Env var | none |
+
+When true, the Reddit extractor also downloads post comments/replies as markdown. Other sources are unaffected. Bounded by `CommentLimit` per post.
+
+### `CommentLimit`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--max-comments` |
+| Default | `100` |
+| Env var | none |
+
+Maximum number of comments downloaded per Reddit post when `IncludeComments` is true.
+
 ### `CookiesFromBrowser`
 
 | Property | Value |
@@ -235,6 +284,70 @@ Download speed limit in bytes per second. Accepts human-readable format: `5MB`, 
 Applied at two levels:
 1. Passed to yt-dlp as `--limit-rate <bytes>`
 2. Set on `downloader.Client.SpeedLimit` for native HTTP downloads (Twitter/Reddit media files)
+
+### `ChromePath`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--chrome-path` (persistent) |
+| Default | (empty — auto-detected) |
+| Env var | `CHROME_PATH` |
+
+Path to the Chrome/Chromium executable for the browser fallback path and `import web`. When empty, the `CHROME_PATH` environment variable wins; if that is also unset, candidates are probed on `PATH` (`google-chrome-stable`, `chromium`, `brave-browser`, `microsoft-edge`, …). `provenance doctor` reports which binary was found.
+
+### `ProxyURL`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--proxy` |
+| Default | (empty — environment proxies) |
+| Env var | none (`HTTP_PROXY`/`HTTPS_PROXY` remain the default behavior) |
+
+Explicit proxy for native HTTP downloads and yt-dlp (`scheme://host[:port]`). Must be absolute; a relative value is rejected at option building and at `engine.New`. Setting it also lifts the private-network guards for that operation — an operator who configures a proxy has declared local and internal destinations intentional — so local testing and same-machine proxy endpoints work.
+
+### `WriteSubs`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--write-subs` |
+| Default | `false` |
+| Env var | none |
+
+Asks yt-dlp to download subtitle sidecars alongside the media. They land in the metadata directory (`_metadata` by default; `--filename-template`-style metadata paths apply), and the archive sidecar writer copies them into captures.
+
+### `SubLangs`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--sub-langs` |
+| Default | (empty — every available language) |
+| Env var | none |
+
+Comma-separated subtitle language selection in yt-dlp's `--sub-langs` syntax (`en,ja`, regexes, or `all,-live_chat`). Only meaningful with `WriteSubs`.
+
+### `RetryAttempts`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--retries` |
+| Default | `3` |
+| Env var | none |
+
+Attempts per dispatched URL. Transient, rate-limited and uncategorized failures retry with doubling backoff (1s, 2s, …); Permanent, Validation, UnsupportedSource and cancellation never retry, and `1` disables retrying. Zero (unset in an older persisted session/watch/collection) keeps the product default. Batch media files inside one URL have always retried three times via the worker pool; this extends the same budget to the URL itself.
+
+### `OnSuccess`
+
+| Property | Value |
+|----------|-------|
+| CLI flag | `--on-success` |
+| Default | (empty — no hook) |
+| Env var | none |
+
+A shell command run after each successfully dispatched URL (`sh -c` on unix, `cmd /C` on
+windows), bounded by a 60s timeout. The environment carries `PROVENANCE_URL`,
+`PROVENANCE_OUTPUT_DIR` and `PROVENANCE_SITE` on top of the process environment. Never runs for
+`--dry-run`; a failing or timing-out hook prints a warning and leaves the run's outcome intact.
+Persisted in sessions, watches and collections, so scheduled syncs keep their hook.
 
 ---
 

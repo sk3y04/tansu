@@ -17,10 +17,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  govulncheck:
+    name: Govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download Go modules
+        run: go mod download
+
+      # The official Go vulnerability scanner, pinned like every other tool in
+      # CI. It reports reachability, unlike a manifest-only scan.
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: Run govulncheck
+        run: govulncheck ./...
+
   snyk:
     name: Snyk Open Source
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Job level so the enforcement step below can tell "scan failed" from
+      # "no token configured" (forks and PR jobs have no secrets).
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      SNYK_ORG: ${{ vars.SNYK_ORG }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,8 +75,6 @@ jobs:
         id: snyk
         continue-on-error: true
         env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-          SNYK_ORG: ${{ vars.SNYK_ORG }}
           TARGET_REF: ${{ github.ref_name }}
         shell: bash
         run: |
@@ -73,8 +103,14 @@ jobs:
           category: snyk-open-source
 
       - name: Enforce Snyk result
-        if: steps.snyk.outcome == 'failure'
+        if: steps.snyk.outcome == 'failure' && env.SNYK_TOKEN != ''
         shell: bash
         run: |
           echo "::error::Snyk found blocking vulnerabilities or could not complete the scan."
           exit 1
+
+      - name: Report missing Snyk token
+        if: steps.snyk.outcome == 'failure' && env.SNYK_TOKEN == ''
+        shell: bash
+        run: |
+          echo "::warning::SNYK_TOKEN is not set; the Snyk scan could not run. This is expected for forks and pull requests from forks."

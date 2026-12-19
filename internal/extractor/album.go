@@ -140,6 +140,8 @@ type AlbumOptions struct {
 	Progress    downloader.ProgressReporter
 	Limit       int
 	RateLimiter *ratelimit.Manager
+	// ProxyURL routes native media downloads through an explicit proxy.
+	ProxyURL string
 	// Events, when set, receives presentation-neutral structured events. When
 	// set, this path does not write to the terminal.
 	Events event.Sink
@@ -257,7 +259,8 @@ func ScanAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts Alb
 // DownloadAlbum downloads every image and video in an album concurrently
 // via the shared worker pool. cookiesFile is accepted for signature parity
 // but is unused (public albums need no auth).
-func DownloadAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts AlbumOptions, dryRun bool) error {
+func DownloadAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts AlbumOptions, dryRun bool) (err error) {
+	defer func() { err = classifyNativeError("album", rawURL, err) }()
 	d := depsFor(opts.Deps)
 	_ = cookiesFile
 	albumURL, err := resolveAlbumURL(ctx, d, rawURL, opts.RateLimiter)
@@ -309,9 +312,10 @@ func DownloadAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts
 			if rerr != nil {
 				return rerr
 			}
-			dl := downloader.New()
-			dl.SpeedLimit = opts.SpeedLimit
-			dl.Progress = progressFor(ctx, opts.Progress)
+			dl, derr := downloadClientFor(opts.ProxyURL, opts.SpeedLimit, progressFor(ctx, opts.Progress))
+			if derr != nil {
+				return derr
+			}
 			return dl.Download(ctx, dlURL, it.Destination, ref)
 		}, nil, func(err error) {
 			recordFailure(pageURL, err)

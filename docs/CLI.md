@@ -55,7 +55,7 @@ provenance
 │   ├── diff <IDA> <IDB>                Diff two revisions
 │   ├── gc                              Garbage-collect orphaned blobs
 │   ├── retention prune                 Prune old revisions (--collection, --keep)
-│   └── backup                          Backup the vault directory
+│   └── backup [DEST]                 Archive the vault as tar.gz with a manifest
 ├── search <QUERY>                      Full-text search across archived content
 ├── install                           Pre-install yt-dlp + ffmpeg
 ├── tui                              Launch interactive terminal UI
@@ -63,6 +63,8 @@ provenance
 ├── torrent                          Selective BitTorrent fetch into staging
 │   ├── inspect <SOURCE>             List files without downloading payload
 │   ├── fetch <SOURCE> --select PATH Download only the selected files
+│   ├── recheck <JOB_ID>             Re-verify a job's payload against metainfo
+│   ├── queue ...                    Durable queue: add/list/start/pause/cancel/retry/seed/remove/run/live
 │   └── status [JOB_ID]              Recorded job state (read-only, no lock)
 ├── soulseek                         Soulseek through an external slskd (>= 0.26.0)
 │   ├── settings show|set            Connection profile (secrets masked on read)
@@ -78,6 +80,9 @@ provenance
 │   ├── webhook-listen               Optional webhook receiver (wakes the reconciler)
 │   ├── shares list|preview|add|remove|status|rescan|files
 │   └── uploads list|cancel|clear-completed
+├── update-check                     Compare the installed version against the latest GitHub release
+├── dedup DIR [--delete]              Report (or remove) byte-identical files under a directory
+├── cookies FILE [--window D]         Inspect a Netscape cookies.txt export
 └── completion <bash|zsh|fish|powershell>
 ```
 
@@ -117,7 +122,7 @@ recommended for high-volume tags.
 | `--cookies-from-browser` | string | - | Browser name for yt-dlp's built-in cookie extraction: `chrome`, `edge`, `firefox`, `brave`, `opera`, `vivaldi`, `chromium` |
 | `--concurrency` | int | `4` | Max parallel HTTP downloads and yt-dlp workers |
 | `--quality` | string | `best` | Video quality: `best`, `1080`, `720`, `480` |
-| `--audio-only` | bool | `false` | Extract audio only. Outputs MP3 320kbps. Requires ffmpeg. |
+| `--audio-only` | bool | `false` | Extract audio only. Outputs MP3 at VBR V0 (`--audio-quality 0`, ~245 kb/s average, variable). Requires ffmpeg. |
 | `--dry-run` | bool | `false` | Print what would be downloaded without actually downloading |
 | `--session` | string | - | Save progress as a named resumable session. Incompatible with `--dry-run`. |
 | `--no-archive` | bool | `false` | Disable all archives (URL archive + yt-dlp download archive). Re-attempt every URL. |
@@ -135,6 +140,11 @@ recommended for high-volume tags.
 | `--include-posts` | bool | `false` | Download post text, links, and metadata as markdown. Twitter/Reddit/Instagram. |
 | `--include-comments` | bool | `false` | Download post comments/replies (Reddit) |
 | `--max-comments` | int | `100` | Maximum number of comments to fetch per post |
+| `--proxy` | string | - | Proxy for native HTTP downloads and yt-dlp (e.g. `http://127.0.0.1:8080`). Overrides `HTTP_PROXY`/`HTTPS_PROXY` and lifts the private-network guards for that run. |
+| `--write-subs` | bool | `false` | Download subtitle sidecars alongside the media (yt-dlp `--write-subs`) |
+| `--sub-langs` | string | - | Subtitle languages for `--write-subs` (yt-dlp `--sub-langs` syntax, e.g. `en,ja` or `all,-live_chat`); empty means all |
+| `--retries` | int | `3` | Attempts per URL for transient failures (Temporary/rate-limit/uncategorized). `1` disables retrying; Permanent, invalid, unsupported and cancellation never retry. |
+| `--on-success` | string | - | Shell command run after each successful URL (never for `--dry-run`). Environment: `PROVENANCE_URL`, `PROVENANCE_OUTPUT_DIR`, `PROVENANCE_SITE`. A failing hook warns; it never fails the run. |
 
 ### Output layout presets
 
@@ -722,7 +732,7 @@ Manage the durable archive vault. Search and schema operations use PostgreSQL wh
 | `diff <ID_A> <ID_B>` | Diff two revisions  -  reports added, removed, and changed entities with field-level diffs |
 | `gc` | Garbage-collect orphaned blobs. `--dry-run` previews without deleting |
 | `retention prune` | Prune old revisions keeping the last N (`--collection`, `--keep` required) |
-| `backup` | Print backup guidance for vault directory |
+| `backup` | Archive the vault as a tar.gz with an in-archive manifest (optional DEST or `--output`) |
 
 ### cite flags
 
@@ -938,16 +948,22 @@ Secrets are masked on every read path.
 
 The root command's `PersistentPreRunE` calls `extractor.EnsureInstalled()` (installs yt-dlp + ffmpeg) before every subcommand **except**:
 
-- `help`
-- `install`
-- `status`
-- `sessions` and all subcommands
-- `completion`
-- `tui`
-- `history`
-- `watch` (for `list`, `add`, `remove` - but **not** `watch run`)
+- `help`, `install`, `completion`, `tui`
+- `doctor`, `history`, `status`, `sessions` and all subcommands, `manifest`, `search`
+- `cite`, `diff`, and every `vault` command except `vault init`
+- every `archive` command except `archive url` (the other ingest paths work on
+  already-captured content or use their own transports: git, HTTP, Chrome)
+- every `torrent` command (BitTorrent transfers never touch yt-dlp)
 - every `soulseek` command (it talks to an external slskd over HTTP and never
   extracts media locally)
+- `watch`, `watch add`, `watch list`, `watch remove` (but **not** `watch run`)
+- `collect list`, `collect show`, `collect remove` (but **not** `collect sync` or `collect add`)
+
+The single source of truth is `shouldSkipAutoInstall` in `cmd/provenance/main.go`.
+
+The install is best effort: when it fails, a warning is printed on stderr and
+the command continues — the eventual yt-dlp/ffmpeg invocation reports the
+failure with more context if the tool is truly needed.
 
 ---
 
@@ -964,6 +980,7 @@ These flags are available on all commands (registered on the root command):
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--chrome-path` | string | (auto-detect) | Path to Chrome/Chromium executable. If unset, auto-detects from: `CHROME_PATH` env var, then searches PATH for `google-chrome`, `chromium`, `brave-browser`, `brave`, `brave-origin`, `chrome`, `microsoft-edge`. |
+| `--config` | string | `$XDG_CONFIG_HOME/provenance/config.json` | JSON flag-defaults file: keys are long flag names (`"quality": "720"`), values are flag strings. Applied only to flags the command line did not set; unknown keys are ignored, a rejected value warns. A missing default file is not an error; a missing `--config` file is. |
 
 ## Exit codes
 

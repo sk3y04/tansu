@@ -1,0 +1,40 @@
+version: 2
+updates:
+  # Go module dependencies. Minor and patch bumps are grouped into one weekly
+  # PR to keep the noise down; majors stay individual because they need a human
+  # decision (see docs for the anacrolix/torrent and chromedp histories).
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "05:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      go-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # engine/externaltest is intentionally unpinned (the go.work workspace
+  # provides the parent module), so it is not tracked here.
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "05:00"
+      timezone: Etc/UTC
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"

@@ -1,3 +1,165 @@
+## [Unreleased] - 2026-12-19
+
+A completeness pass. It refreshes every dependency, fixes the two real
+regressions that refresh exposed in the BitTorrent layer, hardens three
+timing-sensitive tests, extends the typed error contract to the native
+extractors, closes the PostgreSQL collection foreign-key gap, fixes the
+documented-but-unregistered CLI flags, and lifts CI and release hygiene.
+
+### Changed
+
+- **Dependency refresh.** anacrolix/torrent v1.62.0 → v1.66.2, chromedp
+  v0.20.1 → v0.24.8 (cdproto v0.162.2), pgx/v5 v5.11.0 → v5.13.0,
+  go-ytdlp v1.5.4 → v1.6.1, beeep v0.11.2 → v0.12.0,
+  anacrolix/generics v0.3.0, golang.org/x/net v0.65.0,
+  golang.org/x/sys v0.51.0, ledongthuc/pdf, plus the indirect tree via
+  `go mod tidy`.
+- **Terminal UI migrated to Charm v2.** `bubbletea` → `charm.land/bubbletea/v2`
+  (v2.4.1), `lipgloss` → `charm.land/lipgloss/v2` (v2.1.1), `bubbles` →
+  `charm.land/bubbles/v2` (v2.2.2), replacing the deprecated v1 modules.
+  `View()` now returns a `tea.View` carrying AltScreen and MouseMode as fields
+  instead of program options; key handling moved from the `tea.KeyMsg` struct
+  to `tea.KeyPressMsg`/`KeyReleaseMsg` (the space key now reports as
+  `"space"`); mouse clicks match `tea.MouseClickMsg`; textinput and progress
+  widths use the v2 setter methods. The TUI's exported behavior is unchanged
+  and its tests pass unmodified apart from the key-message constructors.
+- **`vault backup` does the backup** — it only printed guidance before. It now
+  writes a deterministic tar.gz of the vault (optional `DEST` argument or
+  `--output`), published atomically, with a `_provenance-backup.json` manifest
+  inside the archive and a self-containment guard.
+- **The TUI runner migrated onto `app.Download`** — the runner no longer
+  reimplements the URL loop, summary and first-error semantics against the
+  dispatcher directly. The TUI keeps its own richer per-file history recording
+  (the application layer's entry is suppressed with `NoHistory`).
+- **Legacy `--quality` is validated** on every buildOptions path. A typo like
+  `1080p` now errors instead of silently meaning "best"; the engine facade
+  already rejected it.
+- **Auto-install failures warn on stderr** instead of being silently dropped;
+  the command still proceeds, because the real yt-dlp/ffmpeg invocation
+  reports a failure with more context.
+- **engine facade**: `Config` gains `ProxyURL`, `WriteSubs`, `SubLangs` and
+  `RetryAttempts` (additive; existing callers compile unchanged). `New`
+  validates the proxy URL and rejects negative retry budgets.
+- **golangci-lint now analyzes test files** (`tests: true`). All nineteen
+  findings it had been excluding are fixed, including three deprecated
+  `VerifyData()` call sites migrated to `VerifyDataContext`.
+- **`make test` runs with `-count=1`** and **`make fmt` fails** on unformatted
+  files instead of printing a list and exiting zero.
+
+### Fixed
+
+- **BitTorrent v2 single-file layout.** anacrolix/torrent ≥ 1.65 resolves a v2
+  file tree holding a single file as a single-file torrent: the payload lands
+  at the storage root and the torrent name is never a directory. Production
+  code derives paths from the info dictionary and followed the library; the
+  hand-built v2 fixtures hard-coded the old layout, so three tests failed on
+  the upgrade. The fixtures now wrap the lone file in a directory named after
+  the torrent, which the single-entry rule resolves to the intended layout.
+- **Finalization diagnosis.** Since v1.66 the library asks storage for piece
+  completion after a failed `MarkComplete` instead of assuming it, so a refused
+  mark no longer settles the pieces and the "never finalized" diagnosis never
+  fired — a failed transfer hung until the deadline. `waitComplete` now also
+  diagnoses the payload-on-disk + at-rest + unrecorded stall, guarded by
+  byte-progress and finalized-path checks so resume and corruption paths keep
+  their existing verdicts.
+- **Three timing-flaky tests.** The peer-limit swarm sampler observed a ~12 ms
+  connection window with a 20 ms ticker and reported a systematic zero on fast
+  machines without `-race`; swarm seeders are now upload-throttled so the
+  steady state is observable. `TestQueueRealSameWorkspaceRace` encoded only one
+  side of a genuine coin flip: its fixture torrent contains both selections, so
+  whichever entry wins the workspace lock legitimately completes and defines the
+  job's immutable selection — the test now accepts either winner, asserts the
+  loser backs off or is refused, and still requires exactly one published
+  capture. Both were passing only because the race detector happened to slow
+  the machine down.
+- **PostgreSQL collection foreign key.** `revisions.collection_name` references
+  `archive_collections(name)`, but collections were only ever written to disk,
+  so every PG write for a new collection failed the constraint. Collections are
+  now upserted to both stores before revisions, the queue's vault handoff syncs
+  collections to PG as well, and both backends preserve the recorded
+  `CreatedAt` across re-archives. The TUI (PG) and the facade (disk) no longer
+  disagree about which collections exist.
+- **`archive url`** recorded nothing: `app.Download` does not write capture
+  manifests, so the command failed on a fresh output directory and silently
+  re-archived stale runs on a dirty one. It now records its own download
+  through the shared `collection.RecordCaptures` (extracted from `collect sync
+  --record`) and ingests exactly that run.
+- **`vault show`** required PostgreSQL while `cite`, `export` and `diff` worked
+  offline; it now reads the filesystem revision first, like its siblings.
+- **`vault cite --format`** silently fell through to plain for unknown formats
+  and never handled the documented `provenance` format; it now validates, emits
+  the URI form, and surfaces `ToJSON` errors.
+- **Windows test compilation.** The two `syscall.Stat_t`/`syscall.EXDEV` uses
+  in tests moved into unix-only, build-tagged helpers with non-unix fallbacks.
+
+### Added
+
+- **`--proxy`** — explicit proxy for native HTTP downloads and yt-dlp. Setting
+  it also lifts the private-network guards for that run (dial, request URL and
+  redirects), closing the "local testing on 127.0.0.1 is refused" gap; the
+  environment proxies remain the default. New `downloader.Client.UseProxy` with
+  tests for routing, guard lifting and redirect lifting.
+- **Subtitle control** — `--write-subs` and `--sub-langs` (yt-dlp
+  `--write-subs`/`--sub-langs`), persisted in session/watch/collection configs;
+  `--sub-langs auto` is the documented alias for yt-dlp's default selection.
+- **`--config` flag-defaults file** — JSON settings at
+  `$XDG_CONFIG_HOME/provenance/config.json` (override with `--config`) supply
+  defaults for any flag the command line did not set. Command line always wins;
+  unknown keys are ignored; a rejected value warns; a missing default file is
+  quiet while a missing explicit file errors.
+- **`--on-success` post-download hook** — a shell command run after each
+  successfully dispatched URL (never for dry runs), with `PROVENANCE_URL`,
+  `PROVENANCE_OUTPUT_DIR` and `PROVENANCE_SITE` in its environment. A failing
+  hook warns and never fails the run. Persisted through configs, so watches and
+  collections keep their hook.
+- **`provenance update-check`** — compares the installed version against the
+  latest GitHub release with a semver-aware comparison (pre-releases included).
+  Reports, never installs.
+- **`provenance dedup DIR [--delete]`** — reports byte-identical files under an
+  output directory and optionally deletes duplicates, keeping the
+  lexicographically first path of each group.
+- **`provenance cookies FILE`** — read-only inspection of a Netscape cookie
+  export (totals, expired, expiring-within-window, domain spread) — the first
+  useful check when a native extractor reports an auth failure. The extractors
+  already reload the file per request, so nothing needed "refreshing".
+- **`--retries`** — per-URL transient retry budget. A single dispatched URL now
+  retries Temporary/rate-limited/uncategorized failures up to 3 attempts (the
+  batch pool's budget) with doubling backoff, instead of failing fast;
+  Permanent/Validation/UnsupportedSource/cancellation never retry, `--retries 1`
+  disables, and `Config.RetryAttempts` is persisted so watches and collections
+  inherit it. New `retryTransient`/`retryableDispatchError` in the dispatcher,
+  covered by unit tests.
+- **`vault gc --dry-run`** and **`collect sync --all`** — documented for
+  releases but never registered on their commands; `--dry-run` on gc now
+  previews, and `--all` is a real flag (rejected when combined with a NAME).
+- **`--no-archive` on `watch add` and `collect add`** — the flag moved into the
+  shared download-flag set, so a persisted watch/collection config can carry
+  it instead of always re-attempting perm-fail URLs.
+- **TUI watch-add** now inherits the saved TUI settings defaults (output dir,
+  concurrency, quality) instead of hard-coding `./downloads`/4/best;
+  `docs/WATCHES.md` describes the form accurately.
+- **CI:** a PostgreSQL service container (the catalog PG adapter is now
+  exercised on every push), a coverage profile artifact plus job-summary total,
+  a randomized test-order (`-shuffle=on`) job-step for order independence,
+  a macOS/Windows test matrix, and `govulncheck` alongside Snyk.
+- **Release:** SLSA build-provenance attestations for the published binaries,
+  a CycloneDX SBOM (`dist/sbom.cdx.json`, generated with syft), keyless cosign
+  signatures over every artifact (best effort — a Sigstore outage cannot block
+  a release), a container image at `ghcr.io/sk3y04/provenance-engine` (Dockerfile
+  in-repo; static binary, distro ffmpeg, yt-dlp auto-installs on first use), and
+  release notes extracted from the matching `CHANGELOG.md` section instead of a
+  one-line stub. The changelog is now `CHANGELOG.md` (renders on GitHub).
+  `docs/RELEASING.md` documents how consumers verify all four guarantees and
+  carries the Homebrew formula template.
+- **Repo hygiene:** `dependabot.yml` (grouped weekly minor/patch), `SECURITY.md`
+  with the trust model, README badges, and `engine/externaltest` extended to
+  compile-verify every facade surface (Torrent, Vault, Encode, Soulseek,
+  Subscriptions) rather than only the original core pair.
+- **Docs reconciled with code:** `engine/doc.go` scope, `docs/TUI.md` runner
+  lifecycle, `docs/CLI.md` command tree, auto-install exemptions, audio-quality
+  wording (VBR V0, not CBR 320), `CONFIGURATION.md` field list, and the
+  go.work/RELEASING rationale for tags that now exist.
+
 ## [0.11.0] - 2026-11-20
 
 A research and vault release. It adds page-pinned PDF citations, BibTeX and CSL

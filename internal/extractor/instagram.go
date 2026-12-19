@@ -120,6 +120,8 @@ type IgOptions struct {
 	Limit        int
 	RateLimiter  *ratelimit.Manager
 	IncludePosts bool
+	// ProxyURL routes native media downloads through an explicit proxy.
+	ProxyURL string
 	// Events, when set, receives presentation-neutral structured events. When
 	// set, this path does not write to the terminal.
 	Events event.Sink
@@ -1776,7 +1778,8 @@ func ScanInstagram(ctx context.Context, rawURL, outDir string, cookiesFile strin
 	return m.Filter(opts.Filter)
 }
 
-func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile string, opts IgOptions, dryRun bool) error {
+func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile string, opts IgOptions, dryRun bool) (err error) {
+	defer func() { err = classifyNativeError("instagram", rawURL, err) }()
 	d := depsFor(opts.Deps)
 	target, err := ParseIgURL(rawURL)
 	if err != nil {
@@ -1911,9 +1914,10 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 						}
 						furl := mediaURL
 						pool.SubmitWithHooks(func() error {
-							dl := downloader.New()
-							dl.SpeedLimit = opts.SpeedLimit
-							dl.Progress = progressFor(ctx, opts.Progress)
+							dl, derr := downloadClientFor(opts.ProxyURL, opts.SpeedLimit, progressFor(ctx, opts.Progress))
+							if derr != nil {
+								return derr
+							}
 							return dl.Download(ctx, furl, dest, "")
 						}, nil, func(err error) {
 							recordFailure(furl, err)
@@ -1957,9 +1961,10 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 				}
 				furl := mediaURL
 				pool.SubmitWithHooks(func() error {
-					dl := downloader.New()
-					dl.SpeedLimit = opts.SpeedLimit
-					dl.Progress = progressFor(ctx, opts.Progress)
+					dl, derr := downloadClientFor(opts.ProxyURL, opts.SpeedLimit, progressFor(ctx, opts.Progress))
+					if derr != nil {
+						return derr
+					}
 					return dl.Download(ctx, furl, dest, "")
 				}, nil, func(err error) {
 					recordFailure(furl, err)

@@ -21,6 +21,29 @@ type Config struct {
 	OutputTemplate     string                 `json:"output_template,omitempty"`
 	SpeedLimit         int64                  `json:"speed_limit,omitempty"`
 	ChromePath         string                 `json:"chrome_path,omitempty"`
+	// ProxyURL routes native HTTP downloads and yt-dlp through an explicit
+	// proxy (for example http://127.0.0.1:8080). Empty keeps the default:
+	// HTTP_PROXY/HTTPS_PROXY environment variables. Setting it also lifts the
+	// private-network guards, because an operator who configures a proxy has
+	// declared local and internal destinations intentional.
+	ProxyURL string `json:"proxy_url,omitempty"`
+	// WriteSubs asks yt-dlp to download subtitle sidecars alongside the media.
+	WriteSubs bool `json:"write_subs,omitempty"`
+	// SubLangs is the optional comma-separated subtitle language selection
+	// (yt-dlp --sub-langs syntax); empty means every available language.
+	SubLangs string `json:"sub_langs,omitempty"`
+	// RetryAttempts bounds one dispatched URL: how many times a transient
+	// failure is retried before the error surfaces. Zero keeps the product
+	// default (3 attempts, matching the batch pool); one disables retrying;
+	// values above that retry Temporary, RateLimited and uncategorized
+	// failures with doubling backoff. Permanent, Validation, UnsupportedSource
+	// and cancellation never retry.
+	RetryAttempts int `json:"retry_attempts,omitempty"`
+	// OnSuccess is an operator command run after each successfully dispatched
+	// URL (never for dry runs, never blocking the run's outcome). It executes
+	// through the system shell with PROVENANCE_URL, PROVENANCE_OUTPUT_DIR and
+	// PROVENANCE_SITE added to the environment.
+	OnSuccess string `json:"on_success,omitempty"`
 }
 
 func CaptureOptionsFromConfig(cfg Config) manifest.CaptureOptions {

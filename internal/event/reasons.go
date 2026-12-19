@@ -49,6 +49,8 @@ const (
 	ReasonSaved             = "saved"
 	ReasonBatchLoaded       = "batch_loaded"
 	ReasonDryRun            = "dry_run"
+	ReasonHookFailed        = "hook_failed"
+	ReasonHookOutput        = "hook_output"
 
 	// External tools.
 	ReasonFfmpegMissing  = "ffmpeg_missing"

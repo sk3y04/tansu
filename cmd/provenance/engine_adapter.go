@@ -87,6 +87,10 @@ func engineConfigFromOptions(o dispatcher.Options) engine.Config {
 		NoArchive:          o.NoArchive,
 		OutputLayout:       o.OutputLayout,
 		ChromePath:         o.ChromePath,
+		ProxyURL:           o.ProxyURL,
+		WriteSubs:          o.WriteSubs,
+		SubLangs:           o.SubLangs,
+		RetryAttempts:      o.RetryAttempts,
 		// The CLI keeps its historical auto-install behavior; a hosted caller
 		// leaves AutoInstall false so an operation cannot mutate the filesystem.
 		AutoInstall: true,

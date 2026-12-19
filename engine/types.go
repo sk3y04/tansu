@@ -58,6 +58,35 @@ type Config struct {
 	// the browser fallback.
 	ChromePath string
 
+	// ProxyURL routes native HTTP downloads and yt-dlp through an explicit
+	// proxy (for example "http://127.0.0.1:8080"). Empty keeps the default
+	// HTTP_PROXY/HTTPS_PROXY environment behavior. Setting it also lifts the
+	// private-network guards for that operation, because a caller who
+	// configures a proxy has declared local and internal destinations
+	// intentional. An unparseable or relative value is rejected by New.
+	ProxyURL string
+
+	// WriteSubs asks yt-dlp to download subtitle sidecars alongside the media.
+	WriteSubs bool
+
+	// SubLangs is the optional comma-separated subtitle language selection
+	// (yt-dlp --sub-langs syntax); empty means every available language.
+	SubLangs string
+
+	// RetryAttempts bounds one dispatched URL: how many times a transient
+	// failure is retried before the error surfaces. Zero keeps the product
+	// default (3 attempts, matching the batch pool); one disables retrying;
+	// values above that retry Temporary, RateLimited and uncategorized
+	// failures with doubling backoff. Permanent, Validation, UnsupportedSource
+	// and cancellation never retry.
+	RetryAttempts int
+
+	// OnSuccess is an operator command run after each successfully dispatched
+	// operation (never for dry runs, never blocking the operation's outcome).
+	// It executes through the system shell with PROVENANCE_URL,
+	// PROVENANCE_OUTPUT_DIR and PROVENANCE_SITE added to the environment.
+	OnSuccess string
+
 	// AutoInstall permits a missing tool to be downloaded into the local cache.
 	// It is false by default so a hosted operation cannot mutate the filesystem;
 	// the CLI keeps its historical auto-install behavior.

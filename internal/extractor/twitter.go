@@ -236,7 +236,9 @@ type TwOptions struct {
 	Limit        int
 	RateLimiter  *ratelimit.Manager
 	IncludePosts bool
-	Deps         *Deps
+	// ProxyURL routes native media downloads through an explicit proxy.
+	ProxyURL string
+	Deps     *Deps
 	// Events, when set, receives presentation-neutral structured events. When
 	// set, this path does not write to the terminal.
 	Events event.Sink
@@ -1233,7 +1235,8 @@ func ScanTwitter(ctx context.Context, rawURL, outDir string, cookiesFile string,
 	return m.Filter(opts.Filter)
 }
 
-func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile string, opts TwOptions, dryRun bool) error {
+func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile string, opts TwOptions, dryRun bool) (err error) {
+	defer func() { err = classifyNativeError("twitter", rawURL, err) }()
 	d := depsFor(opts.Deps)
 	coll, err := twCollect(ctx, d, rawURL, cookiesFile, opts)
 	if err != nil {
@@ -1316,9 +1319,10 @@ func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile str
 				}
 				furl := mediaURL
 				pool.SubmitWithHooks(func() error {
-					dl := downloader.New()
-					dl.SpeedLimit = opts.SpeedLimit
-					dl.Progress = progressFor(ctx, opts.Progress)
+					dl, derr := downloadClientFor(opts.ProxyURL, opts.SpeedLimit, progressFor(ctx, opts.Progress))
+					if derr != nil {
+						return derr
+					}
 					return dl.Download(ctx, furl, dest, "")
 				}, nil, func(err error) {
 					recordFailure(furl, err)

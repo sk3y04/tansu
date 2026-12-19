@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -39,17 +40,27 @@ import (
 )
 
 var (
-	rateLimiter     *ratelimit.Manager
-	flagOutput      string
-	flagCookies     string
-	flagConcurrency int
-	flagQuality     string
-	flagAudioOnly   bool
-	flagDryRun      bool
-	flagBatch       string
-	flagNoArchive   bool
-	flagSession     string
-	flagRecord      bool
+	rateLimiter       *ratelimit.Manager
+	flagOutput        string
+	flagCookies       string
+	flagConcurrency   int
+	flagQuality       string
+	flagAudioOnly     bool
+	flagDryRun        bool
+	flagBatch         string
+	flagNoArchive     bool
+	flagSession       string
+	flagRecord        bool
+	flagSyncAll       bool
+	flagProxy         string
+	flagWriteSubs     bool
+	flagSubLangs      string
+	flagRetries       int
+	flagConfigPath    string
+	flagOnSuccess     string
+	flagBackupDest    string
+	flagDedupDelete   bool
+	flagCookiesWindow time.Duration
 
 	flagIncludeExt         string
 	flagExcludeExt         string
@@ -180,11 +191,21 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 	root.AddCommand(torrentCmd())
 	root.AddCommand(soulseekCmd())
 	root.AddCommand(completionCmd())
+	root.AddCommand(updateCheckCmd())
+	root.AddCommand(dedupCmd())
+	root.AddCommand(cookiesCmd())
 
 	root.PersistentFlags().StringVar(&flagChromePath, "chrome-path", "", "Path to Chrome/Chromium executable (for browser fallback and import-web)")
+	root.PersistentFlags().StringVar(&flagConfigPath, "config", "", "Path to a JSON flag-defaults file applied to flags not set on the command line (default: $XDG_CONFIG_HOME/provenance/config.json)")
 
 	// Always make sure yt-dlp + ffmpeg are installed before any subcommand runs.
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		// Flag defaults first: they may change the values commands read.
+		warnings, err := applyFlagDefaults(cmd, flagConfigPath)
+		if err != nil {
+			return err
+		}
+		reportFlagConfigWarnings(warnings)
 		if shouldSkipAutoInstall(cmd) {
 			return nil
 		}
@@ -192,8 +213,11 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		// Best effort, silent.
-		_ = extractor.EnsureInstalled(ctx)
+		// Best effort: the real yt-dlp/ffmpeg invocation reports a failure with more
+		// context, but total silence hid a broken tool cache, so warn once.
+		if err := extractor.EnsureInstalled(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "[provenance] warning: tool auto-install failed: %v\n", err)
+		}
 		return nil
 	}
 
@@ -224,7 +248,7 @@ func parseRepeatInterval(s string) (time.Duration, error) {
 
 func shouldSkipAutoInstall(cmd *cobra.Command) bool {
 	switch cmd.Name() {
-	case "help", "install", "doctor", "history", "status", "sessions", "tui", "completion", "manifest", "search", "cite", "diff":
+	case "help", "install", "doctor", "history", "status", "sessions", "tui", "completion", "manifest", "search", "cite", "diff", "update-check", "dedup", "cookies":
 		return true
 	}
 	path := cmd.CommandPath()
@@ -285,7 +309,6 @@ func downloadCmd() *cobra.Command {
 	}
 	addDownloadFlags(cmd)
 	cmd.Flags().BoolVar(&flagDryRun, "dry-run", false, "Print what would be downloaded without downloading")
-	cmd.Flags().BoolVar(&flagNoArchive, "no-archive", false, "Disable archives entirely (re-attempt every URL and ignore yt-dlp download-archive)")
 	cmd.Flags().StringVar(&flagSession, "session", "", "Save progress under a named resumable session")
 	return cmd
 }
@@ -434,7 +457,8 @@ func addDownloadFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&flagCookiesFromBrowser, "cookies-from-browser", "", "Use yt-dlp browser cookies: chrome, edge, firefox, brave, etc.")
 	cmd.Flags().IntVar(&flagConcurrency, "concurrency", 4, "Max parallel downloads")
 	cmd.Flags().StringVar(&flagQuality, "quality", "best", "Video quality: best, 1080, 720, 480")
-	cmd.Flags().BoolVar(&flagAudioOnly, "audio-only", false, "Extract audio only (mp3 320kbps)")
+	cmd.Flags().BoolVar(&flagAudioOnly, "audio-only", false, "Extract audio only (mp3, VBR V0)")
+	cmd.Flags().BoolVar(&flagNoArchive, "no-archive", false, "Disable archives entirely (re-attempt every URL and ignore yt-dlp download-archive)")
 	cmd.Flags().StringVar(&flagBatch, "batch", "", "Path to a text file with one URL per line (# comments allowed)")
 	cmd.Flags().StringVar(&flagIncludeExt, "include", "", "Comma-separated extensions to include, e.g. mp4,jpg,zip")
 	cmd.Flags().StringVar(&flagExcludeExt, "exclude", "", "Comma-separated extensions to exclude, e.g. psd,zip")
@@ -449,6 +473,11 @@ func addDownloadFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&flagIncludePosts, "include-posts", false, "Download post text, links, and metadata as markdown files (Twitter/Reddit/Instagram)")
 	cmd.Flags().BoolVar(&flagIncludeComments, "include-comments", false, "Download post comments/replies (Reddit)")
 	cmd.Flags().IntVar(&flagMaxComments, "max-comments", 100, "Maximum number of comments to download per post")
+	cmd.Flags().StringVar(&flagProxy, "proxy", "", "Proxy for downloads and yt-dlp (e.g. http://127.0.0.1:8080); overrides HTTP(S)_PROXY and allows private-network targets")
+	cmd.Flags().BoolVar(&flagWriteSubs, "write-subs", false, "Download subtitle sidecars (yt-dlp --write-subs)")
+	cmd.Flags().StringVar(&flagSubLangs, "sub-langs", "", "Subtitle languages for --write-subs (yt-dlp --sub-langs syntax, e.g. \"en,ja\" or \"all,-live_chat\"); empty means all")
+	cmd.Flags().IntVar(&flagRetries, "retries", 3, "Attempts per URL for transient failures (1 disables retrying)")
+	cmd.Flags().StringVar(&flagOnSuccess, "on-success", "", "Shell command run after each successful URL (env: PROVENANCE_URL, PROVENANCE_OUTPUT_DIR, PROVENANCE_SITE); failures warn but never fail the run")
 }
 
 func installCmd() *cobra.Command {
@@ -1076,6 +1105,9 @@ func collectCmd() *cobra.Command {
 		Short: "Sync a collection source or all collections",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if flagSyncAll && len(args) == 1 {
+				return fmt.Errorf("--all cannot be combined with a collection name; pick one")
+			}
 			opts := collection.SyncOptions{
 				DryRun:      flagDryRun,
 				Record:      flagRecord,
@@ -1119,6 +1151,7 @@ func collectCmd() *cobra.Command {
 	}
 	syncCmd.Flags().BoolVar(&flagDryRun, "dry-run", false, "Show what would be synced without downloading")
 	syncCmd.Flags().BoolVar(&flagRecord, "record", false, "Record capture manifest with SHA-256 verification data")
+	syncCmd.Flags().BoolVar(&flagSyncAll, "all", false, "Sync all collections (the default when NAME is omitted)")
 	syncCmd.Flags().StringVar(&flagEvery, "every", "", "Repeat sync at interval (e.g., 24h, 7d, 30m)")
 	cmd.AddCommand(syncCmd)
 	return cmd
@@ -1372,7 +1405,7 @@ func archiveURL(ctx context.Context, rawURL string) error {
 	if err != nil {
 		return err
 	}
-	_, err = dispatcher.Classify(rawURL)
+	site, err := dispatcher.Classify(rawURL)
 	if err != nil {
 		return err
 	}
@@ -1392,16 +1425,27 @@ func archiveURL(ctx context.Context, rawURL string) error {
 	opts.Reporter = sess
 
 	var urls []string
+	urlToItem := make(map[string]manifest.Item, len(m.Items))
 	for _, item := range m.Items {
 		if item.URL != "" {
 			urls = append(urls, item.URL)
+			urlToItem[item.URL] = item
 		}
 	}
 	if err := app.Download(ctx, urls, "", opts); err != nil {
 		return fmt.Errorf("download: %w", err)
 	}
 
-	return archiveFromOutput(ctx, opts.OutputDir, archive.Source{
+	// app.Download does not write capture manifests — that is the recorder's
+	// job. Without this step archiveFromOutput would find nothing on a fresh
+	// output directory, and would silently re-archive stale runs on a dirty
+	// one. Record this download, then ingest exactly that run.
+	runPath, _, err := collection.RecordCaptures(opts.OutputDir, rawURL, site.String(), opts.Config, sessName, urlToItem)
+	if err != nil {
+		return fmt.Errorf("record capture: %w", err)
+	}
+
+	return ingestRuns(ctx, opts.OutputDir, []string{runPath}, archive.Source{
 		URL:       rawURL,
 		Kind:      archive.SourceURL,
 		Reference: rawURL,
@@ -1450,6 +1494,22 @@ func archiveImport(ctx context.Context, dir string) error {
 }
 
 func archiveFromOutput(ctx context.Context, outputDir string, src archive.Source) error {
+	runs, err := manifest.ListRunManifests(outputDir)
+	if err != nil {
+		return fmt.Errorf("list runs: %w", err)
+	}
+	if len(runs) == 0 {
+		return fmt.Errorf("no capture manifests found in %s/.provenance/runs/ — run collect sync --record first", outputDir)
+	}
+	return ingestRuns(ctx, outputDir, runs, src)
+}
+
+// ingestRuns archives the given run capture manifests into the vault. The
+// collection is written to every store first: revisions.collection_name is a
+// foreign key in PostgreSQL, and an archive to a brand-new collection would
+// otherwise fail every PG write with a constraint violation the caller only
+// sees as a warning.
+func ingestRuns(ctx context.Context, outputDir string, runs []string, src archive.Source) error {
 	bs := blobstore.New(flagVaultRoot)
 	ingestOpts := archive.IngestOptions{
 		VaultRoot:      flagVaultRoot,
@@ -1458,12 +1518,20 @@ func archiveFromOutput(ctx context.Context, outputDir string, src archive.Source
 		Tool:           "provenance",
 	}
 
-	runs, err := manifest.ListRunManifests(outputDir)
-	if err != nil {
-		return fmt.Errorf("list runs: %w", err)
+	now := time.Now()
+	col := archive.ArchiveCollection{
+		Name:      flagArchiveCollection,
+		VaultRoot: flagVaultRoot,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
-	if len(runs) == 0 {
-		return fmt.Errorf("no capture manifests found in %s/.provenance/runs/ — run collect sync --record first", outputDir)
+	if err := catalog.UpsertCollection(flagVaultRoot, col); err != nil {
+		return fmt.Errorf("save collection: %w", err)
+	}
+	if catalog.HasStore() {
+		if err := catalog.Store().UpsertCollection(ctx, col); err != nil {
+			fmt.Fprintf(os.Stderr, "[provenance] warning: PG collection write failed: %v\n", err)
+		}
 	}
 
 	totalItems := 0
@@ -1491,16 +1559,6 @@ func archiveFromOutput(ctx context.Context, outputDir string, src archive.Source
 		}
 		totalItems += len(rev.Entities)
 		fmt.Fprintf(os.Stderr, "[provenance] archived revision %s (%d entities)\n", rev.ID, len(rev.Entities))
-	}
-
-	now := time.Now()
-	if err := catalog.UpsertCollection(flagVaultRoot, archive.ArchiveCollection{
-		Name:      flagArchiveCollection,
-		VaultRoot: flagVaultRoot,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}); err != nil {
-		return fmt.Errorf("save collection: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, "[provenance] archived %d total item(s) to collection %q\n", totalItems, flagArchiveCollection)
@@ -1563,12 +1621,18 @@ func revisionShowCmd() *cobra.Command {
 		Short: "Show revision details",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := ensureVaultStore(cmd.Context()); err != nil {
-				return err
-			}
-			rev, err := catalog.Store().GetRevision(cmd.Context(), args[0])
-			if err != nil {
-				return err
+			// Prefer the local revision: a restored vault must be inspectable
+			// without PostgreSQL, exactly like cite, export and diff.
+			rev, localErr := archive.ReadRevision(flagVaultRoot, args[0])
+			if localErr != nil {
+				if err := ensureVaultStore(cmd.Context()); err != nil {
+					return localErr
+				}
+				var err error
+				rev, err = catalog.Store().GetRevision(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
 			}
 			fmt.Printf("ID:         %s\n", rev.ID)
 			fmt.Printf("Captured:   %s\n", rev.CapturedAt.Format("2006-01-02 15:04 UTC"))
@@ -1643,15 +1707,20 @@ func citeCmd() *cobra.Command {
 					}
 				}
 				switch flagCiteFormat {
+				case "provenance":
+					fmt.Println(ref.String())
 				case "markdown":
 					fmt.Println(ref.Markdown())
 				case "json":
-					data, _ := ref.ToJSON()
+					data, jerr := ref.ToJSON()
+					if jerr != nil {
+						return fmt.Errorf("serialize citation: %w", jerr)
+					}
 					fmt.Println(string(data))
 				case "plain":
 					fmt.Println(ref.Plain())
 				default:
-					fmt.Println(ref.Plain())
+					return fmt.Errorf("unsupported citation format %q (want provenance, markdown, plain or json)", flagCiteFormat)
 				}
 				break
 			}
@@ -1748,7 +1817,7 @@ func diffCmd() *cobra.Command {
 }
 
 func gcCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "gc",
 		Short: "Garbage-collect orphaned blobs",
 		Args:  cobra.NoArgs,
@@ -1768,6 +1837,8 @@ func gcCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&flagDryRun, "dry-run", false, "Preview the removals without deleting")
+	return cmd
 }
 
 func retentionCmd() *cobra.Command {
@@ -1797,17 +1868,35 @@ func retentionCmd() *cobra.Command {
 }
 
 func backupCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "backup",
-		Short: "Backup the vault",
-		Args:  cobra.NoArgs,
+	cmd := &cobra.Command{
+		Use:   "backup [DEST]",
+		Short: "Back up the vault",
+		Long: "Archives the vault directory as a deterministic tar.gz. A manifest\n" +
+			"(_provenance-backup.json) is stored as the archive's final entry so a\n" +
+			"restore can read provenance counts first. The destination defaults to a\n" +
+			"sibling of the vault root and must not live inside the vault.",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			dest := filepath.Join(filepath.Dir(flagVaultRoot), filepath.Base(flagVaultRoot)+"-backup.tar")
-			fmt.Fprintf(os.Stderr, "[provenance] backup: %s -> %s (use tar/cp -a for full backup)\n", flagVaultRoot, dest)
-			fmt.Fprintf(os.Stderr, "[provenance] hint: backup the vault directory with: cp -a %s %s\n", flagVaultRoot, dest)
+			dest := strings.TrimSpace(flagBackupDest)
+			if len(args) == 1 {
+				dest = args[0]
+			}
+			if dest == "" {
+				dest = filepath.Join(filepath.Dir(flagVaultRoot), filepath.Base(flagVaultRoot)+"-backup.tar.gz")
+			}
+			stats, err := archive.BackupVault(cmd.Context(), flagVaultRoot, dest)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("backup written: %s\n", dest)
+			fmt.Printf("  %d file(s), %d dir(s), %d symlink(s), %d payload bytes\n",
+				stats.Files, stats.Dirs, stats.Links, stats.Bytes)
+			fmt.Printf("  completed in %s\n", stats.Duration.Round(time.Millisecond))
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&flagBackupDest, "output", "", "Destination archive path (default: <vault>-backup.tar.gz next to the vault)")
+	return cmd
 }
 
 func searchCmd() *cobra.Command {
@@ -1938,6 +2027,24 @@ func buildOptions(dryRun bool) (dispatcher.Options, error) {
 		return dispatcher.Options{}, fmt.Errorf("--speed-limit: %w", err)
 	}
 
+	// The engine facade rejects an unsupported quality in New; validate it here
+	// too so the legacy path cannot silently mean "best" for a typo like 1080p.
+	switch strings.ToLower(strings.TrimSpace(flagQuality)) {
+	case "", "best", "1080", "720", "480":
+	default:
+		return dispatcher.Options{}, fmt.Errorf("--quality: unsupported %q (want best, 1080, 720 or 480)", flagQuality)
+	}
+
+	if flagProxy != "" {
+		pu, perr := url.Parse(flagProxy)
+		if perr != nil || pu.Scheme == "" || pu.Host == "" {
+			return dispatcher.Options{}, fmt.Errorf("--proxy: %q is not an absolute proxy URL (want scheme://host[:port])", flagProxy)
+		}
+	}
+	if flagRetries < 1 {
+		return dispatcher.Options{}, fmt.Errorf("--retries must be at least 1 (got %d)", flagRetries)
+	}
+
 	cookiesFile := ""
 	if flagCookies != "" {
 		abs, err := filepath.Abs(flagCookies)
@@ -1945,6 +2052,13 @@ func buildOptions(dryRun bool) (dispatcher.Options, error) {
 			return dispatcher.Options{}, fmt.Errorf("resolve cookies path: %w", err)
 		}
 		cookiesFile = abs
+	}
+
+	// "auto" is the documented alias for yt-dlp's own default selection: omit
+	// the flag entirely rather than passing the literal word through.
+	subLangs := strings.TrimSpace(flagSubLangs)
+	if strings.EqualFold(subLangs, "auto") {
+		subLangs = ""
 	}
 
 	return dispatcher.Options{
@@ -1972,6 +2086,11 @@ func buildOptions(dryRun bool) (dispatcher.Options, error) {
 			OutputTemplate:     flagOutputTemplate,
 			SpeedLimit:         speedLimit,
 			ChromePath:         flagChromePath,
+			ProxyURL:           flagProxy,
+			WriteSubs:          flagWriteSubs,
+			RetryAttempts:      flagRetries,
+			OnSuccess:          flagOnSuccess,
+			SubLangs:           subLangs,
 		},
 		DryRun:      dryRun,
 		RateLimiter: rateLimiter,

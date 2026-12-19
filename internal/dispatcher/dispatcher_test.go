@@ -1,8 +1,15 @@
 package dispatcher
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/sk3y04/provenance-engine/internal/engineerr"
+	"github.com/sk3y04/provenance-engine/internal/worker"
 )
 
 func TestSiteString(t *testing.T) {
@@ -167,6 +174,148 @@ func TestSanitizeFilename(t *testing.T) {
 	for in, want := range tests {
 		if got := sanitizeFilename(in); got != want {
 			t.Errorf("sanitizeFilename(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// compressBackoff shrinks the retry schedule for tests and restores it.
+func compressBackoff(t *testing.T) {
+	t.Helper()
+	orig := retryBackoffBase
+	retryBackoffBase = time.Millisecond
+	t.Cleanup(func() { retryBackoffBase = orig })
+}
+
+func TestRetryTransientSucceedsAfterRetry(t *testing.T) {
+	compressBackoff(t)
+	calls := 0
+	retries := 0
+	err := retryTransient(context.Background(), 3, func() error {
+		calls++
+		if calls < 2 {
+			return errors.New("transient boom")
+		}
+		return nil
+	}, func(int, error, time.Duration) { retries++ })
+	if err != nil {
+		t.Fatalf("err = %v, want success on the second attempt", err)
+	}
+	if calls != 2 || retries != 1 {
+		t.Fatalf("calls = %d, retries = %d, want 2 and 1", calls, retries)
+	}
+}
+
+func TestRetryTransientStopsAtBudget(t *testing.T) {
+	compressBackoff(t)
+	calls := 0
+	err := retryTransient(context.Background(), 3, func() error {
+		calls++
+		return engineerr.New(engineerr.Temporary, "op", "u", errors.New("still down"))
+	}, nil)
+	if calls != 3 {
+		t.Fatalf("calls = %d, want the budget of 3 spent", calls)
+	}
+	if err == nil || engineerr.KindOf(err) != engineerr.Temporary {
+		t.Fatalf("err = %v, want the last Temporary failure", err)
+	}
+}
+
+func TestRetryTransientCapsBackoff(t *testing.T) {
+	origBase, origCap := retryBackoffBase, maxRetryBackoff
+	retryBackoffBase, maxRetryBackoff = time.Millisecond, 2*time.Millisecond
+	t.Cleanup(func() { retryBackoffBase, maxRetryBackoff = origBase, origCap })
+	calls := 0
+	start := time.Now()
+	err := retryTransient(context.Background(), 40, func() error {
+		calls++
+		return errors.New("transient")
+	}, nil)
+	if err == nil {
+		t.Fatal("err = nil, want the persistent failure")
+	}
+	if calls != 40 {
+		t.Fatalf("calls = %d, want the full budget of 40", calls)
+	}
+	// Uncapped, the doubling shift reaches 2^39 ms and the loop effectively
+	// never ends; capped at 2 ms the whole budget stays in milliseconds.
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("budget of 40 attempts took %v; the backoff cap is not holding", elapsed)
+	}
+}
+
+func TestRetryTransientSkipsNonRetryable(t *testing.T) {
+	compressBackoff(t)
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"permanent kind", engineerr.New(engineerr.Permanent, "op", "u", errors.New("gone"))},
+		{"validation kind", engineerr.New(engineerr.Validation, "op", "u", errors.New("bad"))},
+		{"unsupported kind", engineerr.New(engineerr.UnsupportedSource, "op", "u", errors.New("nope"))},
+		{"canceled", context.Canceled},
+		{"worker permanent", worker.Permanent(errors.New("doomed"))},
+		{"wrapped worker permanent", fmt.Errorf("wrapped: %w", worker.Permanent(errors.New("doomed")))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			err := retryTransient(context.Background(), 3, func() error {
+				calls++
+				return tc.err
+			}, nil)
+			if calls != 1 {
+				t.Fatalf("calls = %d, want exactly 1 for a non-retryable failure", calls)
+			}
+			if !errors.Is(err, tc.err) && !engineerr.Is(err, engineerr.KindOf(tc.err)) {
+				t.Fatalf("err = %v, want the original failure", err)
+			}
+		})
+	}
+}
+
+func TestRetryTransientCancellationEndsTheWait(t *testing.T) {
+	orig := retryBackoffBase
+	retryBackoffBase = 30 * time.Second // a wait long enough that only cancellation ends it
+	t.Cleanup(func() { retryBackoffBase = orig })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first := make(chan struct{})
+	var once sync.Once
+	go func() {
+		<-first
+		cancel()
+	}()
+	start := time.Now()
+	err := retryTransient(ctx, 3, func() error {
+		once.Do(func() { close(first) })
+		return errors.New("transient")
+	}, nil)
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("cancellation took %v; the wait must end promptly", time.Since(start))
+	}
+	if err == nil || err.Error() != "transient" {
+		t.Fatalf("err = %v, want the last failure preserved", err)
+	}
+}
+
+func TestRetryableDispatchError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"temporary", engineerr.New(engineerr.Temporary, "op", "u", errors.New("boom")), true},
+		{"rate limited", engineerr.New(engineerr.RateLimited, "op", "u", errors.New("slow")), true},
+		{"external tool", engineerr.New(engineerr.ExternalTool, "yt-dlp", "u", errors.New("crash")), true},
+		{"uncategorized", errors.New("raw failure"), true},
+		{"permanent", engineerr.New(engineerr.Permanent, "op", "u", errors.New("gone")), false},
+		{"validation", engineerr.New(engineerr.Validation, "op", "u", errors.New("bad")), false},
+		{"unsupported", engineerr.New(engineerr.UnsupportedSource, "op", "u", errors.New("nope")), false},
+		{"canceled", context.Canceled, false},
+		{"deadline", context.DeadlineExceeded, false},
+		{"worker permanent", worker.Permanent(errors.New("doomed")), false},
+	} {
+		if got := retryableDispatchError(tc.err); got != tc.want {
+			t.Errorf("%s: retryableDispatchError = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

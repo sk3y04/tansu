@@ -21,27 +21,44 @@ go install ./cmd/provenance
 ## Test
 
 ```bash
-go test ./internal/...
+make test        # go test -race -count=1 ./...
 ```
 
-### Test files
+The suite is hermetic by default: HTTP tests use `httptest` servers, binaries
+(ffmpeg, yt-dlp, Chrome) are probed and skipped when absent, and the
+PostgreSQL catalog tests skip unless `PROVENANCE_TEST_PG_URL` points at a
+disposable database:
 
-| File | What it tests |
-|------|---------------|
-| `internal/session/store_test.go` | Session lifecycle: create, add URLs, status transitions, reset running, load, counts, invalid names |
-| `internal/watch/store_test.go` | Watch store: add, list, get, mark run, remove |
-| `internal/manifest/manifest_test.go` | ParseSize (various units), FilterItems (include/exclude/size/title), Summary |
-| `internal/history/store_test.go` | Add/list/trim, normalization and file total calculation, delete and clear |
-| `internal/diagnose/diagnose_test.go` | Hint matching for 403, 429, disk full, unsupported URL |
-| `internal/extractor/ytdlp_test.go` | Progress writer: parsing marked JSON, forwarding stderr, finishAll, flexibleInt64, metadata path args |
+```bash
+docker run --rm -d -e POSTGRES_PASSWORD=test -e POSTGRES_DB=provit \
+  -p 127.0.0.1::5432 --name prov-pg-it postgres:18-alpine
+PROVENANCE_TEST_PG_URL="postgres://postgres:test@127.0.0.1:$(docker port prov-pg-it 5432 | cut -d: -f2)/provit?sslmode=disable" \
+  go test ./internal/catalog/ -run TestPg -v
+```
 
-Tests use `t.Setenv()` to isolate filesystem state. No external services are required.
+CI runs that service container, the macOS and Windows matrices, `golangci-lint`,
+`govulncheck` and an external-consumer compile of the `engine` facade. Tests use
+`t.Setenv()` to isolate filesystem state.
+
+### Where tests live
+
+Every package carries its tests beside the code (`foo_test.go` /
+`foo_internal_test.go` for unexported helpers). The heaviest suites are
+`internal/torrentqueue` and `internal/transfer/bittorrent` (loopback seeders,
+real clients, interrupt/resume labs); `engine/` pins the public facade contract
+including no-terminal behavior; `cmd/provenance/compat_baseline_test.go` locks
+exit codes, stream separation and `--json` shapes. `engine/externaltest` is a
+separate module that compile-verifies the facade for outside consumers
+(`make engine-example`).
 
 ### Coverage
 
 ```
-go test -cover ./internal/...
+go test -cover ./...
 ```
+
+CI uploads the coverage profile as a workflow artifact and prints the total in
+the job summary.
 
 ## Code conventions
 
@@ -60,15 +77,18 @@ go test -cover ./internal/...
 - Unexported: `camelCase` (`parseURL`, `normalizeHost`)
 - Interface names: `-er` suffix for single-method interfaces (`Reporter`, `ProgressReporter`)
 
-### No comments
+### Comments
 
-The codebase favors self-documenting code. Package-level doc comments describe exported types and functions. Inline comments are used sparingly - only where the intent isn't obvious from the code itself.
+Package-level doc comments describe every exported type and function. Inside
+packages, comments explain *why* — invariants, non-obvious trade-offs, and the
+reason a piece of code exists — rather than narrating what the code does. The
+torrentqueue and bittorrent packages are the style reference for this.
 
 ### Dependencies
 
 - Add dependencies sparingly - the tool compiles to a single binary
 - Prefer the standard library where possible
-- External deps: cobra (CLI), Bubble Tea (TUI), lipgloss (styling), chromedp (browser), go-ytdlp, uTLS, progressbar, beeep, `golang.org/x/time/rate`
+- External deps: cobra (CLI), Bubble Tea (TUI), lipgloss (styling), chromedp (browser), go-ytdlp, anacrolix/torrent (BitTorrent), pgx (optional PostgreSQL catalog), uTLS, progressbar, beeep, `golang.org/x/time/rate`
 
 ## Adding a new extractor
 
@@ -113,9 +133,9 @@ The codebase favors self-documenting code. Package-level doc comments describe e
 ## Lint
 
 ```bash
-go vet ./...
-gofmt -d .    # check formatting
-gofmt -w .    # fix formatting
+make vet   # go vet ./...
+make fmt   # fails when gofmt -l . is non-empty
+make lint  # golangci-lint run ./...
 ```
 
 ## Commit style

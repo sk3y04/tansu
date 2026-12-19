@@ -68,6 +68,9 @@ if err != nil {
 Defaults: `Quality` `"best"`, `Concurrency` `4`, `MaxItems` `1000`. `MaxItems`
 is the hard upper bound applied to a request's `Limit`, so a hosted caller
 always gets bounded work even if a client sends an unbounded request.
+`ProxyURL`, when set, must be an absolute `scheme://host[:port]` URL, and
+`RetryAttempts` must not be negative; a zero retry budget keeps the product
+default (three attempts for transient failures).
 
 The facade deliberately does **not** expose raw yt-dlp arguments, output
 templates, proxy addresses, browser executable paths, or arbitrary headers.

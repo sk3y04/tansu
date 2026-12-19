@@ -72,7 +72,7 @@ func TestNilSinkStillCarriesASink(t *testing.T) {
 // coordination layer: a facade call with a sink emits events and writes nothing
 // to the terminal.
 func TestFacadeCallWithSinkWritesNoTerminalOutput(t *testing.T) {
-	e, err := New(Config{WorkDir: t.TempDir()})
+	e, err := New(Config{WorkDir: t.TempDir(), RetryAttempts: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,10 @@ func TestFacadeCallWithSinkWritesNoTerminalOutput(t *testing.T) {
 // TestSlowAndPanickingSink proves a foreign sink can neither stall nor cancel
 // extraction: delivery is bounded and panic-recovering.
 func TestSlowAndPanickingSink(t *testing.T) {
-	e, err := New(Config{WorkDir: t.TempDir()})
+	// RetryAttempts: 1 keeps the operation single-attempt: this test measures
+	// sink delivery, not the retry budget, and a failing .invalid URL through
+	// three attempts would outlast the stall bound below.
+	e, err := New(Config{WorkDir: t.TempDir(), RetryAttempts: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

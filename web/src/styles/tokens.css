@@ -1,0 +1,130 @@
+/* Design tokens ported from web/DESIGN.md (provenance design system).
+   DESIGN.md is the source of truth: any token changed here must change there
+   first, and the forbidden-patterns list applies to every component. */
+
+:root {
+  /* Base surfaces — near-black graphite, never pure #000. Depth comes from
+     subtle surface shifts and quiet borders, not shadows or glassmorphism. */
+  --pv-bg: oklch(0.135 0.012 255);
+  --pv-bg-elevated: oklch(0.165 0.014 255);
+  --pv-surface-1: oklch(0.185 0.015 255);
+  --pv-surface-2: oklch(0.215 0.017 255);
+  --pv-surface-3: oklch(0.245 0.019 255);
+
+  --pv-border-subtle: oklch(0.75 0.015 255 / 0.11);
+  --pv-border-strong: oklch(0.82 0.018 255 / 0.2);
+
+  --pv-text: oklch(0.94 0.008 255);
+  --pv-text-muted: oklch(0.72 0.014 255);
+  --pv-text-faint: oklch(0.56 0.014 255);
+
+  --pv-success: oklch(0.76 0.16 155);
+  --pv-warning: oklch(0.78 0.16 80);
+  --pv-danger: oklch(0.67 0.2 25);
+
+  --pv-radius-sm: 0.375rem;
+  --pv-radius-md: 0.625rem;
+  --pv-radius-lg: 0.875rem;
+  --pv-radius-xl: 1.125rem;
+
+  /* 4px spacing scale. Application views are compact; rhythm varies with
+     information density — never the same vertical padding everywhere. */
+  --pv-space-1: 0.25rem;
+  --pv-space-2: 0.5rem;
+  --pv-space-3: 0.75rem;
+  --pv-space-4: 1rem;
+  --pv-space-5: 1.5rem;
+  --pv-space-6: 2rem;
+
+  /* Typography: Public Sans (interface), Newsreader (headings/record titles),
+     Commit Mono with JetBrains Mono fallback (hashes, IDs, timestamps only). */
+  --pv-font-ui: "Public Sans Variable", "Public Sans", system-ui, sans-serif;
+  --pv-font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --pv-font-mono: "Commit Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  /* Extractor accents — semantic, per-source. At most one extractor theme is
+     active in a working view; brand gradients appear only as thin spectral
+     traces, progress fills, preview washes or small identity moments. */
+  --pv-accent: oklch(0.75 0.13 210);
+  --pv-accent-2: oklch(0.72 0.1 250);
+  --pv-accent-soft: color-mix(in oklch, var(--pv-accent) 13%, transparent);
+  --pv-accent-border: color-mix(in oklch, var(--pv-accent) 35%, transparent);
+}
+
+/* Extractor themes. Applied as [data-extractor='...'] on the working view. */
+[data-extractor="neutral"],
+[data-extractor=""] {
+  --pv-accent: oklch(0.75 0.13 210);
+  --pv-accent-2: oklch(0.72 0.1 250);
+}
+[data-extractor="instagram"] {
+  --pv-accent: oklch(0.7 0.22 340);
+  --pv-accent-2: oklch(0.76 0.18 55);
+}
+[data-extractor="x"] {
+  --pv-accent: oklch(0.88 0.02 240);
+  --pv-accent-2: oklch(0.7 0.12 220);
+}
+[data-extractor="reddit"] {
+  --pv-accent: oklch(0.71 0.21 37);
+  --pv-accent-2: oklch(0.76 0.14 58);
+}
+[data-extractor="tiktok"] {
+  --pv-accent: oklch(0.78 0.13 195);
+  --pv-accent-2: oklch(0.65 0.24 15);
+}
+[data-extractor="youtube"] {
+  --pv-accent: oklch(0.66 0.24 25);
+  --pv-accent-2: oklch(0.82 0.1 65);
+}
+[data-extractor="ytdlp"] {
+  --pv-accent: oklch(0.74 0.15 145);
+  --pv-accent-2: oklch(0.72 0.13 185);
+}
+[data-extractor="vault"] {
+  --pv-accent: oklch(0.75 0.13 285);
+  --pv-accent-2: oklch(0.76 0.1 320);
+}
+
+[data-extractor] {
+  --pv-accent-soft: color-mix(in oklch, var(--pv-accent) 13%, transparent);
+  --pv-accent-border: color-mix(in oklch, var(--pv-accent) 35%, transparent);
+}
+
+/* Base document styles. */
+html {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--pv-bg);
+  color: var(--pv-text);
+  font-family: var(--pv-font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular numerals for progress, durations, sizes and counts. */
+.pv-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Monospace communicates data — hashes, IDs, signatures, timestamps. */
+.pv-mono {
+  font-family: var(--pv-font-mono);
+  font-size: 0.8125rem; /* 13px: metadata floor is 12px */
+}
+
+/* Motion: honor prefers-reduced-motion everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

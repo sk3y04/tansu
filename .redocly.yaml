@@ -1,0 +1,9 @@
+rules:
+  operation-4xx-response:
+    severity: warn
+  info-license-strict:
+    severity: warn
+  tag-description:
+    severity: warn
+  operation-summary: error
+  no-ambiguous-paths: error

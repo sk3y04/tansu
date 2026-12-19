@@ -1,0 +1,45 @@
+{
+  "name": "provenance-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Self-hosted web UI for the provenance engine (embedded by provenance serve).",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "api-gen": "openapi-typescript ../contracts/openapi.yaml --output src/api/schema.d.ts",
+    "api-lint": "redocly lint ../contracts/openapi.yaml --config=../.redocly.yaml",
+    "lint": "eslint .",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fontsource-variable/public-sans": "^5.2.1",
+    "lucide-vue-next": "^0.556.0",
+    "openapi-fetch": "^0.14.0",
+    "reka-ui": "^2.6.0",
+    "vue": "^3.5.24"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.57.0",
+    "@redocly/cli": "^2.21.1",
+    "@types/node": "^22.10.2",
+    "@vitejs/plugin-vue": "^6.0.2",
+    "@vue/test-utils": "^2.4.6",
+    "eslint": "^9.39.1",
+    "eslint-plugin-vue": "^10.6.2",
+    "jsdom": "^27.2.0",
+    "openapi-typescript": "^7.9.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vite": "^7.2.4",
+    "vitest": "^3.2.4",
+    "vue-tsc": "^3.1.4"
+  }
+}

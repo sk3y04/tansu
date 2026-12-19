@@ -11,8 +11,12 @@
 
 FROM golang:1.27-alpine AS build
 WORKDIR /src
-# Dependencies first: the module layer survives source-only changes.
-COPY go.mod go.sum ./
+# Dependencies first: the module layer survives source-only changes. The repo
+# is a multi-module workspace (root library, cmd/provenance CLI, web server),
+# so every go.mod/go.sum and go.work must be present for the build.
+COPY go.mod go.sum go.work go.work.sum ./
+COPY cmd/provenance/go.mod cmd/provenance/go.sum ./cmd/provenance/
+COPY web/go.mod web/go.sum ./web/
 RUN go mod download
 COPY . .
 ARG VERSION=dev

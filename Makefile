@@ -1,4 +1,4 @@
-.PHONY: test vet lint fmt build engine-example release-dry-run clean all
+.PHONY: test vet lint fmt build engine-example release-dry-run clean all web-install web-build web-api-gen web-test
 
 # Version stamped into release artifact names. Falls back to "dev" outside a
 # tagged checkout; the release workflow passes the pushed tag.
@@ -10,14 +10,23 @@ LDFLAGS := -X github.com/sk3y04/provenance-engine/internal/version.Version=$(REL
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 DIST := dist
 
+# Multi-module repository (see docs/adr/web-ui.md): the root module is the
+# engine library, cmd/provenance is the CLI composition root, web carries the
+# self-hosted web transport. Workspace-wide gates iterate every module.
+MODULES := . ./cmd/provenance ./web
+
 test:
-	go test -race -count=1 ./...
+	@for m in $(MODULES); do (cd $$m && go test -race -count=1 ./...) || exit 1; done
 
 vet:
-	go vet ./...
+	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done
 
 lint:
-	golangci-lint run ./...
+	@for m in $(MODULES); do (cd $$m && golangci-lint run ./...) || exit 1; done
+
+tidy-check:
+	@for m in $(MODULES); do (cd $$m && go mod tidy); done
+	git diff --exit-code -- go.mod go.sum cmd/provenance/go.mod cmd/provenance/go.sum web/go.mod web/go.sum
 
 fmt:
 	@unformatted="$$(gofmt -l .)"; \
@@ -30,6 +39,25 @@ fmt:
 build:
 	go build -ldflags "$(LDFLAGS)" -o provenance ./cmd/provenance/
 
+# --- web module (npm lives at web/) ---------------------------------------
+
+web-install:
+	cd web && npm ci
+
+web-build:
+	cd web && npm run build
+	@# vite emptyOutDir removes the committed .gitkeep; restore it so the
+	@# tree stays tidy and a clean checkout always has an embeddable dist/.
+	touch web/dist/.gitkeep
+
+# Regenerate the TypeScript client from contracts/openapi.yaml. CI checks the
+# diff like `go mod tidy`; never hand-edit web/src/api/schema.d.ts.
+web-api-gen:
+	cd web && npm run api-gen
+
+web-test:
+	cd web && npm run test
+
 # Compile the standalone external-consumer module that imports the public
 # engine facade. It resolves the parent module through the repository go.work,
 # so no replace directive is required (see docs/RELEASING.md).
@@ -38,8 +66,9 @@ engine-example:
 
 # Local approximation of the tag-triggered release build: cross-compile the
 # `provenance` CLI for every published platform and write checksums. Mirrors
-# .github/workflows/release.yml.
-release-dry-run:
+# .github/workflows/release.yml. Builds web/dist first so the embedded SPA
+# ships in the release artifacts.
+release-dry-run: web-build
 	rm -rf $(DIST)
 	@mkdir -p $(DIST)
 	@for p in $(PLATFORMS); do \

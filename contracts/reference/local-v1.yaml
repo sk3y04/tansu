@@ -1,0 +1,1139 @@
+openapi: 3.1.0
+
+info:
+  title: Provenance Local Agent API
+  version: 1.0.0
+  description: |
+    Versioned loopback contract for the local agent. The browser may provide an
+    optimistic preview, but the agent independently enforces pairing, origin,
+    ownership, folder authorization, and execution policy.
+
+    Identifiers are opaque. Approved output locations are folder IDs, never
+    filesystem paths. Events are bounded and redacted. Authentication tokens are
+    carried in headers, never in URLs or schemas.
+
+servers:
+  - url: http://127.0.0.1
+    description: IPv4 loopback endpoint. The client supplies the documented port.
+
+security:
+  - sessionToken: []
+
+tags:
+  - name: health
+    description: Side-effect-free health and capability checks.
+  - name: pairing
+    description: One-time challenge and session issuance.
+  - name: jobs
+    description: Local job creation, inspection, event streaming, and cancellation.
+  - name: folders
+    description: Native folder selection and opaque folder authorization.
+
+paths:
+  /v1/health:
+    get:
+      operationId: localHealth
+      summary: Health check
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: Agent health.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/capabilities:
+    get:
+      operationId: localCapabilities
+      summary: Capability report
+      tags: [health]
+      responses:
+        "200":
+          description: Agent, protocol, engine, operation, tool, and feature capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapabilitySet"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/pairing/challenges:
+    post:
+      operationId: createPairingChallenge
+      summary: Create a one-time pairing challenge
+      tags: [pairing]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairingChallengeRequest"
+      responses:
+        "201":
+          description: One-time challenge.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairingChallenge"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/pairing/complete:
+    post:
+      operationId: completePairing
+      summary: Complete a pairing challenge
+      tags: [pairing]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairingCompleteRequest"
+      responses:
+        "201":
+          description: Short-lived session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/sessions:
+    post:
+      operationId: createSession
+      summary: Issue a session for a paired origin
+      tags: [pairing]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionRequest"
+      responses:
+        "201":
+          description: Short-lived session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/folders/select:
+    post:
+      operationId: selectFolder
+      summary: Add an approved output folder through a native picker
+      tags: [folders]
+      responses:
+        "201":
+          description: Approved folder represented by an opaque ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Folder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/resolve:
+    post:
+      operationId: localResolve
+      summary: Resolve a source without creating durable work
+      tags: [jobs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveRequest"
+      responses:
+        "200":
+          description: Bounded resolution preview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resolution"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/torrents/inspect:
+    post:
+      operationId: localInspectTorrent
+      summary: Read a torrent's file layout without downloading payload
+      tags: [torrents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TorrentInspectOptions"
+      responses:
+        "200":
+          description: Metadata-only torrent information.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/jobs:
+    post:
+      operationId: createLocalJob
+      summary: Create a local job
+      tags: [jobs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobCreateRequest"
+      responses:
+        "202":
+          description: Accepted job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/jobs/{jobID}:
+    get:
+      operationId: getLocalJob
+      summary: Get a job owned by the paired session
+      tags: [jobs]
+      parameters:
+        - $ref: "#/components/parameters/JobID"
+      responses:
+        "200":
+          description: Job resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/jobs/{jobID}/events:
+    get:
+      operationId: streamLocalJobEvents
+      summary: Stream bounded job events
+      description: |
+        Fetch streaming response. Each line is one `JobEvent` JSON object.
+        Clients reconnect with a last-event cursor in the header, not in the URL.
+      tags: [jobs]
+      parameters:
+        - $ref: "#/components/parameters/JobID"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: Newline-delimited stream of job events.
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/JobEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/jobs/{jobID}/cancel:
+    post:
+      operationId: cancelLocalJob
+      summary: Cancel a job owned by the paired session
+      tags: [jobs]
+      parameters:
+        - $ref: "#/components/parameters/JobID"
+      responses:
+        "200":
+          description: Cancellation accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/jobs/{jobID}/confirm-cookie:
+    post:
+      operationId: confirmLocalJobCookie
+      summary: Record the explicit user confirmation for browser cookie access on one job
+      description: >
+        Confirmation applies to exactly one job and is never inherited by another
+        job. A job that requires confirmation is created in the waiting_confirmation
+        state and is released only by this call.
+      tags: [jobs]
+      parameters:
+        - $ref: "#/components/parameters/JobID"
+      responses:
+        "200":
+          description: Confirmation recorded and the job released.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    sessionToken:
+      type: http
+      scheme: bearer
+
+  parameters:
+    JobID:
+      name: jobID
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/JobId"
+
+  responses:
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProductError"
+    Unauthorized:
+      description: Missing, expired, or wrong-audience session.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProductError"
+    Forbidden:
+      description: Origin, ownership, folder, or policy authorization failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProductError"
+    NotFound:
+      description: Resource not found for this session.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProductError"
+    InternalError:
+      description: Internal failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProductError"
+
+  schemas:
+    JobId:
+      type: string
+      description: Opaque job identifier.
+      minLength: 1
+      maxLength: 64
+
+    FolderId:
+      type: string
+      description: Opaque approved folder identifier.
+      minLength: 1
+      maxLength: 64
+
+    SessionId:
+      type: string
+      description: Opaque session identifier.
+      minLength: 1
+      maxLength: 64
+
+    ChallengeId:
+      type: string
+      description: Opaque one-time pairing challenge identifier.
+      minLength: 1
+      maxLength: 64
+
+    HealthResponse:
+      type: object
+      required: [status, agentVersion, protocolVersion]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unknown]
+        agentVersion:
+          type: string
+          maxLength: 64
+        protocolVersion:
+          type: string
+          maxLength: 64
+
+    CapabilitySet:
+      type: object
+      required:
+        [
+          agentVersion,
+          protocolVersion,
+          engineVersion,
+          supportedOperations,
+          tools,
+          features,
+        ]
+      properties:
+        agentVersion:
+          type: string
+          maxLength: 64
+        protocolVersion:
+          type: string
+          maxLength: 64
+        engineVersion:
+          type: string
+          maxLength: 64
+        supportedOperations:
+          type: array
+          items:
+            type: string
+            enum:
+              [resolve, download, cancel, capabilities, folder_select, unknown]
+          maxItems: 20
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolStatus"
+          maxItems: 20
+        features:
+          type: array
+          items:
+            type: string
+            enum:
+              [
+                pairing,
+                native_folder_picker,
+                cookie_consent,
+                event_stream,
+                unknown,
+              ]
+          maxItems: 20
+
+    ToolStatus:
+      type: object
+      required: [name, required, available]
+      properties:
+        name:
+          type: string
+          enum: [yt-dlp, ffmpeg, ffprobe, chrome, unknown]
+        required:
+          type: boolean
+        available:
+          type: boolean
+
+    PairingChallengeRequest:
+      type: object
+      required: [origin]
+      additionalProperties: false
+      properties:
+        origin:
+          type: string
+          description: Exact requesting origin.
+          maxLength: 256
+
+    PairingChallenge:
+      type: object
+      required: [challengeId, origin, expiresAt]
+      properties:
+        challengeId:
+          $ref: "#/components/schemas/ChallengeId"
+        origin:
+          type: string
+          maxLength: 256
+        expiresAt:
+          type: string
+          format: date-time
+
+    PairingCompleteRequest:
+      type: object
+      required: [challengeId, origin]
+      additionalProperties: false
+      properties:
+        challengeId:
+          $ref: "#/components/schemas/ChallengeId"
+        origin:
+          type: string
+          maxLength: 256
+
+    SessionRequest:
+      type: object
+      required: [origin]
+      additionalProperties: false
+      properties:
+        origin:
+          type: string
+          maxLength: 256
+
+    Session:
+      type: object
+      required: [sessionId, origin, expiresAt]
+      properties:
+        sessionId:
+          $ref: "#/components/schemas/SessionId"
+        origin:
+          type: string
+          maxLength: 256
+        expiresAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+          maxLength: 256
+          description: >
+            Bearer credential for the session. Returned only by pairing complete,
+            never by session reads, and never accepted from a query string. The
+            agent stores only a hash of this value.
+
+    Folder:
+      type: object
+      required: [id, label, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/FolderId"
+        label:
+          type: string
+          maxLength: 200
+        createdAt:
+          type: string
+          format: date-time
+
+    ResolveRequest:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        options:
+          $ref: "#/components/schemas/DownloadOptions"
+
+    Resolution:
+      type: object
+      required:
+        [id, url, platform, sourceType, title, itemCount, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          maxLength: 64
+        url:
+          type: string
+          maxLength: 2048
+        canonicalUrl:
+          type: string
+          maxLength: 2048
+        platform:
+          $ref: "#/components/schemas/Platform"
+        sourceType:
+          $ref: "#/components/schemas/SourceType"
+        title:
+          type: string
+          maxLength: 500
+        author:
+          type: string
+          maxLength: 200
+        itemCount:
+          type: integer
+          format: int64
+          minimum: 0
+        mediaTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaType"
+        policy:
+          $ref: "#/components/schemas/ExecutionPolicyDecision"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Warning"
+          maxItems: 50
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+
+    JobCreateRequest:
+      type: object
+      required: [url, folderId]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        folderId:
+          $ref: "#/components/schemas/FolderId"
+        resolutionId:
+          type: string
+          maxLength: 64
+        options:
+          $ref: "#/components/schemas/DownloadOptions"
+
+    Job:
+      type: object
+      required: [id, state, url, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/JobId"
+        state:
+          $ref: "#/components/schemas/PresentationState"
+        url:
+          type: string
+          maxLength: 2048
+        canonicalUrl:
+          type: string
+          maxLength: 2048
+        platform:
+          $ref: "#/components/schemas/Platform"
+        folderId:
+          $ref: "#/components/schemas/FolderId"
+        resolutionId:
+          type: string
+          maxLength: 64
+        options:
+          $ref: "#/components/schemas/DownloadOptions"
+        progress:
+          $ref: "#/components/schemas/Progress"
+        counts:
+          $ref: "#/components/schemas/Counts"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Warning"
+          maxItems: 50
+        error:
+          $ref: "#/components/schemas/ProductError"
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artifact"
+          maxItems: 1000
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+
+    JobEvent:
+      type: object
+      required: [id, jobId, sequence, type, at]
+      properties:
+        id:
+          type: string
+          maxLength: 64
+        jobId:
+          $ref: "#/components/schemas/JobId"
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        type:
+          type: string
+          enum:
+            [
+              state_changed,
+              progress,
+              warning,
+              item_completed,
+              retry,
+              summary,
+              heartbeat,
+              unknown,
+            ]
+        state:
+          $ref: "#/components/schemas/PresentationState"
+        stage:
+          type: string
+          enum:
+            [
+              resolving,
+              downloading,
+              processing,
+              uploading,
+              finalizing,
+              done,
+              unknown,
+            ]
+        progress:
+          $ref: "#/components/schemas/Progress"
+        counts:
+          $ref: "#/components/schemas/Counts"
+        warning:
+          $ref: "#/components/schemas/Warning"
+        error:
+          $ref: "#/components/schemas/ProductError"
+        at:
+          type: string
+          format: date-time
+
+    ExecutionPolicyDecision:
+      type: object
+      required:
+        [
+          classification,
+          recommendedMode,
+          allowedModes,
+          reasonCode,
+          limits,
+          policyVersion,
+        ]
+      properties:
+        classification:
+          type: string
+          enum:
+            [
+              single_public,
+              profile,
+              feed,
+              playlist,
+              subreddit,
+              hashtag,
+              watch,
+              authenticated,
+              unknown,
+            ]
+        recommendedMode:
+          type: string
+          enum: [local, cloud, unknown]
+        allowedModes:
+          type: array
+          items:
+            type: string
+            enum: [local, cloud, unknown]
+          maxItems: 2
+        reasonCode:
+          type: string
+          enum:
+            - single_public
+            - bulk_source
+            - authentication_required
+            - cloud_size_limit
+            - scheduled_job
+            - unsupported_cloud_extractor
+            - local_agent_unavailable
+            - unknown
+        limits:
+          type: object
+          properties:
+            cloudMaxItems:
+              type: integer
+              format: int64
+              minimum: 0
+            localMaxItems:
+              type: integer
+              format: int64
+              minimum: 0
+        confirmationRequired:
+          type: boolean
+        policyVersion:
+          type: string
+          maxLength: 64
+
+    Artifact:
+      type: object
+      required:
+        [
+          id,
+          jobId,
+          folderId,
+          filename,
+          mediaType,
+          mimeType,
+          sizeBytes,
+          sha256,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          maxLength: 64
+        jobId:
+          $ref: "#/components/schemas/JobId"
+        folderId:
+          $ref: "#/components/schemas/FolderId"
+        filename:
+          type: string
+          maxLength: 256
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        mimeType:
+          type: string
+          maxLength: 128
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          maxLength: 64
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+
+    ProductError:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          maxLength: 2048
+        title:
+          type: string
+          maxLength: 200
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - validation
+            - authentication_required
+            - unsupported_source
+            - rate_limited
+            - temporary
+            - canceled
+            - external_tool
+            - permanent
+            - quota_exceeded
+            - not_found
+            - internal_error
+            - unknown
+        detail:
+          type: string
+          maxLength: 1000
+        requestId:
+          type: string
+          maxLength: 128
+        retryable:
+          type: boolean
+        userActionRequired:
+          type: boolean
+
+    PaginationEnvelope:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+          maxItems: 100
+        nextCursor:
+          type: string
+          maxLength: 128
+
+    DownloadOptions:
+      type: object
+      additionalProperties: false
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        mediaTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaType"
+          maxItems: 4
+        quality:
+          type: string
+          enum: [best, 1080, 720, 480, unknown]
+        audioOnly:
+          type: boolean
+        includeText:
+          type: boolean
+        noArchive:
+          description: Do not record this job's source URL in the engine archive.
+          type: boolean
+        outputLayout:
+          description: Output layout preset for downloaded items.
+          type: string
+          enum: [creator, site, flat, date]
+        torrentFiles:
+          description: Exact torrent-relative paths to fetch. Required for a magnet source.
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            maxLength: 4096
+        includeComments:
+          description: Fetch post comments as part of the job.
+          type: boolean
+        maxComments:
+          description: Upper bound on comments retained per post.
+          type: integer
+          minimum: 1
+          maximum: 1000
+        minSize:
+          description: Smallest known artifact size to keep, in bytes.
+          type: integer
+          format: int64
+          minimum: 1
+        maxSize:
+          description: Largest known artifact size to keep, in bytes.
+          type: integer
+          format: int64
+          minimum: 1
+        titleMatch:
+          description: Only keep items whose title matches this regular expression.
+          type: string
+          maxLength: 200
+        titleReject:
+          description: Drop items whose title matches this regular expression.
+          type: string
+          maxLength: 200
+        concurrency:
+          description: Parallel transfers for this job.
+          type: integer
+          minimum: 1
+          maximum: 16
+        speedLimit:
+          description: Throughput cap in bytes per second; absent is unlimited.
+          type: integer
+          format: int64
+          minimum: 1
+
+    TorrentInspectOptions:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          description: A magnet URI, or a .torrent path chosen on this machine.
+          type: string
+          maxLength: 4096
+        discovery:
+          description: Peer discovery profile for a magnet; never falls back to public.
+          type: string
+          enum: [public, tracker, direct]
+        peers:
+          description: Explicit host:port peers for a private swarm.
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 255
+        timeoutSeconds:
+          description: Bounds the metadata exchange with a magnet.
+          type: integer
+          minimum: 1
+          maximum: 600
+
+    TorrentFile:
+      type: object
+      additionalProperties: false
+      required: [path, sizeBytes]
+      properties:
+        path:
+          description: Slash-separated path relative to the torrent root.
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+
+    TorrentInfo:
+      type: object
+      additionalProperties: false
+      required: [name, infoHash, totalBytes, files]
+      properties:
+        name:
+          type: string
+        infoHash:
+          type: string
+        private:
+          description: BEP 27 private flag; peers may only come from trackers or the given list.
+          type: boolean
+        totalBytes:
+          type: integer
+          format: int64
+        source:
+          description: Sanitised reference (a magnet carrying only the infohash).
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/TorrentFile"
+
+    Counts:
+      type: object
+      properties:
+        discovered:
+          type: integer
+          format: int64
+          minimum: 0
+        succeeded:
+          type: integer
+          format: int64
+          minimum: 0
+        failed:
+          type: integer
+          format: int64
+          minimum: 0
+        skipped:
+          type: integer
+          format: int64
+          minimum: 0
+
+    Progress:
+      type: object
+      properties:
+        stage:
+          type: string
+          enum:
+            [
+              resolving,
+              downloading,
+              processing,
+              uploading,
+              finalizing,
+              done,
+              unknown,
+            ]
+        discovered:
+          type: integer
+          format: int64
+          minimum: 0
+        completedItems:
+          type: integer
+          format: int64
+          minimum: 0
+        totalItems:
+          type: integer
+          format: int64
+          minimum: 0
+        bytesDownloaded:
+          type: integer
+          format: int64
+          minimum: 0
+        bytesTotal:
+          type: integer
+          format: int64
+          minimum: 0
+
+    Warning:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+        message:
+          type: string
+          maxLength: 1000
+        itemRef:
+          type: string
+          maxLength: 256
+
+    Platform:
+      type: string
+      enum: [instagram, x, reddit, tiktok, youtube, generic, unknown]
+
+    SourceType:
+      type: string
+      enum:
+        [single, feed, playlist, profile, subreddit, hashtag, watch, unknown]
+
+    MediaType:
+      type: string
+      enum: [image, video, audio, text, unknown]
+
+    PresentationState:
+      type: string
+      enum:
+        - created
+        - validating
+        - resolving
+        - waiting_confirmation
+        - queued
+        - running
+        - finalizing
+        - succeeded
+        - failed
+        - canceled
+        - retrying
+        - expired
+        - unknown

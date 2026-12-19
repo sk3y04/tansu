@@ -38,6 +38,16 @@ linters:
         linters:
           - errcheck
           - gosec
+      # npm lives at web/; its node_modules can carry stray Go files (e.g.
+      # flatted's golang port) that are not ours to lint.
+      - path: node_modules
+        linters:
+          - staticcheck
+          - unused
+          - govet
+          - errcheck
+          - gosec
+          - ineffassign
 
 formatters:
   enable:

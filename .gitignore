@@ -11,5 +11,16 @@ __debug_bin
 .idea/
 /provenance
 
+# Web module build output (npm lives at web/; the embedded SPA lands in
+# web/dist, which carries a .gitkeep so //go:embed always finds the dir).
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+web/playwright-report/
+web/test-results/
+
 # Local build cache (when GOCACHE is redirected into the repo)
 .go-build-cache/
+
+# Per-module build output when building inside the module directory.
+/cmd/provenance/provenance

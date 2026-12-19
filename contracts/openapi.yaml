@@ -1,0 +1,2345 @@
+openapi: 3.1.0
+
+info:
+  title: Provenance Self-Hosted Web API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    Contract for `provenance serve`: the self-hosted web transport of the
+    provenance engine. One static binary serves REST + SSE + the embedded SPA
+    on loopback by default. The server drives the engine in-process; it never
+    shells out to the CLI.
+
+    Rules this contract encodes:
+
+    - Clients send URLs, collection names, session names and opaque IDs —
+      never yt-dlp arguments, raw headers, output templates or server paths.
+    - Job status uses the ADR-004 spellings: `completed` and `cancelled`
+      (double-l). Store statuses (session `succeeded`) are mapped into the
+      Job DTO by the server.
+    - Errors use one envelope: {"error":{"code":"...","message":"..."}}.
+      `code` is stable and maps 1:1 onto the engine's typed error kinds
+      (validation, authentication_required, unsupported_source, rate_limited,
+      temporary, canceled, external_tool, permanent) plus web-level codes
+      (unauthorized, not_found, conflict, payload_too_large, internal).
+      No cookie values, no token, no raw filesystem paths ever appear in an
+      error body.
+    - Every route except GET /v1/health requires the bearer token.
+    - SSE streams carry a monotonic per-job `sequence` and support
+      Last-Event-ID resume; the stream ends at a terminal state.
+    - Degraded subsystems are reported through /v1/capabilities with a
+      reason; the UI states *why* an action is unavailable, never silently
+      disables it.
+
+servers:
+  - url: http://127.0.0.1:8791
+    description: Default loopback bind. --web-listen / PROVENANCE_WEB_LISTEN override.
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: system
+    description: Health, capabilities, version, doctor, diagnostics, global events, install and update checks.
+  - name: capture
+    description: URL resolution previews, download jobs, SSE event streams, sessions and cancellation.
+  - name: history
+    description: Capture history listing and deletion.
+  - name: library
+    description: Collections, watches, vault browse/search/verify/backup, archive import and the media browser.
+  - name: torrents
+    description: Torrent inspection, the durable queue, intent writes, import targets and runner status.
+  - name: soulseek
+    description: slskd health, settings, single-flight search, durable jobs, shares and watch settings.
+  - name: encode
+    description: Encoder backends, encode jobs with dry-run command previews and SSE progress.
+  - name: settings
+    description: Typed settings read/patch and the cookie jar.
+
+paths:
+  # ---------------------------------------------------------------- system
+  /v1/health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: Liveness probe (public, no auth)
+      security: []
+      responses:
+        "200":
+          description: Server is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /v1/capabilities:
+    get:
+      tags: [system]
+      operationId: getCapabilities
+      summary: Tool status and per-subsystem degraded states
+      responses:
+        "200":
+          description: Current capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+
+  /v1/version:
+    get:
+      tags: [system]
+      operationId: getVersion
+      summary: Engine version
+      responses:
+        "200":
+          description: Version info.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+
+  /v1/doctor:
+    post:
+      tags: [system]
+      operationId: runDoctor
+      summary: Run the doctor checks
+      responses:
+        "200":
+          description: Doctor report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DoctorReport"
+
+  /v1/diagnostics:
+    get:
+      tags: [system]
+      operationId: getDiagnostics
+      summary: Redacted diagnostics export
+      responses:
+        "200":
+          description: Diagnostics bundle, redacted — no tokens, cookie values or keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Diagnostics"
+
+  # --------------------------------------------------------------- capture
+  /v1/resolve:
+    post:
+      tags: [capture]
+      operationId: resolveURL
+      summary: Scan preview without downloading
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveRequest"
+      responses:
+        "200":
+          description: Resolved source preview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResolvedSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
+  /v1/jobs:
+    post:
+      tags: [capture]
+      operationId: createJob
+      summary: Start a download job (202 + job id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobRequest"
+      responses:
+        "202":
+          description: Job accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    get:
+      tags: [capture]
+      operationId: listJobs
+      summary: List jobs known to this server
+      responses:
+        "200":
+          description: Job list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobList"
+
+  /v1/jobs/{id}:
+    get:
+      tags: [capture]
+      operationId: getJob
+      summary: One job with artifacts and counts
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/jobs/{id}/events:
+    get:
+      tags: [capture]
+      operationId: streamJobEvents
+      summary: SSE stream of one job's events
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: |
+            text/event-stream. Each event carries `id: <sequence>`,
+            `event: <kind>` and a JSON `data` payload (JobEvent). Resume with
+            Last-Event-ID. The stream closes after a terminal state is
+            delivered. Heartbeat comments keep intermediaries from timing out.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/JobEvent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/jobs/{id}/cancel:
+    post:
+      tags: [capture]
+      operationId: cancelJob
+      summary: Cancel a running job (idempotent)
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "202":
+          description: Cancellation requested.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Job already terminal; state is returned unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /v1/jobs/{id}/confirm-cookie:
+    post:
+      tags: [capture]
+      operationId: confirmJobCookie
+      summary: Grant cookie consent to a job waiting on auth-required cookies
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                cookiesFile:
+                  type: string
+                  description: Optional Netscape cookies file to attach for this job.
+                cookieNames:
+                  type: array
+                  items: {type: string}
+                  description: Optional allowlist of cookie names to forward.
+      responses:
+        "200":
+          description: Consent recorded; the job resumes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /v1/sessions:
+    get:
+      tags: [capture]
+      operationId: listSessions
+      summary: List download sessions
+      responses:
+        "200":
+          description: Session list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionList"
+
+  /v1/sessions/{name}:
+    get:
+      tags: [capture]
+      operationId: getSession
+      summary: One session's status
+      parameters:
+        - $ref: "#/components/parameters/SessionName"
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [capture]
+      operationId: deleteSession
+      summary: Delete a session
+      parameters:
+        - $ref: "#/components/parameters/SessionName"
+      responses:
+        "204":
+          description: Deleted.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/sessions/{name}/resume:
+    post:
+      tags: [capture]
+      operationId: resumeSession
+      summary: Resume pending/failed entries of a session
+      parameters:
+        - $ref: "#/components/parameters/SessionName"
+      responses:
+        "202":
+          description: Resume started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /v1/sessions/{name}/retry-failed:
+    post:
+      tags: [capture]
+      operationId: retryFailedSession
+      summary: Reset failed entries to pending and resume
+      parameters:
+        - $ref: "#/components/parameters/SessionName"
+      responses:
+        "202":
+          description: Retry started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # ---------------------------------------------------------------- history
+  /v1/history:
+    get:
+      tags: [history]
+      operationId: listHistory
+      summary: List capture history
+      responses:
+        "200":
+          description: History entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryList"
+    delete:
+      tags: [history]
+      operationId: clearHistory
+      summary: Clear all history
+      responses:
+        "204":
+          description: History cleared.
+
+  /v1/history/{id}:
+    delete:
+      tags: [history]
+      operationId: deleteHistoryEntry
+      summary: Delete one history entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "204":
+          description: Deleted.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ---------------------------------------------------------------- library
+  /v1/collections:
+    get:
+      tags: [library]
+      operationId: listCollections
+      summary: List collection sync sources
+      responses:
+        "200":
+          description: Collections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionList"
+    post:
+      tags: [library]
+      operationId: addCollection
+      summary: Add or update a collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollectionInput"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/collections/{name}/sync:
+    post:
+      tags: [library]
+      operationId: syncCollection
+      summary: Run a collection sync (progress via SSE job events)
+      parameters:
+        - $ref: "#/components/parameters/CollectionName"
+      responses:
+        "202":
+          description: Sync started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/collections/{name}:
+    delete:
+      tags: [library]
+      operationId: deleteCollection
+      summary: Remove a collection
+      parameters:
+        - $ref: "#/components/parameters/CollectionName"
+      responses:
+        "204":
+          description: Removed.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/watches:
+    get:
+      tags: [library]
+      operationId: listWatches
+      summary: List watch subscriptions
+      responses:
+        "200":
+          description: Watches.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchList"
+    post:
+      tags: [library]
+      operationId: addWatch
+      summary: Add or update a watch subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchInput"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Watch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/watches/{name}/run:
+    post:
+      tags: [library]
+      operationId: runWatch
+      summary: Run one watch subscription now
+      parameters:
+        - $ref: "#/components/parameters/WatchName"
+      responses:
+        "202":
+          description: Run started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/watches/{name}:
+    delete:
+      tags: [library]
+      operationId: deleteWatch
+      summary: Remove a watch subscription
+      parameters:
+        - $ref: "#/components/parameters/WatchName"
+      responses:
+        "204":
+          description: Removed.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/archive/url:
+    post:
+      tags: [library]
+      operationId: archiveURL
+      summary: Grab a URL and archive it into the vault (import-web/pdf path)
+      description: |
+        Reuses the shared collection.RecordCaptures capture path (the v0.12
+        path), not a bare download — the result is a vault capture with a
+        manifest, citable and verifiable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArchiveURLRequest"
+      responses:
+        "202":
+          description: Archive job started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/archive/import:
+    post:
+      tags: [library]
+      operationId: archiveImport
+      summary: Import a previously captured output directory into the vault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArchiveImportRequest"
+      responses:
+        "202":
+          description: Import job started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRef"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/vault:
+    get:
+      tags: [library]
+      operationId: browseVault
+      summary: Browse vault contents (offline-first)
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, default: 50, maximum: 500}
+      responses:
+        "200":
+          description: Vault overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultOverview"
+
+  /v1/vault/search:
+    get:
+      tags: [library]
+      operationId: searchVault
+      summary: Search vault captures (Postgres FTS when configured, manifest fallback otherwise)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: {type: string, minLength: 1}
+        - name: limit
+          in: query
+          schema: {type: integer, default: 50, maximum: 500}
+      responses:
+        "200":
+          description: Search results; searchBackend says which path answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultSearchResults"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/vault/collections:
+    get:
+      tags: [library]
+      operationId: listVaultCollections
+      summary: List vault collections and revisions (catalog, no database required)
+      responses:
+        "200":
+          description: Vault collections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultCollections"
+
+  /v1/vault/captures/{id}/manifest:
+    get:
+      tags: [library]
+      operationId: getCaptureManifest
+      summary: Show one capture's manifest
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: The manifest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureManifest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/vault/verify:
+    post:
+      tags: [library]
+      operationId: verifyVault
+      summary: Re-hash the vault and report drift
+      responses:
+        "200":
+          description: Verification report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultVerifyReport"
+
+  /v1/vault/backup:
+    post:
+      tags: [library]
+      operationId: backupVault
+      summary: Write a deterministic tar.gz backup with manifest
+      responses:
+        "201":
+          description: Backup written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultBackup"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /v1/vault/backups:
+    get:
+      tags: [library]
+      operationId: listVaultBackups
+      summary: List existing backups
+      responses:
+        "200":
+          description: Backups, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultBackupList"
+
+  /v1/files:
+    get:
+      tags: [library]
+      operationId: listFiles
+      summary: Media browser over configured download roots (opaque IDs only)
+      parameters:
+        - name: dir
+          in: query
+          description: Opaque directory ID within a root (absent = root listing).
+          schema: {type: string}
+      responses:
+        "200":
+          description: Directory listing. No absolute server paths appear anywhere.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileListing"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/files/{id}/raw:
+    get:
+      tags: [library]
+      operationId: getFileRaw
+      summary: Stream a file's bytes for preview (range supported)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Full or partial content.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "206":
+          description: Partial content (range request honored).
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "416":
+          description: Range not satisfiable.
+
+  # -------------------------------------------------------------- torrents
+  /v1/torrents/inspect:
+    post:
+      tags: [torrents]
+      operationId: inspectTorrent
+      summary: Inspect a .torrent upload or a magnet URI
+      description: |
+        Accepts a multipart .torrent upload (up to 8 MiB) or a JSON body with
+        a magnet URI. Read-only — never takes the staging lock.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                torrent:
+                  type: string
+                  format: binary
+                  description: The .torrent file.
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                magnet:
+                  type: string
+                  description: magnet URI to inspect.
+      responses:
+        "200":
+          description: Inspection result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentInspect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /v1/torrents/queue:
+    get:
+      tags: [torrents]
+      operationId: listTorrentQueue
+      summary: List the torrent queue
+      responses:
+        "200":
+          description: Queue entries with desired-vs-observed phase.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentQueue"
+    post:
+      tags: [torrents]
+      operationId: addTorrent
+      summary: Enqueue a torrent (intent write; the runner picks it up)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TorrentAddRequest"
+      responses:
+        "201":
+          description: Enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /v1/torrents/queue/{id}/start:
+    post:
+      tags: [torrents]
+      operationId: startTorrent
+      summary: Mark a queue entry active (intent write)
+      parameters:
+        - $ref: "#/components/parameters/TorrentId"
+      responses:
+        "200":
+          description: Entry after the intent write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentEntry"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/torrents/queue/{id}/pause:
+    post:
+      tags: [torrents]
+      operationId: pauseTorrent
+      summary: Mark a queue entry paused (intent write)
+      parameters:
+        - $ref: "#/components/parameters/TorrentId"
+      responses:
+        "200":
+          description: Entry after the intent write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentEntry"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/torrents/queue/{id}/retry:
+    post:
+      tags: [torrents]
+      operationId: retryTorrent
+      summary: Reopen a failed or cancelled entry (intent write)
+      parameters:
+        - $ref: "#/components/parameters/TorrentId"
+      responses:
+        "200":
+          description: Entry after the intent write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentEntry"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/torrents/queue/{id}/cancel:
+    post:
+      tags: [torrents]
+      operationId: cancelTorrent
+      summary: Cancel a queue entry (terminal intent write)
+      parameters:
+        - $ref: "#/components/parameters/TorrentId"
+      responses:
+        "200":
+          description: Entry after the intent write (terminal).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentEntry"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/torrents/queue/{id}/import-target:
+    put:
+      tags: [torrents]
+      operationId: setTorrentImportTarget
+      summary: Set where a completed torrent imports to
+      parameters:
+        - $ref: "#/components/parameters/TorrentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TorrentImportTarget"
+      responses:
+        "200":
+          description: Entry after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/torrents/status:
+    get:
+      tags: [torrents]
+      operationId: getTorrentStatus
+      summary: Runner status (the documented --json schema)
+      responses:
+        "200":
+          description: |
+            The same shape `provenance torrent status --json` prints —
+            runner ownership, active/paused counts, aggregate progress.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TorrentStatus"
+
+  # -------------------------------------------------------------- soulseek
+  /v1/soulseek/health:
+    get:
+      tags: [soulseek]
+      operationId: getSoulseekHealth
+      summary: Four-state health with warnings
+      responses:
+        "200":
+          description: Health snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekHealth"
+
+  /v1/soulseek/settings:
+    get:
+      tags: [soulseek]
+      operationId: getSoulseekSettings
+      summary: Read settings (API key redacted)
+      responses:
+        "200":
+          description: Settings; apiKeyConfigured says whether a key exists without echoing it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekSettings"
+    put:
+      tags: [soulseek]
+      operationId: putSoulseekSettings
+      summary: Replace settings (null apiKey keeps the stored key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SoulseekSettingsInput"
+      responses:
+        "200":
+          description: Stored settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/soulseek/search:
+    post:
+      tags: [soulseek]
+      operationId: searchSoulseek
+      summary: Single-flight search (concurrent identical queries coalesce)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SoulseekSearchRequest"
+      responses:
+        "200":
+          description: Results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekSearchResults"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          description: slskd unreachable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /v1/soulseek/jobs:
+    get:
+      tags: [soulseek]
+      operationId: listSoulseekJobs
+      summary: List durable Soulseek download jobs
+      responses:
+        "200":
+          description: Jobs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekJobList"
+
+  /v1/soulseek/jobs/{id}/cancel:
+    post:
+      tags: [soulseek]
+      operationId: cancelSoulseekJob
+      summary: Cancel one Soulseek download job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Job after cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/soulseek/shares:
+    get:
+      tags: [soulseek]
+      operationId: listSoulseekShares
+      summary: List curated shares (slskd local key)
+      responses:
+        "200":
+          description: Shares.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekShareList"
+
+  /v1/soulseek/watch:
+    get:
+      tags: [soulseek]
+      operationId: getSoulseekWatch
+      summary: Read watch/reconciler settings
+      responses:
+        "200":
+          description: Watch settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekWatch"
+    put:
+      tags: [soulseek]
+      operationId: putSoulseekWatch
+      summary: Replace watch settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SoulseekWatchInput"
+      responses:
+        "200":
+          description: Stored settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoulseekWatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  # ---------------------------------------------------------------- encode
+  /v1/encode/backends:
+    get:
+      tags: [encode]
+      operationId: getEncodeBackends
+      summary: Encoder backends and hardware devices
+      responses:
+        "200":
+          description: Backends.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncodeBackends"
+
+  /v1/encode/jobs:
+    post:
+      tags: [encode]
+      operationId: createEncodeJob
+      summary: Start an encode job (dry-run returns commands without executing)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EncodeJobRequest"
+      responses:
+        "202":
+          description: Job accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncodeJobRef"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: Input directory not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    get:
+      tags: [encode]
+      operationId: listEncodeJobs
+      summary: List encode jobs
+      responses:
+        "200":
+          description: Jobs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncodeJobList"
+
+  /v1/encode/jobs/{id}:
+    get:
+      tags: [encode]
+      operationId: getEncodeJob
+      summary: One encode job's state
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncodeJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/encode/jobs/{id}/events:
+    get:
+      tags: [encode]
+      operationId: streamEncodeJobEvents
+      summary: SSE progress for an encode job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: text/event-stream of EncodeJobEvent.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/EncodeJobEvent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # --------------------------------------------------------------- settings
+  /v1/settings:
+    get:
+      tags: [settings]
+      operationId: getSettings
+      summary: Read effective settings (typed fields only)
+      responses:
+        "200":
+          description: Settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    patch:
+      tags: [settings]
+      operationId: patchSettings
+      summary: Patch typed settings (unknown keys rejected with a stable code)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsPatch"
+      responses:
+        "200":
+          description: Updated settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          description: A value failed validation (for example an unknown quality).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /v1/cookies:
+    get:
+      tags: [settings]
+      operationId: listCookies
+      summary: Cookie jar summary (values redacted)
+      responses:
+        "200":
+          description: Per-domain summaries; cookie values never appear.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CookieJar"
+    post:
+      tags: [settings]
+      operationId: setCookie
+      summary: Add a cookie to the jar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CookieInput"
+      responses:
+        "201":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CookieJar"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    delete:
+      tags: [settings]
+      operationId: clearCookies
+      summary: Remove one cookie or the whole jar
+      parameters:
+        - name: domain
+          in: query
+          schema: {type: string}
+        - name: name
+          in: query
+          schema: {type: string}
+      responses:
+        "200":
+          description: Jar after removal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CookieJar"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/events:
+    get:
+      tags: [system]
+      operationId: streamGlobalEvents
+      summary: Global SSE hub (all jobs' events on one stream)
+      responses:
+        "200":
+          description: |
+            text/event-stream. Event names are job-scoped kinds; data carries
+            {jobId, sequence, ...JobEvent}. Last-Event-ID resume applies per
+            job; the hub replays from each job's last delivered sequence.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/GlobalEvent"
+
+  /v1/install:
+    post:
+      tags: [system]
+      operationId: installTools
+      summary: Pre-warm yt-dlp/ffmpeg (streamed output)
+      responses:
+        "200":
+          description: Install result.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/InstallEvent"
+
+  /v1/update-check:
+    post:
+      tags: [system]
+      operationId: updateCheck
+      summary: Check for a newer release
+      responses:
+        "200":
+          description: Update state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCheck"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Shared token (PROVENANCE_WEB_TOKEN / --web-token). Never echoed in responses, logs or the SPA bundle.
+
+  parameters:
+    JobId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+    SessionName:
+      name: name
+      in: path
+      required: true
+      schema: {type: string, minLength: 1}
+    CollectionName:
+      name: name
+      in: path
+      required: true
+      schema: {type: string, minLength: 1}
+    WatchName:
+      name: name
+      in: path
+      required: true
+      schema: {type: string, minLength: 1}
+    TorrentId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, pattern: "^bt[12]2?-[0-9a-f]{40,64}$"}
+
+  responses:
+    BadRequest:
+      description: Malformed request (unknown fields, bad shape).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: No such resource.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: State conflict (already terminal, lock held, duplicate).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unprocessable:
+      description: Valid shape, rejected semantics (bad URL, unsupported source).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    PayloadTooLarge:
+      description: Body exceeds the route limit (1 MiB JSON default; 8 MiB torrent inspect).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              description: Stable machine code; maps 1:1 onto engine ErrorKinds plus web codes.
+              enum:
+                - validation
+                - authentication_required
+                - unsupported_source
+                - rate_limited
+                - temporary
+                - canceled
+                - external_tool
+                - permanent
+                - unauthorized
+                - not_found
+                - conflict
+                - payload_too_large
+                - internal
+            message:
+              type: string
+              description: Human-readable, redacted — no token, no cookie values, no raw paths.
+
+    Health:
+      type: object
+      required: [status, uptimeSeconds]
+      additionalProperties: false
+      properties:
+        status: {type: string, enum: [ok]}
+        uptimeSeconds: {type: number}
+        version: {type: string}
+
+    Version:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: {type: string}
+
+    ToolStatus:
+      type: object
+      required: [name, required, available]
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        required: {type: boolean}
+        available: {type: boolean}
+
+    SubsystemState:
+      type: object
+      required: [subsystem, state]
+      additionalProperties: false
+      properties:
+        subsystem:
+          type: string
+          enum: [downloads, torrents, soulseek, vault, database]
+        state:
+          type: string
+          enum: [starting, ready, view_only, degraded, error]
+        reason:
+          type: string
+          description: Why the subsystem is not ready (shown verbatim in the UI).
+
+    Capabilities:
+      type: object
+      required: [tools, subsystems]
+      additionalProperties: false
+      properties:
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolStatus"
+        subsystems:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubsystemState"
+
+    DoctorReport:
+      type: object
+      required: [checks]
+      additionalProperties: false
+      properties:
+        checks:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              status: {type: string, enum: [ok, warning, fail, skipped]}
+              detail: {type: string}
+
+    Diagnostics:
+      type: object
+      required: [exportedAt, redacted]
+      additionalProperties: false
+      properties:
+        exportedAt: {type: string, format: date-time}
+        redacted:
+          type: boolean
+          description: Always true — the export scrubs tokens, cookie values and API keys.
+        version: {type: string}
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolStatus"
+        settings:
+          type: object
+          additionalProperties: true
+          description: Settings with secret-shaped fields scrubbed.
+        subsystems:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubsystemState"
+
+    ResolveRequest:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url: {type: string, format: uri}
+        limit: {type: integer, minimum: 1}
+
+    ResolvedSource:
+      type: object
+      required: [url, kind]
+      additionalProperties: false
+      properties:
+        url: {type: string}
+        kind:
+          type: string
+          description: Extractor/source kind (yt-dlp, instagram, twitter, reddit, album, ...).
+        title: {type: string}
+        extractor: {type: string}
+        itemCount: {type: integer}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            description: Preview items (title/thumbnail/URL); bounded by the request limit.
+
+    CreateJobRequest:
+      type: object
+      required: [urls]
+      additionalProperties: false
+      properties:
+        urls:
+          type: array
+          items: {type: string, format: uri}
+          minItems: 1
+        session:
+          type: string
+          description: Optional session name; a fresh session is created when absent.
+        quality: {type: string, enum: [best, "1080", "720", "480"]}
+        audioOnly: {type: boolean}
+        archive:
+          type: boolean
+          description: Archive the result into the vault after completion.
+        maxItems: {type: integer, minimum: 1}
+
+    JobRef:
+      type: object
+      required: [jobId, status]
+      additionalProperties: false
+      properties:
+        jobId: {type: string}
+        status: {type: string, enum: [queued, running]}
+
+    JobStatus:
+      type: string
+      description: ADR-004 spellings (completed/cancelled, double-l).
+      enum: [queued, running, completed, failed, cancelled]
+
+    Job:
+      type: object
+      required: [jobId, status, urls]
+      additionalProperties: false
+      properties:
+        jobId: {type: string}
+        status:
+          $ref: "#/components/schemas/JobStatus"
+        session: {type: string}
+        urls:
+          type: array
+          items: {type: string}
+        stage:
+          type: string
+          description: Timeline stage (Resolve, Collect, Process, Package, Complete).
+          enum: [resolve, collect, process, package, complete]
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+        counts:
+          type: object
+          additionalProperties: false
+          properties:
+            total: {type: integer}
+            done: {type: integer}
+            failed: {type: integer}
+            skipped: {type: integer}
+        bytesWritten: {type: integer, format: int64}
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artifact"
+        warnings:
+          type: array
+          items: {type: string}
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code: {type: string}
+            message: {type: string}
+        cookieConsent:
+          type: object
+          additionalProperties: false
+          description: Set when the job is waiting on cookie consent (authentication_required).
+          properties:
+            required: {type: boolean}
+            domains:
+              type: array
+              items: {type: string}
+
+    Artifact:
+      type: object
+      required: [name, sha256, bytes]
+      additionalProperties: false
+      properties:
+        name: {type: string, description: File name relative to the output directory — never an absolute server path.}
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        bytes: {type: integer, format: int64}
+        kind: {type: string, enum: [video, audio, image, text, archive, other]}
+
+    JobList:
+      type: object
+      required: [jobs]
+      additionalProperties: false
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"
+
+    JobEvent:
+      type: object
+      required: [kind, sequence]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [stage_changed, progress, warning, item_done, retry, summary, state]
+        sequence:
+          type: integer
+          description: Monotonic per job; equals the SSE event id.
+        stage: {type: string}
+        url: {type: string}
+        itemRef: {type: string}
+        written: {type: integer, format: int64}
+        total: {type: integer, format: int64}
+        attempt: {type: integer}
+        reason: {type: string, description: Stable machine-readable code.}
+        detail: {type: string, description: Optional human hint; wording is not contractual.}
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code: {type: string}
+            message: {type: string}
+        summary:
+          type: object
+          additionalProperties: false
+          properties:
+            total: {type: integer}
+            done: {type: integer}
+            failed: {type: integer}
+            skipped: {type: integer}
+        state:
+          type: string
+          description: Terminal-state marker delivered once before the stream ends.
+          enum: [completed, failed, cancelled]
+
+    GlobalEvent:
+      allOf:
+        - $ref: "#/components/schemas/JobEvent"
+        - type: object
+          required: [jobId]
+          properties:
+            jobId: {type: string}
+
+    SessionList:
+      type: object
+      required: [sessions]
+      additionalProperties: false
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Session"
+
+    Session:
+      type: object
+      required: [name, entries]
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        entries:
+          type: array
+          items:
+            type: object
+            required: [url, status]
+            additionalProperties: false
+            properties:
+              url: {type: string}
+              status:
+                type: string
+                enum: [pending, running, succeeded, failed, skipped]
+                description: Store spelling; the Job DTO maps succeeded to completed.
+              attempts: {type: integer}
+              lastError: {type: string}
+
+    HistoryList:
+      type: object
+      required: [runs]
+      additionalProperties: false
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryRun"
+
+    HistoryRun:
+      type: object
+      required: [id, url, at]
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        url: {type: string}
+        at: {type: string, format: date-time}
+        site: {type: string}
+        itemCount: {type: integer}
+        outputDir:
+          type: string
+          description: Output directory name relative to the configured root (never absolute).
+        status: {type: string}
+
+    CollectionList:
+      type: object
+      required: [collections]
+      additionalProperties: false
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/Collection"
+
+    Collection:
+      type: object
+      required: [name, url]
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        url: {type: string}
+        site: {type: string}
+        addedAt: {type: string, format: date-time}
+        lastSyncAt: {type: string, format: date-time}
+        lastSyncStatus: {type: string}
+        seenCount: {type: integer}
+
+    CollectionInput:
+      type: object
+      required: [name, url]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1}
+        url: {type: string, format: uri}
+        site: {type: string}
+
+    WatchList:
+      type: object
+      required: [watches]
+      additionalProperties: false
+      properties:
+        watches:
+          type: array
+          items:
+            $ref: "#/components/schemas/Watch"
+
+    Watch:
+      type: object
+      required: [name, url]
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        url: {type: string}
+        addedAt: {type: string, format: date-time}
+        lastRunAt: {type: string, format: date-time}
+        lastRunStatus: {type: string}
+        lastRunDurationMs: {type: integer}
+
+    WatchInput:
+      type: object
+      required: [name, url]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1}
+        url: {type: string, format: uri}
+
+    ArchiveURLRequest:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url: {type: string, format: uri}
+        quality: {type: string, enum: [best, "1080", "720", "480"]}
+        audioOnly: {type: boolean}
+
+    ArchiveImportRequest:
+      type: object
+      required: [source]
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          description: Opaque file ID (from /v1/files) of a captured output directory, or a registered capture root name.
+        verify:
+          type: boolean
+          description: Re-hash before ingesting (default true).
+
+    VaultOverview:
+      type: object
+      required: [captures, totalBytes]
+      additionalProperties: false
+      properties:
+        captures:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultCapture"
+        totalBytes: {type: integer, format: int64}
+        truncated: {type: boolean}
+
+    VaultCapture:
+      type: object
+      required: [id]
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        url: {type: string}
+        site: {type: string}
+        capturedAt: {type: string, format: date-time}
+        title: {type: string}
+        bytes: {type: integer, format: int64}
+        itemCount: {type: integer}
+
+    VaultSearchResults:
+      type: object
+      required: [results, searchBackend]
+      additionalProperties: false
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultCapture"
+        searchBackend:
+          type: string
+          enum: [postgres_fts, manifest_fallback]
+          description: Which path answered; the UI shows it.
+
+    VaultCollections:
+      type: object
+      required: [collections]
+      additionalProperties: false
+      properties:
+        collections:
+          type: array
+          items:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              revisions: {type: integer}
+              captures: {type: integer}
+        revisions:
+          type: array
+          items: {type: string}
+
+    CaptureManifest:
+      type: object
+      required: [id]
+      additionalProperties: true
+      properties:
+        id: {type: string}
+        url: {type: string}
+        site: {type: string}
+        capturedAt: {type: string, format: date-time}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        checksums:
+          type: object
+          additionalProperties: {type: string}
+
+    VaultVerifyReport:
+      type: object
+      required: [verified, failed, missing]
+      additionalProperties: false
+      properties:
+        verified: {type: integer}
+        failed:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id: {type: string}
+              reason: {type: string}
+        missing:
+          type: array
+          items: {type: string}
+
+    VaultBackup:
+      type: object
+      required: [name, sha256, bytes, createdAt]
+      additionalProperties: false
+      properties:
+        name: {type: string, description: Deterministic archive name.}
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        bytes: {type: integer, format: int64}
+        createdAt: {type: string, format: date-time}
+
+    VaultBackupList:
+      type: object
+      required: [backups]
+      additionalProperties: false
+      properties:
+        backups:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultBackup"
+
+    FileListing:
+      type: object
+      required: [root, entries]
+      additionalProperties: false
+      properties:
+        root:
+          type: string
+          description: Opaque root ID (for example "downloads"), never a path.
+        dir:
+          type: string
+          description: Opaque directory ID within the root.
+        entries:
+          type: array
+          items:
+            type: object
+            required: [id, name, isDir]
+            additionalProperties: false
+            properties:
+              id: {type: string, description: Opaque — resolves server-side to a path that never leaves the process.}
+              name: {type: string}
+              isDir: {type: boolean}
+              bytes: {type: integer, format: int64}
+              modifiedAt: {type: string, format: date-time}
+              mediaKind: {type: string, enum: [video, audio, image, archive, text, other]}
+
+    TorrentInspect:
+      type: object
+      required: [infoHash, name, sizeBytes]
+      additionalProperties: false
+      properties:
+        infoHash: {type: string}
+        name: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        isPrivate: {type: boolean}
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, bytes]
+            additionalProperties: false
+            properties:
+              path: {type: string}
+              bytes: {type: integer, format: int64}
+              selected: {type: boolean}
+
+    TorrentPhase:
+      type: string
+      description: Desired intent and observed phase are separate fields — the phase is derived from the live runner, the desired from the store.
+      enum: [queued, metadata, downloading, seeding, paused, completed, failed, cancelled]
+
+    TorrentEntry:
+      type: object
+      required: [id, name, desired, phase]
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        name: {type: string}
+        desired: {type: string, enum: [active, paused, cancelled]}
+        phase:
+          $ref: "#/components/schemas/TorrentPhase"
+        progress: {type: number, minimum: 0, maximum: 1}
+        bytesCompleted: {type: integer, format: int64}
+        bytesTotal: {type: integer, format: int64}
+        importTarget:
+          type: object
+          additionalProperties: false
+          properties:
+            kind: {type: string, enum: [none, vault, directory]}
+            target:
+              type: string
+              description: Opaque ID, never a path.
+        addedAt: {type: string, format: date-time}
+        error: {type: string}
+
+    TorrentQueue:
+      type: object
+      required: [entries]
+      additionalProperties: false
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TorrentEntry"
+
+    TorrentAddRequest:
+      type: object
+      required: [source]
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          description: Magnet URI, or an opaque file ID from /v1/files for an uploaded .torrent.
+        paused: {type: boolean, default: false}
+        importTarget:
+          type: object
+          additionalProperties: false
+          properties:
+            kind: {type: string, enum: [none, vault, directory]}
+            target: {type: string}
+
+    TorrentImportTarget:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: {type: string, enum: [none, vault, directory]}
+        target: {type: string, description: Opaque ID; required when kind is directory.}
+
+    TorrentStatus:
+      type: object
+      required: [runner, active, paused]
+      additionalProperties: true
+      description: Mirrors `provenance torrent status --json`; additive fields allowed.
+      properties:
+        runner:
+          type: string
+          enum: [owned, external, none]
+          description: owned means this server holds runner.lock; external means another process does (view-only); none means no queue activity.
+        active: {type: integer}
+        paused: {type: integer}
+        completed: {type: integer}
+        bytesDownloaded: {type: integer, format: int64}
+
+    SoulseekHealth:
+      type: object
+      required: [state]
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: [reachable, unreachable, auth_error, disconnected]
+        warnings:
+          type: array
+          items: {type: string}
+        detail: {type: string}
+
+    SoulseekSettings:
+      type: object
+      required: [baseUrl, apiKeyConfigured]
+      additionalProperties: false
+      properties:
+        baseUrl: {type: string}
+        username: {type: string}
+        apiKeyConfigured: {type: boolean, description: Whether a key is stored; the key itself is never returned.}
+        downloadsRoot: {type: string, description: Opaque ID of the configured download root.}
+        enabled: {type: boolean}
+
+    SoulseekSettingsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        baseUrl: {type: string}
+        username: {type: string}
+        apiKey:
+          type: ["string", "null"]
+          description: null or absent keeps the stored key; a value replaces it and is write-only.
+        downloadsRoot: {type: string}
+        enabled: {type: boolean}
+
+    SoulseekSearchRequest:
+      type: object
+      required: [query]
+      additionalProperties: false
+      properties:
+        query: {type: string, minLength: 1}
+        room: {type: string}
+
+    SoulseekSearchResults:
+      type: object
+      required: [query, files]
+      additionalProperties: false
+      properties:
+        query: {type: string}
+        elapsedMs: {type: integer}
+        coalesced:
+          type: boolean
+          description: True when this response was served by another in-flight identical query (single-flight coordinator).
+        files:
+          type: array
+          items:
+            type: object
+            required: [fileId, filename, size]
+            additionalProperties: false
+            properties:
+              fileId: {type: string}
+              username: {type: string}
+              filename: {type: string}
+              size: {type: integer, format: int64}
+              bitRate: {type: integer}
+              lengthSeconds: {type: number}
+              extensions: {type: string}
+
+    SoulseekJobList:
+      type: object
+      required: [jobs]
+      additionalProperties: false
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SoulseekJob"
+
+    SoulseekJob:
+      type: object
+      required: [id, state]
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        state:
+          type: string
+          enum: [queued, enqueuing, downloading, completed, failed, interrupted, import_failed]
+        query: {type: string}
+        fileCount: {type: integer}
+        bytesCompleted: {type: integer, format: int64}
+        bytesTotal: {type: integer, format: int64}
+        createdAt: {type: string, format: date-time}
+        error: {type: string}
+
+    SoulseekShareList:
+      type: object
+      required: [shares]
+      additionalProperties: false
+      properties:
+        shares:
+          type: array
+          items:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              directory:
+                type: string
+                description: Opaque ID of the shared directory within configured roots.
+              fileCount: {type: integer}
+
+    SoulseekWatch:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: {type: boolean}
+        intervalSeconds: {type: integer}
+        lastReconcileAt: {type: string, format: date-time}
+
+    SoulseekWatchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: {type: boolean}
+        intervalSeconds: {type: integer, minimum: 10}
+
+    EncodeBackends:
+      type: object
+      required: [backends]
+      additionalProperties: false
+      properties:
+        backends:
+          type: array
+          items:
+            type: object
+            required: [name, available]
+            additionalProperties: false
+            properties:
+              name: {type: string, enum: [qsv, amf, nvenc, x264]}
+              available: {type: boolean}
+              devices:
+                type: array
+                items: {type: string}
+              reason: {type: string, description: Why unavailable (shown in the UI).}
+
+    EncodeJobRequest:
+      type: object
+      required: [source, encoder]
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          description: Opaque file/directory ID from /v1/files.
+        encoder: {type: string, enum: [qsv, amf, nvenc, x264]}
+        device: {type: string}
+        quality: {type: integer}
+        suffix: {type: string}
+        removeOriginal: {type: boolean, default: false}
+        dryRun:
+          type: boolean
+          default: false
+          description: When true, return the exact ffmpeg commands without executing.
+
+    EncodeJobRef:
+      type: object
+      required: [jobId]
+      additionalProperties: false
+      properties:
+        jobId: {type: string}
+        dryRun:
+          type: boolean
+        commands:
+          type: array
+          items: {type: string}
+          description: Present only on dry-run responses.
+
+    EncodeJobList:
+      type: object
+      required: [jobs]
+      additionalProperties: false
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/EncodeJob"
+
+    EncodeJob:
+      type: object
+      required: [jobId, status]
+      additionalProperties: false
+      properties:
+        jobId: {type: string}
+        status: {type: string, enum: [queued, running, completed, failed, cancelled]}
+        source: {type: string, description: Opaque ID.}
+        encoder: {type: string}
+        progress: {type: number, minimum: 0, maximum: 1}
+        filesDone: {type: integer}
+        filesTotal: {type: integer}
+        error: {type: string}
+
+    EncodeJobEvent:
+      type: object
+      required: [kind, sequence]
+      additionalProperties: false
+      properties:
+        kind: {type: string, enum: [progress, file_done, warning, summary, state]}
+        sequence: {type: integer}
+        progress: {type: number}
+        file: {type: string}
+        reason: {type: string}
+        detail: {type: string}
+        state: {type: string, enum: [completed, failed, cancelled]}
+
+    Settings:
+      type: object
+      required: [quality, concurrency]
+      additionalProperties: false
+      description: Typed fields only — the API never round-trips unknown config-file keys.
+      properties:
+        quality: {type: string, enum: [best, "1080", "720", "480"]}
+        concurrency: {type: integer, minimum: 1}
+        maxItems: {type: integer, minimum: 1}
+        proxyUrl: {type: string}
+        writeSubs: {type: boolean}
+        subLangs: {type: string}
+        retryAttempts: {type: integer, minimum: 0}
+        timeoutSeconds: {type: integer, minimum: 0}
+        speedLimitBytesPerSec: {type: integer, format: int64, minimum: 0}
+        audioOnly: {type: boolean}
+        outputLayout: {type: string, enum: ["", flat, site, creator, date]}
+        autoInstall: {type: boolean}
+        cookiesFile:
+          type: string
+          description: Opaque handle to the configured cookie file, not a raw path.
+        databaseUrlConfigured: {type: boolean, description: Whether PROVENANCE_DATABASE_URL is set (the URL itself is never returned).}
+
+    SettingsPatch:
+      type: object
+      additionalProperties: false
+      description: Any subset of typed fields; unknown keys are rejected (validation code).
+      properties:
+        quality: {type: string, enum: [best, "1080", "720", "480"]}
+        concurrency: {type: integer, minimum: 1}
+        maxItems: {type: integer, minimum: 1}
+        proxyUrl: {type: string}
+        writeSubs: {type: boolean}
+        subLangs: {type: string}
+        retryAttempts: {type: integer, minimum: 0}
+        timeoutSeconds: {type: integer, minimum: 0}
+        speedLimitBytesPerSec: {type: integer, format: int64, minimum: 0}
+        audioOnly: {type: boolean}
+        outputLayout: {type: string, enum: ["", flat, site, creator, date]}
+        autoInstall: {type: boolean}
+
+    CookieJar:
+      type: object
+      required: [domains, total]
+      additionalProperties: false
+      properties:
+        total: {type: integer}
+        domains:
+          type: array
+          items:
+            type: object
+            required: [domain, count]
+            additionalProperties: false
+            properties:
+              domain: {type: string}
+              count: {type: integer}
+              names:
+                type: array
+                items: {type: string}
+                description: Cookie names only; values are redacted everywhere.
+              soonestExpiry: {type: string, format: date-time}
+
+    CookieInput:
+      type: object
+      required: [domain, name, value]
+      additionalProperties: false
+      properties:
+        domain: {type: string}
+        name: {type: string}
+        value: {type: string, description: Write-only; never returned by GET.}
+        path: {type: string}
+        expires: {type: string, format: date-time}
+
+    InstallEvent:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: {type: string, enum: [output, done, error]}
+        tool: {type: string}
+        line: {type: string}
+        ok: {type: boolean}
+
+    UpdateCheck:
+      type: object
+      required: [current, state]
+      additionalProperties: false
+      properties:
+        current: {type: string}
+        state: {type: string, enum: [up_to_date, update_available, check_failed]}
+        latest: {type: string}
+        detail: {type: string}

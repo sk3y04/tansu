@@ -1,0 +1,3 @@
+# Placeholder so the embed directory exists before the first SPA build;
+# `//go:embed all:dist` in web/webapi requires at least one file in dist/.
+# `vite build` (emptyOutDir) removes it; `make web-build` restores it.

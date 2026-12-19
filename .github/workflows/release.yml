@@ -58,8 +58,17 @@ jobs:
 
       - name: Quality gates
         run: |
-          go vet ./...
+          make vet
           make engine-example
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Build web dist
+        run: |
+          cd web && npm ci && npm run build
 
       - name: Build provenance
         shell: bash

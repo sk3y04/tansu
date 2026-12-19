@@ -54,10 +54,11 @@ jobs:
         run: go mod download
 
       - name: Tidy modules
-        run: go mod tidy
+        run: |
+          for m in . ./cmd/provenance ./web; do (cd "$m" && go mod tidy); done
 
       - name: Verify go.mod and go.sum unchanged
-        run: git diff --exit-code -- go.mod go.sum
+        run: git diff --exit-code -- go.mod go.sum cmd/provenance/go.mod cmd/provenance/go.sum web/go.mod web/go.sum
 
       - name: Vet
         run: make vet
@@ -71,7 +72,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test -race -count=1 -coverprofile=coverage.out ./... 2>&1 | tee test-race.log
+          for m in . ./cmd/provenance ./web; do
+            name="$(echo "$m" | tr './' '__' | sed 's/^__//;s,_$,,')"; [ "$name" = "" ] && name="root"
+            (cd "$m" && go test -race -count=1 -coverprofile="coverage-${name}.out" ./...) 2>&1 | tee -a test-race.log || exit 1
+          done
+          awk '!/^mode:/ || !seen[$0]++ {print}' coverage-*.out > coverage.out
 
       # Surface failed tests as annotations so the job summary names them
       # without opening the raw log. A failure with no FAIL lines at all
@@ -85,7 +90,7 @@ jobs:
             grep -E "^FAIL[[:space:]]" test-race.log | sed -E 's/^FAIL[[:space:]]+([^[:space:]]+).*/::error::package \1 failed/'
           else
             echo "::error::the Test step failed without FAIL lines (killed step, OOM or truncated build); log tail follows"
-            tail -n 40 test-race.log 2>/dev/null | while IFS= read -r line; do echo "::error::${line}"; done
+            tail -n 40 test-race.log 2>/dev/null | while IFS= read -r line; do echo "::error::$line"; done
           fi
 
       # Order-independence check: randomizes test order inside every package.
@@ -95,7 +100,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test -count=1 -shuffle=on ./... 2>&1 | tee test-shuffle.log
+          for m in . ./cmd/provenance ./web; do
+            (cd "$m" && go test -count=1 -shuffle=on ./...) 2>&1 | tee -a test-shuffle.log || exit 1
+          done
 
       - name: Annotate shuffle failures
         if: always()
@@ -140,10 +147,9 @@ jobs:
           cache: true
 
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.14.0
-          args: --timeout=5m
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.14.0
+          for m in . ./cmd/provenance ./web; do (cd "$m" && "$(go env GOPATH)/bin/golangci-lint" run ./...); done
 
   build:
     name: Build (${{ matrix.os }})
@@ -198,7 +204,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test -count=1 ./... 2>&1 | tee test-cross.log
+          for m in . ./cmd/provenance ./web; do
+            (cd "$m" && go test -count=1 ./...) 2>&1 | tee -a test-cross.log || exit 1
+          done
 
       - name: Annotate test failures
         if: always()

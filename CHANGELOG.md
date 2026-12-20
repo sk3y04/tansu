@@ -26,6 +26,16 @@
 
 ### Fixed
 
+- **Resolve on large playlists no longer takes minutes.** The resolve preview
+  fully extracted every playlist entry — YouTube radio mixes run past a
+  thousand entries, so one scan took ~5 minutes and, under concurrent jobs,
+  ended in rate-limit (429) errors. Preview scans now run with
+  `--flat-playlist`: per-item metadata (id, title, url, uploader, duration) is
+  unchanged, single videos keep their full dict (the flag only applies to
+  playlist entries), and a multi-item scan is reported as a playlist — a flat
+  scan never emits the playlist object the old first-entry extractor check
+  keyed on. Downloads still extract per item (they need the formats), and the
+  item limit is not yet wired into the yt-dlp download path.
 - **Serve no longer fails Resolve and Download with a stale "yt-dlp is not
   available".** The server engine probes its tool report once at construction
   and never auto-installs, so a tool installed afterwards — `/v1/install`

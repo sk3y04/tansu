@@ -739,7 +739,12 @@ func ScanYtdlpResolved(ctx context.Context, d *Deps, rawURL string, opts YtdlpOp
 	event.Emit(ctx, opts.Events, event.Event{
 		Kind: event.KindStageChanged, Stage: event.StageResolving, URL: rawURL,
 	})
-	cmd := ytdlp.New().Simulate().PrintJSON()
+	// Flat playlist: a resolve preview only needs per-item metadata, and full
+	// extraction of a large playlist (radio mixes run to hundreds of entries)
+	// took minutes. Flat entries still carry id, title, url, uploader and
+	// duration; --flat-playlist only applies to playlist entries, so single
+	// videos keep their full dict.
+	cmd := ytdlp.New().Simulate().PrintJSON().FlatPlaylist()
 	if opts.CookiesFile != "" {
 		cmd = cmd.Cookies(opts.CookiesFile)
 	}
@@ -760,7 +765,6 @@ func ScanYtdlpResolved(ctx context.Context, d *Deps, rawURL string, opts YtdlpOp
 		return resolve.Source{}, classifyYtdlpError(rawURL, err, stderrBuf.String())
 	}
 	src := resolve.NewSource(rawURL, "", resolve.KindSingle, "yt-dlp")
-	itemCount := 0
 	for _, line := range strings.Split(stdoutBuf.String(), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -770,19 +774,18 @@ func ScanYtdlpResolved(ctx context.Context, d *Deps, rawURL string, opts YtdlpOp
 		if err := json.Unmarshal([]byte(line), &info); err != nil {
 			continue
 		}
-		itemCount++
-		if itemCount == 1 {
-			playlistExtractors := map[string]bool{"youtube:tab": true, "youtube:playlist": true}
-			if playlistExtractors[info.Extractor] {
-				src.Kind = resolve.KindPlaylist
-			}
-		}
 		s, items := YtdlpInfoToSource(info, rawURL)
 		src.CanonicalURL = s.CanonicalURL
 		src.Title = s.Title
 		src.Author = s.Author
 		src.Extractor = s.Extractor
 		src.Items = append(src.Items, items...)
+	}
+	// A flat scan never emits the playlist object itself, so the old
+	// first-entry extractor check (youtube:tab / youtube:playlist) cannot
+	// fire; more than one parsed item means a playlist-like source.
+	if len(src.Items) > 1 {
+		src.Kind = resolve.KindPlaylist
 	}
 	if len(src.Items) == 0 {
 		src.Items = append(src.Items, resolve.NewItem(rawURL, rawURL))

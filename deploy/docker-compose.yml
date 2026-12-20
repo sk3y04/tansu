@@ -1,0 +1,93 @@
+# Provenance web stack. The provenance service is the only required one;
+# postgres and slskd are opt-in profiles.
+#
+#   docker compose up                        # provenance only (manifest-scan vault)
+#   docker compose --profile postgres up     # + PostgreSQL-backed vault/search
+#   docker compose --profile slskd up        # + Soulseek (slskd)
+#
+# Copy .env.example to .env to set PROVENANCE_WEB_TOKEN and, for the postgres
+# profile, PROVENANCE_DATABASE_URL. The web UI then listens on http://localhost:8791.
+
+name: provenance
+
+services:
+  provenance:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: provenance:local
+    # Bind 0.0.0.0 inside the container so the published port is reachable;
+    # downloads, vault, cookie jar and the generated config all live in /data.
+    command:
+      - serve
+      - --web-listen
+      - "0.0.0.0:8791"
+      - --output
+      - /data/downloads
+      - --vault
+      - /data/vault
+      - --cookies
+      - /data/cookies.txt
+    ports:
+      - "8791:8791"
+    volumes:
+      - provenance-data:/data
+    env_file:
+      - path: .env
+        required: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8791/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1g
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-provenance}
+      POSTGRES_DB: provenance
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d provenance"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+    restart: unless-stopped
+
+  slskd:
+    image: slskd/slskd:latest
+    profiles: ["slskd"]
+    ports:
+      - "50300:50300"
+    volumes:
+      - slskd-data:/downloads
+    environment:
+      SLSKD_SLSK_USERNAME: ${SLSK_USERNAME:-}
+      SLSKD_SLSK_PASSWORD: ${SLSK_PASSWORD:-}
+      SLSKD_SHARED_DIR: /downloads
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+    restart: unless-stopped
+
+volumes:
+  provenance-data:
+  postgres-data:
+  slskd-data:

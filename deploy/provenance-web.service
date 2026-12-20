@@ -1,0 +1,37 @@
+# System-level unit: install to /etc/systemd/system/provenance-web.service.
+#
+#   sudo useradd --system --home /var/lib/provenance --create-home provenance
+#   sudo install -Dm755 provenance /usr/local/bin/provenance
+#   sudo mkdir -p /var/lib/provenance && sudo chown provenance:provenance /var/lib/provenance
+#   sudo cp deploy/provenance-web.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now provenance-web
+#
+# A user-level unit lives alongside this file (provenance-web-user.service).
+
+[Unit]
+Description=Provenance self-hosted web UI (serve)
+Documentation=https://github.com/sk3y04/provenance-engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=provenance
+Group=provenance
+WorkingDirectory=/var/lib/provenance
+Environment=HOME=/var/lib/provenance
+ExecStart=/usr/local/bin/provenance serve \
+    --web-listen 127.0.0.1:8791 \
+    --output /var/lib/provenance/downloads \
+    --vault /var/lib/provenance/vault \
+    --cookies /var/lib/provenance/cookies.txt
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/provenance
+
+[Install]
+WantedBy=multi-user.target

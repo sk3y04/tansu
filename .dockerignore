@@ -3,6 +3,7 @@
 .github
 .gitignore
 .idea
+**/node_modules
 dist/
 downloads/
 *.md

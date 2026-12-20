@@ -19,6 +19,11 @@ web/dist/*
 web/playwright-report/
 web/test-results/
 
+# Playwright e2e runtime output: the serve process the suite drives writes its
+# downloads, vault and torrent-queue state here (see web/playwright.config.ts).
+web/e2e-downloads/
+web/e2e-vault/
+
 # Local build cache (when GOCACHE is redirected into the repo)
 .go-build-cache/
 

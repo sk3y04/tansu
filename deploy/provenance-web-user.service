@@ -1,0 +1,26 @@
+# User-level unit: install to ~/.config/systemd/user/provenance-web.service.
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/provenance-web-user.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now provenance-web
+#   loginctl enable-linger "$USER"   # keep it running when you log out
+#
+# Adjust the binary path if you installed provenance somewhere else (for
+# example ~/.local/bin). State lives under your home directory.
+
+[Unit]
+Description=Provenance self-hosted web UI (serve)
+Documentation=https://github.com/sk3y04/provenance-engine
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/provenance serve \
+    --web-listen 127.0.0.1:8791 \
+    --output %h/downloads \
+    --vault %h/provenance-vault \
+    --cookies %h/cookies.txt
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

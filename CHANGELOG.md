@@ -1,3 +1,29 @@
+## [Unreleased]
+
+### Added
+
+- **Self-hosted web UI — `provenance serve`.** A new command serves the REST
+  API, SSE event streams, and an embedded Vue 3 + TypeScript SPA from the same
+  single static binary. The server drives the `package engine` facade
+  in-process (it never shells out to the CLI), binds to loopback by default,
+  and is guarded by one shared bearer token that is generated once, persisted
+  to the config directory, and printed a single time — never logged, never
+  echoed by the API, never embedded in the SPA bundle.
+- **Thirteen operator views.** Capture, Jobs, Sessions, History, Library,
+  Collections, Watches, Torrent, Soulseek, Encode, Settings, Cookies, and
+  System — every one a real view with loading/empty/error states, not a stub.
+  Job and encode progress stream over Server-Sent Events.
+- **Typed API contract.** `contracts/openapi.yaml` is the single source of
+  truth; `npm run api-gen` generates the TypeScript client the SPA consumes.
+  CI verifies the generated diff, the way it already checks `go mod tidy`.
+- **Cookie jar over HTTP.** `/v1/cookies` manages the same Netscape jar the
+  extractors read, with write-only values (redacted on read); `serve` accepts
+  `--cookies` so those endpoints can load a jar.
+- **Packaging.** A multi-stage Dockerfile (a node stage builds `web/dist`, the
+  Go workspace build embeds it), `deploy/docker-compose.yml` (provenance plus
+  optional `postgres` and `slskd` profiles, healthchecks, resource limits),
+  and systemd user + system units under `deploy/`.
+
 ## [0.12.0] - 2026-12-19
 
 A completeness pass. It refreshes every dependency, fixes the two real

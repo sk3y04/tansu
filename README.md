@@ -6,7 +6,7 @@
 
 > Single-binary media collector, source archive, and knowledge vault.
 
-Provenance downloads media from thousands of sites (YouTube, Twitter/X, Reddit, Instagram, TikTok, and more), supports incremental collection sync, and optionally archives content into a searchable, citable vault.
+Provenance downloads media from thousands of sites (YouTube, Twitter/X, Reddit, Instagram, TikTok, and more), supports incremental collection sync, and optionally archives content into a searchable, citable vault. The same single binary can also serve a self-hosted web UI — see [Web UI](#web-ui).
 
 ## Quick start
 
@@ -88,6 +88,67 @@ Pre-warm tools into cache:
 ```bash
 provenance install
 ```
+
+## Web UI
+
+The same single binary can serve a self-hosted web UI: `provenance serve`
+runs the REST API, SSE event streams, and the embedded SPA from one process
+and drives the engine facade in-process (no Python, no Node at runtime).
+
+```bash
+provenance serve   # prints the bearer token once; open the URL and paste it in
+```
+
+Or with Docker Compose (builds the SPA and the binary into one image):
+
+```bash
+cp deploy/.env.example deploy/.env   # set PROVENANCE_WEB_TOKEN
+docker compose -f deploy/docker-compose.yml up
+# open http://localhost:8791
+```
+
+### serve flags and environment
+
+| Flag | Environment | Default | Purpose |
+|------|-------------|---------|---------|
+| `--web-listen` | `PROVENANCE_WEB_LISTEN` | `127.0.0.1:8791` | Listen address |
+| `--web-token` | `PROVENANCE_WEB_TOKEN` | generated | Shared bearer token |
+| `--output` | | `./downloads` | Download output directory |
+| `--vault` | | `./provenance-vault` | Vault root for archive, verify, backup |
+| `--collection` | | `default` | Vault collection archive tasks write into |
+| `--cookies` | | | Netscape cookies.txt backing the cookie-jar endpoints |
+
+Capture settings (quality, concurrency, subtitle handling, output layout) are
+surfaced and editable from the UI's Settings view; per-job overrides are
+available at capture time.
+
+### Reverse proxy
+
+The API and the SPA share one origin, so a reverse proxy only needs to
+forward everything. Two caveats:
+
+- **SSE buffering.** The job and encode streams are Server-Sent Events.
+  Proxies that buffer responses by default (nginx most notably) will stall
+  them — set `X-Accel-Buffering: no` (nginx) or disable proxy buffering for
+  `/v1/` so events flow as they happen.
+- **Host/Origin.** `serve` does not enforce a Host/Origin allowlist; it
+  trusts the bearer token. If you expose it beyond loopback, do the
+  allowlisting at the proxy.
+
+### Security posture
+
+- **Loopback by default** — `serve` binds to `127.0.0.1` unless told
+  otherwise, so it is not internet-facing out of the box.
+- **One shared bearer token** guards the API. It is never logged, never
+  echoed by the API, and never embedded in the SPA bundle. When unset it is
+  generated once, persisted to the config directory, and printed a single time.
+- **No server paths or secrets in responses** — the API carries opaque IDs,
+  not filesystem paths; cookie values and API keys are write-only (redacted
+  on read).
+- **Runs unprivileged** — the Docker image and the bundled systemd units run
+  as a dedicated non-root user with a writable data volume.
+
+See [`deploy/`](deploy/) for the Docker Compose stack and the systemd units.
 
 ## Four levels
 

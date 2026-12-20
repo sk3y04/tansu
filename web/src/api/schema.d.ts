@@ -1529,7 +1529,7 @@ export interface components {
             /** @description Opaque file/directory ID from /v1/files. */
             source: string;
             /** @enum {string} */
-            encoder: "qsv" | "amf" | "nvenc" | "x264";
+            encoder: "auto" | "qsv" | "amf" | "nvenc" | "x264";
             device?: string;
             quality?: number;
             suffix?: string;

@@ -17,6 +17,10 @@ import CollectionsView from "./views/CollectionsView.vue";
 import WatchesView from "./views/WatchesView.vue";
 import TorrentView from "./views/TorrentView.vue";
 import SoulseekView from "./views/SoulseekView.vue";
+import EncodeView from "./views/EncodeView.vue";
+import SettingsView from "./views/SettingsView.vue";
+import CookiesView from "./views/CookiesView.vue";
+import SystemView from "./views/SystemView.vue";
 import { VIEWS, type ViewId, type ViewMeta } from "./views/views";
 
 // Real views replace their stubs as milestones land; everything else keeps
@@ -31,6 +35,10 @@ const REAL_VIEWS: Partial<Record<ViewId, Component>> = {
   watches: WatchesView,
   torrent: TorrentView,
   soulseek: SoulseekView,
+  encode: EncodeView,
+  settings: SettingsView,
+  cookies: CookiesView,
+  system: SystemView,
 };
 
 const active = ref<ViewId>("capture");

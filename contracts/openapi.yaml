@@ -2193,7 +2193,7 @@ components:
         source:
           type: string
           description: Opaque file/directory ID from /v1/files.
-        encoder: {type: string, enum: [qsv, amf, nvenc, x264]}
+        encoder: {type: string, enum: [auto, qsv, amf, nvenc, x264]}
         device: {type: string}
         quality: {type: integer}
         suffix: {type: string}

@@ -12,11 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/filelock"
 	"github.com/sk3y04/provenance-engine/internal/version"
@@ -38,6 +40,13 @@ type Config struct {
 	// SessionConfig is the download configuration new sessions are created
 	// with (output dir, quality, concurrency, ...).
 	SessionConfig config.Config
+	// VaultRoot is the durable vault (revisions, blobs, collections.json) that
+	// archive-url/archive-import ingest into and that verify/backup/collections
+	// read. Empty defaults to ./provenance-vault, matching the CLI.
+	VaultRoot string
+	// ArchiveCollection is the vault collection name archive tasks write into.
+	// Empty defaults to "default".
+	ArchiveCollection string
 	// StateDir anchors server-owned state (runner locks). Empty falls back to
 	// the user cache dir, mirroring the session store's resolution.
 	StateDir string
@@ -74,6 +83,16 @@ type Server struct {
 	newEngine func(cfg engine.Config) (Engine, error)
 	jobs      *jobRegistry
 
+	// captureRoot is the absolute download/output directory library tasks
+	// record captures into and the vault browse walks. vaultRoot is the
+	// absolute durable-vault directory (revisions, blobs, collections).
+	// fileRoots maps the opaque file-browser root ids to absolute paths.
+	captureRoot string
+	vaultRoot   string
+	fileRoots   map[string]string
+	// backupActive guards against a concurrent vault backup (409, not a queue).
+	backupActive atomic.Bool
+
 	runnerLock       *filelock.Lock
 	runnerLockHeld   bool
 	runnerLockReason string
@@ -91,7 +110,41 @@ func New(cfg Config) *Server {
 	if cfg.NewEngine == nil {
 		cfg.NewEngine = func(c engine.Config) (Engine, error) { return engine.New(c) }
 	}
-	s := &Server{cfg: cfg, hub: NewHub(), engine: cfg.Engine, newEngine: cfg.NewEngine, jobs: newJobRegistry()}
+	// Resolve the library roots to absolute paths so downloads, RecordCaptures
+	// and the vault browse all resolve against the same directories regardless
+	// of how the server was launched.
+	vaultRoot := strings.TrimSpace(cfg.VaultRoot)
+	if vaultRoot == "" {
+		vaultRoot = "./provenance-vault"
+	}
+	if abs, aerr := filepath.Abs(vaultRoot); aerr == nil {
+		vaultRoot = abs
+	}
+	archiveCollection := strings.TrimSpace(cfg.ArchiveCollection)
+	if archiveCollection == "" {
+		archiveCollection = "default"
+	}
+	cfg.VaultRoot = vaultRoot
+	cfg.ArchiveCollection = archiveCollection
+
+	captureRoot := strings.TrimSpace(cfg.SessionConfig.OutputDir)
+	if captureRoot == "" {
+		captureRoot = "."
+	}
+	if abs, aerr := filepath.Abs(captureRoot); aerr == nil {
+		captureRoot = abs
+	}
+
+	s := &Server{
+		cfg:         cfg,
+		hub:         NewHub(),
+		engine:      cfg.Engine,
+		newEngine:   cfg.NewEngine,
+		jobs:        newJobRegistry(),
+		captureRoot: captureRoot,
+		vaultRoot:   vaultRoot,
+		fileRoots:   map[string]string{fileRootDownloads: captureRoot},
+	}
 	s.acquireRunnerLock()
 	if s.cfg.Subsystems == nil {
 		s.cfg.Subsystems = s.defaultSubsystems
@@ -134,8 +187,7 @@ func (s *Server) acquireRunnerLock() {
 }
 
 // defaultSubsystems reports the downloads subsystem state from the runner
-// lock and engine presence. Other subsystems report starting until their
-// milestones wire them in.
+// lock and engine presence, plus the library subsystems (vault, database).
 func (s *Server) defaultSubsystems() []SubsystemState {
 	state := "ready"
 	reason := ""
@@ -147,7 +199,21 @@ func (s *Server) defaultSubsystems() []SubsystemState {
 		state = "view_only"
 		reason = s.runnerLockReason
 	}
-	return []SubsystemState{{Subsystem: "downloads", State: state, Reason: reason}}
+	out := []SubsystemState{{Subsystem: "downloads", State: state, Reason: reason}}
+	// The vault routes work without configuration (empty vault = empty
+	// listings), so they report ready; the database reports degraded when no
+	// store is wired, because search then falls back to a manifest scan.
+	out = append(out, SubsystemState{Subsystem: "vault", State: "ready"})
+	if catalog.HasStore() {
+		out = append(out, SubsystemState{Subsystem: "database", State: "ready"})
+	} else {
+		out = append(out, SubsystemState{
+			Subsystem: "database",
+			State:     "degraded",
+			Reason:    "PROVENANCE_DATABASE_URL not set; vault search falls back to manifest scan",
+		})
+	}
+	return out
 }
 
 // Hub exposes the SSE hub (used by handlers and tests).
@@ -219,6 +285,33 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/history", s.handleListHistory)
 			r.Delete("/history", s.handleClearHistory)
 			r.Delete("/history/{id}", s.handleDeleteHistory)
+
+			// Library (M3): collections, watches, archive, vault, files. The
+			// long-running ones (sync, watch run, archive) answer 202 with a
+			// JobRef and stream progress onto the SSE hub under a synthetic id.
+			r.Route("/collections", func(r chi.Router) {
+				r.Get("/", s.handleListCollections)
+				r.Post("/", s.handleAddCollection)
+				r.Delete("/{name}", s.handleDeleteCollection)
+				r.Post("/{name}/sync", s.handleSyncCollection)
+			})
+			r.Route("/watches", func(r chi.Router) {
+				r.Get("/", s.handleListWatches)
+				r.Post("/", s.handleAddWatch)
+				r.Delete("/{name}", s.handleDeleteWatch)
+				r.Post("/{name}/run", s.handleRunWatch)
+			})
+			r.Post("/archive/url", s.handleArchiveURL)
+			r.Post("/archive/import", s.handleArchiveImport)
+			r.Get("/vault", s.handleBrowseVault)
+			r.Get("/vault/search", s.handleSearchVault)
+			r.Get("/vault/collections", s.handleListVaultCollections)
+			r.Post("/vault/verify", s.handleVerifyVault)
+			r.Get("/vault/backups", s.handleListVaultBackups)
+			r.Post("/vault/backup", s.handleBackupVault)
+			r.Get("/vault/captures/{id}/manifest", s.handleGetCaptureManifest)
+			r.Get("/files", s.handleListFiles)
+			r.Get("/files/{id}/raw", s.handleGetFileRaw)
 		})
 	})
 

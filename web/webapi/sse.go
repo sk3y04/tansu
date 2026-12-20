@@ -172,7 +172,9 @@ func (h *Hub) PublishEngine(jobID string, e engine.Event, terminal bool) error {
 		Attempt: e.Attempt,
 		Reason:  e.Reason,
 		Detail:  e.Detail,
-		Summary: e.Summary,
+	}
+	if e.Summary != nil {
+		payload.Summary = summaryDTOFromCounts(e.Summary)
 	}
 	if e.Err != nil {
 		payload.Error = &eventError{Code: string(engine.ErrorKindOf(e.Err)), Message: e.Err.Error()}
@@ -183,6 +185,24 @@ func (h *Hub) PublishEngine(jobID string, e engine.Event, terminal bool) error {
 	// Pass a pointer so Publish can stamp the monotonic sequence into the
 	// payload before marshaling (sequenceSetter has a pointer receiver).
 	return h.Publish(jobID, string(e.Kind), &payload, terminal)
+}
+
+// summaryDTO is the contract's JobEvent.summary object. engine.Counts uses
+// different field names (Discovered/Succeeded), so counts are remapped here
+// before they reach the wire — the contract spelling is total/done/failed/
+// skipped, and engine.Counts would otherwise marshal capitalized keys.
+type summaryDTO struct {
+	Total   int64 `json:"total"`
+	Done    int64 `json:"done"`
+	Failed  int64 `json:"failed"`
+	Skipped int64 `json:"skipped"`
+}
+
+func summaryDTOFromCounts(c *engine.Counts) *summaryDTO {
+	if c == nil {
+		return nil
+	}
+	return &summaryDTO{Total: c.Discovered, Done: c.Succeeded, Failed: c.Failed, Skipped: c.Skipped}
 }
 
 // setSequence stamps the frame's monotonic sequence; Publish calls it after
@@ -196,19 +216,19 @@ type eventError struct {
 
 // jobEventPayload is the wire shape of one SSE data frame (contract: JobEvent).
 type jobEventPayload struct {
-	Kind     string         `json:"kind"`
-	Sequence int64          `json:"sequence"`
-	Stage    string         `json:"stage,omitempty"`
-	URL      string         `json:"url,omitempty"`
-	ItemRef  string         `json:"itemRef,omitempty"`
-	Written  int64          `json:"written,omitempty"`
-	Total    int64          `json:"total,omitempty"`
-	Attempt  int            `json:"attempt,omitempty"`
-	Reason   string         `json:"reason,omitempty"`
-	Detail   string         `json:"detail,omitempty"`
-	Error    *eventError    `json:"error,omitempty"`
-	Summary  *engine.Counts `json:"summary,omitempty"`
-	State    string         `json:"state,omitempty"`
+	Kind     string      `json:"kind"`
+	Sequence int64       `json:"sequence"`
+	Stage    string      `json:"stage,omitempty"`
+	URL      string      `json:"url,omitempty"`
+	ItemRef  string      `json:"itemRef,omitempty"`
+	Written  int64       `json:"written,omitempty"`
+	Total    int64       `json:"total,omitempty"`
+	Attempt  int         `json:"attempt,omitempty"`
+	Reason   string      `json:"reason,omitempty"`
+	Detail   string      `json:"detail,omitempty"`
+	Error    *eventError `json:"error,omitempty"`
+	Summary  *summaryDTO `json:"summary,omitempty"`
+	State    string      `json:"state,omitempty"`
 }
 
 // Subscribe attaches a subscriber and replays everything after lastEventID

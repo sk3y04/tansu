@@ -15,6 +15,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/app"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
+	"github.com/sk3y04/provenance-engine/internal/event"
 	"github.com/sk3y04/provenance-engine/internal/filelock"
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 	"github.com/sk3y04/provenance-engine/internal/ratelimit"
@@ -27,6 +28,10 @@ type SyncOptions struct {
 	DryRun      bool
 	Record      bool
 	RateLimiter *ratelimit.Manager
+	// Events, when set, receives the structured progress events of the scan
+	// and download phases. The web server wires it to bridge a sync's progress
+	// onto its SSE hub; the CLI leaves it nil and keeps its terminal output.
+	Events event.Sink
 }
 
 // ErrCollectionSyncing means another process is already syncing this collection.
@@ -83,6 +88,7 @@ func syncCollection(ctx context.Context, c *Collection, opts SyncOptions) (*Sync
 	dOpts := dispatcher.Options{
 		Config:      c.Options,
 		RateLimiter: opts.RateLimiter,
+		Events:      opts.Events,
 	}
 
 	site, err := dispatcher.Classify(c.URL)

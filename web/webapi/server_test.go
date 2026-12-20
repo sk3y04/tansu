@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/config"
 )
 
 // newTestServer builds a server with a fixed token and an in-memory SPA dist.
@@ -34,6 +35,8 @@ func newTestServer(t *testing.T, withDist bool) *Server {
 		Dist:       dist,
 		StartedAt:  time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
 		ListenAddr: "127.0.0.1:0",
+		// A temp output dir keeps the torrent/soulseek roots off the test CWD.
+		SessionConfig: config.Config{OutputDir: t.TempDir()},
 	})
 	return s
 }

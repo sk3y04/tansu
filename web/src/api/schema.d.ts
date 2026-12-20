@@ -1408,6 +1408,8 @@ export interface components {
         TorrentAddRequest: {
             /** @description Magnet URI, or an opaque file ID from /v1/files for an uploaded .torrent. */
             source: string;
+            /** @description Exact file paths within the torrent to fetch (from /v1/torrents/inspect). Required — a queue entry needs at least one. */
+            selection?: string[];
             /** @default false */
             paused: boolean;
             importTarget?: {
@@ -1445,7 +1447,6 @@ export interface components {
         };
         SoulseekSettings: {
             baseUrl: string;
-            username?: string;
             /** @description Whether a key is stored; the key itself is never returned. */
             apiKeyConfigured: boolean;
             /** @description Opaque ID of the configured download root. */
@@ -1454,7 +1455,6 @@ export interface components {
         };
         SoulseekSettingsInput: {
             baseUrl?: string;
-            username?: string;
             /** @description null or absent keeps the stored key; a value replaces it and is write-only. */
             apiKey?: string | null;
             downloadsRoot?: string;

@@ -53,14 +53,15 @@ func newLibTestServer(t *testing.T) (*Server, string, string) {
 	}
 	fe := &fakeEngine{}
 	s := New(Config{
-		Token:             "test-token",
-		Engine:            fe,
-		NewEngine:         func(cfg engine.Config) (Engine, error) { return fe, nil },
-		SessionConfig:     config.Config{OutputDir: outDir, Quality: "best", Concurrency: 2},
-		VaultRoot:         vaultRoot,
-		ArchiveCollection: "default",
-		StateDir:          filepath.Join(dir, "state"),
-		StartedAt:         time.Now(),
+		Token:                "test-token",
+		Engine:               fe,
+		NewEngine:            func(cfg engine.Config) (Engine, error) { return fe, nil },
+		SessionConfig:        config.Config{OutputDir: outDir, Quality: "best", Concurrency: 2},
+		VaultRoot:            vaultRoot,
+		ArchiveCollection:    "default",
+		SoulseekSettingsPath: filepath.Join(dir, "soulseek-settings.json"),
+		StateDir:             filepath.Join(dir, "state"),
+		StartedAt:            time.Now(),
 	})
 	return s, outDir, vaultRoot
 }

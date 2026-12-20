@@ -21,6 +21,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
@@ -47,6 +48,10 @@ type Config struct {
 	// ArchiveCollection is the vault collection name archive tasks write into.
 	// Empty defaults to "default".
 	ArchiveCollection string
+	// SoulseekSettingsPath is the slskd settings file soulseek reads/writes.
+	// Empty falls back to the CLI default (DefaultSoulseekProfilePath); tests
+	// point it at a temp file.
+	SoulseekSettingsPath string
 	// StateDir anchors server-owned state (runner locks). Empty falls back to
 	// the user cache dir, mirroring the session store's resolution.
 	StateDir string
@@ -92,6 +97,20 @@ type Server struct {
 	fileRoots   map[string]string
 	// backupActive guards against a concurrent vault backup (409, not a queue).
 	backupActive atomic.Bool
+	// torrentStore is the durable torrent queue under captureRoot;
+	// torrentRunnerOwned records whether this server's runner holds the lock.
+	torrentStore       *torrentqueue.Store
+	torrentRunnerOwned bool
+	// Soulseek roots and state: settings file, durable job records, curated
+	// shares, the single-flight search map and the in-memory watch settings.
+	soulseekSettingsPath string
+	soulseekJobsRoot     string
+	soulseekSharesRoot   string
+	ssearchMu            sync.Mutex
+	ssearchInflight      map[string]*soulseekSearchCall
+	swatchMu             sync.Mutex
+	swatchEnabled        bool
+	swatchInterval       int
 
 	runnerLock       *filelock.Lock
 	runnerLockHeld   bool
@@ -146,6 +165,30 @@ func New(cfg Config) *Server {
 		fileRoots:   map[string]string{fileRootDownloads: captureRoot},
 	}
 	s.acquireRunnerLock()
+	// The torrent queue lives under the download root so torrent payloads land
+	// in the tree the file browser serves. A failure here degrades the torrent
+	// routes to 503 rather than refusing to start.
+	if store, terr := torrentqueue.OpenStore(captureRoot); terr == nil {
+		s.torrentStore = store
+	} else {
+		cfg.Logger.Warn("torrent queue store unavailable", "err", terr)
+	}
+	// Soulseek keeps its job/share roots under the download root and reads/writes
+	// the slskd settings file (CLI-shared in production, a temp file in tests).
+	soulseekRoot := filepath.Join(captureRoot, ".provenance", "soulseek")
+	s.soulseekJobsRoot = filepath.Join(soulseekRoot, "jobs")
+	s.soulseekSharesRoot = filepath.Join(soulseekRoot, "shares")
+	s.ssearchInflight = map[string]*soulseekSearchCall{}
+	s.swatchInterval = 60
+	settingsPath := strings.TrimSpace(cfg.SoulseekSettingsPath)
+	if settingsPath == "" {
+		if def, derr := engine.DefaultSoulseekProfilePath(); derr == nil {
+			settingsPath = def
+		} else {
+			settingsPath = filepath.Join(soulseekRoot, "settings.json")
+		}
+	}
+	s.soulseekSettingsPath = settingsPath
 	if s.cfg.Subsystems == nil {
 		s.cfg.Subsystems = s.defaultSubsystems
 	}
@@ -225,6 +268,9 @@ func (s *Server) Router() http.Handler { return s.router }
 // ListenAndServe binds and serves. Port conflict fails closed: the error is
 // returned, never silently rebound to another interface.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+	// Own the torrent queue run loop for the server's lifetime when no external
+	// runner holds the lock; view-only otherwise.
+	s.startTorrentRunner(ctx)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           s.router,
@@ -312,6 +358,31 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/vault/captures/{id}/manifest", s.handleGetCaptureManifest)
 			r.Get("/files", s.handleListFiles)
 			r.Get("/files/{id}/raw", s.handleGetFileRaw)
+
+			// Torrent queue (M4). serve owns the run loop when it holds the
+			// runner lock; otherwise these routes are view-only.
+			r.Post("/torrents/inspect", s.handleInspectTorrent)
+			r.Route("/torrents/queue", func(r chi.Router) {
+				r.Get("/", s.handleListTorrentQueue)
+				r.Post("/", s.handleAddTorrent)
+				r.Post("/{id}/start", s.handleStartTorrent)
+				r.Post("/{id}/pause", s.handlePauseTorrent)
+				r.Post("/{id}/retry", s.handleRetryTorrent)
+				r.Post("/{id}/cancel", s.handleCancelTorrent)
+				r.Put("/{id}/import-target", s.handleSetTorrentImportTarget)
+			})
+			r.Get("/torrents/status", s.handleTorrentStatus)
+
+			// Soulseek (M4).
+			r.Get("/soulseek/health", s.handleSoulseekHealth)
+			r.Get("/soulseek/settings", s.handleGetSoulseekSettings)
+			r.Put("/soulseek/settings", s.handlePutSoulseekSettings)
+			r.Post("/soulseek/search", s.handleSoulseekSearch)
+			r.Get("/soulseek/jobs", s.handleListSoulseekJobs)
+			r.Post("/soulseek/jobs/{id}/cancel", s.handleCancelSoulseekJob)
+			r.Get("/soulseek/shares", s.handleListSoulseekShares)
+			r.Get("/soulseek/watch", s.handleGetSoulseekWatch)
+			r.Put("/soulseek/watch", s.handlePutSoulseekWatch)
 		})
 	})
 

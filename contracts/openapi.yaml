@@ -2004,6 +2004,10 @@ components:
         source:
           type: string
           description: Magnet URI, or an opaque file ID from /v1/files for an uploaded .torrent.
+        selection:
+          type: array
+          items: {type: string}
+          description: Exact file paths within the torrent to fetch (from /v1/torrents/inspect). Required — a queue entry needs at least one.
         paused: {type: boolean, default: false}
         importTarget:
           type: object
@@ -2054,7 +2058,6 @@ components:
       additionalProperties: false
       properties:
         baseUrl: {type: string}
-        username: {type: string}
         apiKeyConfigured: {type: boolean, description: Whether a key is stored; the key itself is never returned.}
         downloadsRoot: {type: string, description: Opaque ID of the configured download root.}
         enabled: {type: boolean}
@@ -2064,7 +2067,6 @@ components:
       additionalProperties: false
       properties:
         baseUrl: {type: string}
-        username: {type: string}
         apiKey:
           type: ["string", "null"]
           description: null or absent keeps the stored key; a value replaces it and is write-only.

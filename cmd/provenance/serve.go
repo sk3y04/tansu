@@ -56,6 +56,7 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
 	cmd.Flags().StringVar(&flagVaultRoot, "vault", "./provenance-vault", "Vault root directory for archive, verify and backup")
 	cmd.Flags().StringVar(&flagArchiveCollection, "collection", "", "Vault collection name archive tasks write into (default 'default')")
+	cmd.Flags().StringVar(&flagCookies, "cookies", "", "Path to Netscape cookies.txt backing the cookie-jar endpoints")
 	return cmd
 }
 

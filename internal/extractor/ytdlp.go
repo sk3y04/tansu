@@ -133,7 +133,13 @@ func runYtdlpInternal(ctx context.Context, d *Deps, rawURL string, opts YtdlpOpt
 			return "", classifyYtdlpError(rawURL, err, "")
 		}
 	} else if !d.ToolAvailable(capability.ToolYtdlp) {
-		return "", engineerr.Newf(engineerr.ExternalTool, "yt-dlp", rawURL, "yt-dlp is not available")
+		// The report is from the last probe and can be stale: /v1/install or a
+		// package manager may have placed yt-dlp after process start. Re-probe
+		// once before declaring the tool missing.
+		d.Reprobe()
+		if !d.ToolAvailable(capability.ToolYtdlp) {
+			return "", engineerr.Newf(engineerr.ExternalTool, "yt-dlp", rawURL, "yt-dlp is not available")
+		}
 	}
 
 	event.Emit(ctx, opts.Events, event.Event{
@@ -496,7 +502,13 @@ func ensureYtdlpForScan(ctx context.Context, d *Deps, rawURL string) error {
 		return nil
 	}
 	if !d.ToolAvailable(capability.ToolYtdlp) {
-		return engineerr.Newf(engineerr.ExternalTool, "yt-dlp", rawURL, "yt-dlp is not available")
+		// The report is from the last probe and can be stale: /v1/install or a
+		// package manager may have placed yt-dlp after process start. Re-probe
+		// once before declaring the tool missing.
+		d.Reprobe()
+		if !d.ToolAvailable(capability.ToolYtdlp) {
+			return engineerr.Newf(engineerr.ExternalTool, "yt-dlp", rawURL, "yt-dlp is not available")
+		}
 	}
 	return nil
 }

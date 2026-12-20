@@ -24,6 +24,17 @@
   optional `postgres` and `slskd` profiles, healthchecks, resource limits),
   and systemd user + system units under `deploy/`.
 
+### Fixed
+
+- **Serve no longer fails Resolve and Download with a stale "yt-dlp is not
+  available".** The server engine probes its tool report once at construction
+  and never auto-installs, so a tool installed afterwards — `/v1/install`
+  warming the go-ytdlp cache, or a package manager — stayed invisible until
+  the process restarted: the install endpoint re-probed the shared default
+  Deps, a different instance the engine never reads. Job paths now re-probe
+  once when the report says yt-dlp is missing, and `/v1/install` re-probes
+  the server engine immediately.
+
 ## [0.12.0] - 2026-12-19
 
 A completeness pass. It refreshes every dependency, fixes the two real

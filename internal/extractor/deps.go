@@ -75,6 +75,17 @@ func (d *Deps) ToolAvailable(name string) bool {
 	return d.Tools.Available(name)
 }
 
+// Reprobe refreshes the tool report using the chrome path this engine was
+// configured with. Operations call it when the last probe reported a tool
+// missing: the tool may have appeared since (an install warmed the cache, a
+// package manager ran), and one stale report must not fail the operation.
+func (d *Deps) Reprobe() capability.Set {
+	d.mu.RLock()
+	chrome := d.ChromePath
+	d.mu.RUnlock()
+	return d.Probe(chrome)
+}
+
 // FfmpegLocation returns the ffmpeg path resolved by the last probe, or ""
 // when ffmpeg is not reachable. It is safe to call concurrently with Probe.
 func (d *Deps) FfmpegLocation() string {

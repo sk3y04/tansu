@@ -10,7 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/encode"
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
@@ -238,5 +241,59 @@ func TestUpdateCheck(t *testing.T) {
 	dto = decode[updateCheckDTO](t, post(s, "/v1/update-check", ""))
 	if dto.State != "check_failed" {
 		t.Errorf("check_failed = %+v", dto)
+	}
+}
+
+// capsCountingEngine wraps fakeEngine and counts Capabilities calls so a test
+// can prove handleInstall re-probed the SERVER engine — the instance job paths
+// read — and not only extractor.Default().
+type capsCountingEngine struct {
+	*fakeEngine
+	caps int
+}
+
+func (c *capsCountingEngine) Capabilities(ctx context.Context) []engine.ToolStatus {
+	c.caps++
+	return c.fakeEngine.Capabilities(ctx)
+}
+
+// TestInstallReprobesServerEngine covers the serve regression where
+// /v1/install re-probed extractor.Default() — a Deps instance the serve
+// engine never consults — so the engine stayed on its process-start report
+// and every Resolve after a successful install failed with a stale
+// "yt-dlp is not available". The handler must re-probe the engine it serves.
+func TestInstallReprobesServerEngine(t *testing.T) {
+	dir := t.TempDir()
+	outDir := filepath.Join(dir, "downloads")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cce := &capsCountingEngine{fakeEngine: &fakeEngine{}}
+	s := New(Config{
+		Token:         "test-token",
+		Engine:        cce,
+		NewEngine:     func(cfg engine.Config) (Engine, error) { return cce, nil },
+		SessionConfig: config.Config{OutputDir: outDir, Quality: "best"},
+		VaultRoot:     filepath.Join(dir, "vault"),
+		StartedAt:     time.Now(),
+	})
+
+	w := post(s, "/v1/install", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("install: got %d: %s", w.Code, w.Body.String())
+	}
+	if cce.caps < 1 {
+		t.Fatal("handleInstall did not re-probe the server engine")
+	}
+	body := w.Body.String()
+	for _, want := range []string{"event: output", "yt-dlp", "ffmpeg"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("install stream missing %q:\n%s", want, body)
+		}
+	}
+	// The stream always ends with exactly one terminal event; which one
+	// depends on whether EnsureInstalled could reach the network.
+	if !strings.Contains(body, "event: done") && !strings.Contains(body, "event: error") {
+		t.Errorf("install stream missing terminal event:\n%s", body)
 	}
 }

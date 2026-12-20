@@ -89,8 +89,16 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	installErr := extractor.EnsureInstalled(ctx)
-	// Re-probe so availability reflects what the install just placed in the
-	// cache (defaultDeps was probed at process start).
+	// Re-probe the server engine: its Deps are the reports every job path
+	// reads, and extractor.Default() below is a different instance the serve
+	// engine never consults. Without this the engine stayed on its
+	// process-start report and every Resolve after a successful install kept
+	// failing with "yt-dlp is not available".
+	if s.engine != nil {
+		_ = s.engine.Capabilities(ctx)
+	}
+	// Refresh the shared default Deps so the availability lines below reflect
+	// what the install just placed in the cache.
 	deps := extractor.Default()
 	deps.Probe("")
 	for _, tool := range []struct {

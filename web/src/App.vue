@@ -12,6 +12,9 @@ import CaptureView from "./views/CaptureView.vue";
 import JobsView from "./views/JobsView.vue";
 import SessionsView from "./views/SessionsView.vue";
 import HistoryView from "./views/HistoryView.vue";
+import LibraryView from "./views/LibraryView.vue";
+import CollectionsView from "./views/CollectionsView.vue";
+import WatchesView from "./views/WatchesView.vue";
 import { VIEWS, type ViewId, type ViewMeta } from "./views/views";
 
 // Real views replace their stubs as milestones land; everything else keeps
@@ -21,6 +24,9 @@ const REAL_VIEWS: Partial<Record<ViewId, Component>> = {
   jobs: JobsView,
   sessions: SessionsView,
   history: HistoryView,
+  library: LibraryView,
+  collections: CollectionsView,
+  watches: WatchesView,
 };
 
 const active = ref<ViewId>("capture");

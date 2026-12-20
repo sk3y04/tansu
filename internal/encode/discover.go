@@ -118,6 +118,9 @@ func ffmpegPrereqError() string {
 // availableEncoders probes `ffmpeg -encoders` and reports which of the known
 // hardware AV1 codecs the build exposes.
 func availableEncoders(ctx context.Context, ffmpeg string, runner CommandRunner) (map[string]bool, error) {
+	if runner == nil {
+		runner = NewRunner()
+	}
 	var out strings.Builder
 	if err := runner.Run(ctx, ffmpeg, nil, &out, io.Discard, "-encoders"); err != nil {
 		return nil, err

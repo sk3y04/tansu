@@ -101,6 +101,19 @@ type Server struct {
 	// torrentRunnerOwned records whether this server's runner holds the lock.
 	torrentStore       *torrentqueue.Store
 	torrentRunnerOwned bool
+	// encodeJobs is the in-memory encode job registry (list/get); the SSE hub
+	// streams their progress under synthetic encode-* ids.
+	encodeJobs   map[string]*encodeJob
+	encodeJobsMu sync.Mutex
+	// updateCheckEndpoint is the releases API the update check queries; a test
+	// points it at an httptest fake.
+	updateCheckEndpoint string
+	// settings is the in-memory effective download configuration that the
+	// settings routes read and patch; settingsTimeout has no config.Config field
+	// and is tracked separately.
+	settingsMu      sync.Mutex
+	settings        config.Config
+	settingsTimeout int
 	// Soulseek roots and state: settings file, durable job records, curated
 	// shares, the single-flight search map and the in-memory watch settings.
 	soulseekSettingsPath string
@@ -179,6 +192,9 @@ func New(cfg Config) *Server {
 	s.soulseekJobsRoot = filepath.Join(soulseekRoot, "jobs")
 	s.soulseekSharesRoot = filepath.Join(soulseekRoot, "shares")
 	s.ssearchInflight = map[string]*soulseekSearchCall{}
+	s.encodeJobs = map[string]*encodeJob{}
+	s.updateCheckEndpoint = defaultUpdateCheckEndpoint
+	s.settings = cfg.SessionConfig
 	s.swatchInterval = 60
 	settingsPath := strings.TrimSpace(cfg.SoulseekSettingsPath)
 	if settingsPath == "" {
@@ -383,6 +399,27 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/soulseek/shares", s.handleListSoulseekShares)
 			r.Get("/soulseek/watch", s.handleGetSoulseekWatch)
 			r.Put("/soulseek/watch", s.handlePutSoulseekWatch)
+
+			// Encode (M5).
+			r.Get("/encode/backends", s.handleEncodeBackends)
+			r.Route("/encode/jobs", func(r chi.Router) {
+				r.Get("/", s.handleListEncodeJobs)
+				r.Post("/", s.handleCreateEncodeJob)
+				r.Get("/{id}", s.handleGetEncodeJob)
+				r.Get("/{id}/events", s.handleEncodeJobEvents)
+			})
+
+			// System (M5). /v1/diagnostics is registered with the M1 group.
+			r.Post("/doctor", s.handleDoctor)
+			r.Post("/install", s.handleInstall)
+			r.Post("/update-check", s.handleUpdateCheck)
+
+			// Settings + cookies (M5).
+			r.Get("/settings", s.handleGetSettings)
+			r.Patch("/settings", s.handlePatchSettings)
+			r.Get("/cookies", s.handleListCookies)
+			r.Post("/cookies", s.handleSetCookie)
+			r.Delete("/cookies", s.handleDeleteCookie)
 		})
 	})
 

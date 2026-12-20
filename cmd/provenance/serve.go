@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/web"
 	"github.com/sk3y04/provenance-engine/web/webapi"
 	"github.com/spf13/cobra"
@@ -53,6 +54,8 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagWebListen, "web-listen", "", "Listen address (default 127.0.0.1:8791; env "+webListenEnv+")")
 	cmd.Flags().StringVar(&flagWebToken, "web-token", "", "Shared bearer token (env "+webTokenEnv+"); generated and persisted when unset")
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
+	cmd.Flags().StringVar(&flagVaultRoot, "vault", "./provenance-vault", "Vault root directory for archive, verify and backup")
+	cmd.Flags().StringVar(&flagArchiveCollection, "collection", "", "Vault collection name archive tasks write into (default 'default')")
 	return cmd
 }
 
@@ -79,13 +82,33 @@ func runServe(cmd *cobra.Command) error {
 		return fmt.Errorf("engine: %w", err)
 	}
 
+	// Optional PostgreSQL: enables FTS search and the vault schema. Any failure
+	// degrades to the manifest-scan fallback rather than refusing to start.
+	if connStr := strings.TrimSpace(os.Getenv("PROVENANCE_DATABASE_URL")); connStr != "" {
+		store, perr := catalog.NewPgStore(cmd.Context(), connStr)
+		switch {
+		case perr != nil:
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: PROVENANCE_DATABASE_URL set but PostgreSQL connect failed (%v); vault search falls back to manifest scan\n", perr)
+		default:
+			if ierr := store.Init(cmd.Context()); ierr != nil {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: PostgreSQL schema init failed (%v); vault search falls back to manifest scan\n", ierr)
+				_ = store.Close()
+			} else {
+				catalog.SetStore(store)
+				defer func() { _ = store.Close() }()
+			}
+		}
+	}
+
 	srv := webapi.New(webapi.Config{
-		Engine:        eng,
-		SessionConfig: opts.Config,
-		Dist:          web.Dist(),
-		Token:         token,
-		ListenAddr:    listen,
-		StartedAt:     time.Now(),
+		Engine:            eng,
+		SessionConfig:     opts.Config,
+		VaultRoot:         flagVaultRoot,
+		ArchiveCollection: flagArchiveCollection,
+		Dist:              web.Dist(),
+		Token:             token,
+		ListenAddr:        listen,
+		StartedAt:         time.Now(),
 	})
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)

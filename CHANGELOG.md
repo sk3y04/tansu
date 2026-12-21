@@ -24,6 +24,21 @@
   optional `postgres` and `slskd` profiles, healthchecks, resource limits),
   and systemd user + system units under `deploy/`.
 
+### Changed
+
+- **The web UI design system is replaced.** The ported "capture bench" system
+  (oklch token set, per-extractor accent spectrum, `Pv*` primitives) gives way
+  to a matte graphite desktop workstation: a locked `100vh` split-pane shell
+  (208px sidebar, 42px toolbar, collapsible 320px inspector, 26px status bar),
+  flat hairline surfaces with a single steel-blue accent and semantic ok/warn/err
+  colors, self-hosted Public Sans with tabular numerals, and a light desktop
+  mirror theme. The `Pv*` primitives are replaced by `Pe*` — `PeCommandPalette`
+  behind Ctrl+K, `PeDialog`, `PeSelect`, `PeState`, `PeIcon`, `PeEmpty`,
+  `PeUnlockScreen` — and all thirteen views are rebuilt on them with row-density
+  toggles and docked detail panes. `web/DESIGN.md` is rewritten to the new
+  system, `.agents/rules/frontend.md` pins the rules for coding agents, and the
+  committed e2e screenshots are recaptured against it.
+
 ### Fixed
 
 - **Resolve on large playlists no longer takes minutes.** The resolve preview

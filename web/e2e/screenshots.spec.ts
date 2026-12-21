@@ -1,9 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { unlock, openView } from "./helpers";
 
-// The milestone plan asks for committed screenshots at a phone and a desktop
-// width for the six views that carry the most layout. They land in
-// e2e-screenshots/ and are committed (the exit gate checks them in).
 const SHOT_VIEWS = ["Capture", "Jobs", "Library", "Torrent", "Soulseek", "Settings"];
 
 const VIEWPORTS = [
@@ -18,19 +15,18 @@ for (const vp of VIEWPORTS) {
       test(`screenshot: ${label}`, async ({ page }) => {
         await unlock(page);
         await openView(page, label);
-        await expect(page.locator("main h2").first()).toBeVisible();
-        // Let any in-flight list loads settle before capturing.
-        await page.waitForTimeout(400);
+        await expect(page.locator("header h1")).toHaveText(label);
+        await page.waitForTimeout(300);
         await page.screenshot({
           path: `e2e-screenshots/${vp.name}-${label.toLowerCase()}.png`,
-          fullPage: true,
+          fullPage: false,
         });
       });
     }
   });
 }
 
-test("no horizontal overflow at the tested widths", async ({ page }) => {
+test("no horizontal overflow at tested widths", async ({ page }) => {
   for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await unlock(page);

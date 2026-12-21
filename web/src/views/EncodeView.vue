@@ -1,36 +1,40 @@
 <script setup lang="ts">
-// EncodeView (M5): discover hardware AV1 encoders, pick a source directory or
-// file, preview the exact ffmpeg commands with a dry run, then start a job and
-// watch per-file progress. The encode package only targets hardware AV1
-// (qsv/amf/nvenc); x264 is reported for reference but is never "available".
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
-import PvBadge from "../components/PvBadge.vue";
-import PvButton from "../components/PvButton.vue";
-import PvEmpty from "../components/PvEmpty.vue";
-import PvPanel from "../components/PvPanel.vue";
-import PvProgress from "../components/PvProgress.vue";
-import PvState from "../components/PvState.vue";
+import PeIcon from "../components/PeIcon.vue";
+import PeSelect from "../components/PeSelect.vue";
+import PeState from "../components/PeState.vue";
+import type { IconName } from "./views";
+import { useViewInspector } from "../composables/useAppState";
+import { useCopy } from "../composables/useCopy";
+import {
+  apiErrorMessage,
+  formatBytes,
+  statusColorVar,
+  statusLabel,
+} from "../composables/useFormat";
+import { useJobEvents } from "../composables/useJobEvents";
 
-interface Backend {
+useViewInspector();
+
+interface EncodeBackend {
   name: string;
   available: boolean;
   devices?: string[];
   reason?: string;
 }
+
 interface FileEntry {
   id: string;
   name: string;
   isDir: boolean;
   bytes?: number;
+  mediaKind?: string;
 }
-interface FileListing {
-  root: string;
-  entries: FileEntry[];
-}
+
 interface EncodeJob {
   jobId: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  status: string;
   source?: string;
   encoder?: string;
   progress?: number;
@@ -38,488 +42,941 @@ interface EncodeJob {
   filesTotal?: number;
   error?: string;
 }
-interface EncodeJobRef {
-  jobId: string;
-  dryRun?: boolean;
-  commands?: string[];
-}
 
-const backends = ref<Backend[]>([]);
+const { copiedKey, copy } = useCopy();
+
+// Probed hardware backends
+const backends = ref<EncodeBackend[]>([]);
 const backendsLoading = ref(true);
+
+// File browser under downloads root (supports folder drill-down)
+const dirStack = ref<{ id: string; name: string }[]>([]);
 const entries = ref<FileEntry[]>([]);
 const filesLoading = ref(true);
-const sourceId = ref("");
-const encoder = ref("auto");
-const quality = ref("");
+const filesError = ref("");
+const selectedFile = ref<FileEntry | null>(null);
+
+// Encode workbench options (strictly mapped to POST /v1/encode/jobs)
+const encoder = ref<"auto" | "qsv" | "amf" | "nvenc">("auto");
+const device = ref("");
+const quality = ref("24");
 const suffix = ref("");
 const removeOriginal = ref(false);
-const dryRun = ref(true);
-const commands = ref<string[]>([]);
-const previewFor = ref("");
-const message = ref("");
-const starting = ref(false);
 
+// Real dry-run ffmpeg command preview
+const previewLoading = ref(false);
+const previewCommands = ref<string[]>([]);
+const previewError = ref("");
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Encode jobs list & SSE
 const jobs = ref<EncodeJob[]>([]);
 const jobsLoading = ref(true);
 const jobsError = ref("");
-let poll: ReturnType<typeof setInterval> | null = null;
+const starting = ref(false);
+const submitMessage = ref("");
+const submitError = ref("");
+const activeEncodeJobId = ref<string | null>(null);
+const { events: encodeEvents, ended: encodeEnded } = useJobEvents(
+  activeEncodeJobId,
+  "/v1/encode/jobs",
+);
 
-async function loadBackends() {
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+const availableBackends = computed(() =>
+  backends.value.filter((b) => b.available && b.name !== "x264"),
+);
+
+const currentBackendObj = computed(() => {
+  if (encoder.value === "auto") return availableBackends.value[0] ?? null;
+  return backends.value.find((b) => b.name === encoder.value) ?? null;
+});
+
+const availableDevices = computed(() => currentBackendObj.value?.devices ?? []);
+
+const encoderOptions: { value: "auto" | "qsv" | "amf" | "nvenc"; label: string }[] = [
+  { value: "auto", label: "Auto-detect available" },
+  { value: "qsv", label: "Intel QSV (av1_qsv)" },
+  { value: "nvenc", label: "NVIDIA NVENC (av1_nvenc)" },
+  { value: "amf", label: "AMD AMF (av1_amf)" },
+];
+
+const deviceOptions = computed<{ value: string; label: string }[]>(() => [
+  {
+    value: "",
+    label: availableDevices.value.length ? "Default device" : "Auto / none detected",
+  },
+  ...availableDevices.value.map((d) => ({ value: d, label: d })),
+]);
+
+function entryIcon(e: FileEntry): IconName {
+  if (e.isDir) return "folder";
+  if (e.mediaKind === "video") return "video";
+  if (e.mediaKind === "audio") return "audio";
+  if (e.mediaKind === "image") return "image";
+  return "file";
+}
+
+const previewText = computed(() => {
+  if (previewCommands.value.length > 0) {
+    return previewCommands.value.join("\n\n");
+  }
+  return "";
+});
+
+async function loadBackends(): Promise<void> {
   backendsLoading.value = true;
-  const { response } = await api.GET("/v1/encode/backends");
+  const { data, response } = await api.GET("/v1/encode/backends");
   backendsLoading.value = false;
-  if (response.ok) {
-    const body = (await response.json()) as { backends?: Backend[] };
+  if (response.ok && data) {
+    const body = data as unknown as { backends?: EncodeBackend[] };
     backends.value = body.backends ?? [];
-    // Default the encoder to the first available hardware backend.
-    const first = backends.value.find((b) => b.available && b.name !== "x264");
-    if (first) encoder.value = first.name;
+    const first = availableBackends.value[0];
+    if (first && (first.name === "qsv" || first.name === "amf" || first.name === "nvenc")) {
+      encoder.value = first.name;
+    }
   }
 }
 
-async function loadFiles() {
+async function loadFiles(dirId?: string): Promise<void> {
   filesLoading.value = true;
-  const { response } = await api.GET("/v1/files");
+  filesError.value = "";
+  const { data, error, response } = await api.GET("/v1/files", {
+    params: dirId ? { query: { dir: dirId } } : undefined,
+  });
   filesLoading.value = false;
-  if (response.ok) {
-    const body = (await response.json()) as FileListing;
-    entries.value = body.entries ?? [];
+  if (!response.ok || !data) {
+    filesError.value = apiErrorMessage(response.status, error, `Could not list files (${response.status})`);
+    return;
+  }
+  const body = data as unknown as { entries?: FileEntry[] };
+  entries.value = body.entries ?? [];
+  if (!selectedFile.value && entries.value.length > 0) {
+    const firstVideo = entries.value.find((e) => !e.isDir && e.mediaKind === "video");
+    if (firstVideo) selectedFile.value = firstVideo;
   }
 }
 
-async function loadJobs() {
-  const { response, error } = await api.GET("/v1/encode/jobs");
-  if (error || !response.ok) {
-    jobsError.value = `Could not load encode jobs (${response.status}).`;
-    jobsLoading.value = false;
+async function loadJobs(): Promise<void> {
+  const { data, error, response } = await api.GET("/v1/encode/jobs");
+  jobsLoading.value = false;
+  if (!response.ok || !data) {
+    jobsError.value = apiErrorMessage(response.status, error, `Could not load encode jobs (${response.status})`);
     return;
   }
   jobsError.value = "";
-  const body = (await response.json()) as { jobs?: EncodeJob[] };
+  const body = data as unknown as { jobs?: EncodeJob[] };
   jobs.value = body.jobs ?? [];
-  jobsLoading.value = false;
+}
+
+function enterDir(entry: FileEntry): void {
+  if (!entry.isDir) return;
+  dirStack.value = [...dirStack.value, { id: entry.id, name: entry.name }];
+  selectedFile.value = null;
+  void loadFiles(entry.id);
+}
+
+function goUpDir(): void {
+  if (dirStack.value.length === 0) return;
+  const next = dirStack.value.slice(0, -1);
+  dirStack.value = next;
+  selectedFile.value = null;
+  const parent = next[next.length - 1];
+  void loadFiles(parent?.id);
+}
+
+function buildEncodeBody(dryRun: boolean) {
+  const qNum = quality.value.trim() !== "" ? Number(quality.value) : undefined;
+  return {
+    source: selectedFile.value?.id ?? "",
+    encoder: encoder.value,
+    ...(device.value ? { device: device.value } : {}),
+    ...(qNum !== undefined && Number.isFinite(qNum) ? { quality: qNum } : {}),
+    ...(suffix.value.trim() ? { suffix: suffix.value.trim() } : {}),
+    removeOriginal: removeOriginal.value,
+    dryRun,
+  };
+}
+
+async function refreshDryRunPreview(): Promise<void> {
+  if (!selectedFile.value) {
+    previewCommands.value = [];
+    previewError.value = "";
+    return;
+  }
+  previewLoading.value = true;
+  previewError.value = "";
+  const { data, error, response } = await api.POST("/v1/encode/jobs", {
+    body: buildEncodeBody(true),
+  });
+  previewLoading.value = false;
+  if (!response.ok || !data) {
+    previewCommands.value = [];
+    previewError.value = apiErrorMessage(
+      response.status,
+      error,
+      `Dry-run preview unavailable (${response.status})`,
+    );
+    return;
+  }
+  const refDto = data as unknown as { commands?: string[] };
+  previewCommands.value = refDto.commands ?? [];
+  if (previewCommands.value.length === 0) {
+    previewError.value = "No matching video files found in the selected source.";
+  }
+}
+
+function schedulePreview(): void {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    void refreshDryRunPreview();
+  }, 250);
+}
+
+watch([selectedFile, encoder, device, quality, suffix, removeOriginal], () => {
+  schedulePreview();
+});
+
+watch(encoder, () => {
+  if (device.value && !availableDevices.value.includes(device.value)) {
+    device.value = "";
+  }
+});
+
+watch(encodeEnded, (done) => {
+  if (done) void loadJobs();
+});
+
+watch(
+  () => encodeEvents.value.length,
+  () => {
+    void loadJobs();
+  },
+);
+
+async function startEncode(): Promise<void> {
+  if (!selectedFile.value || starting.value) return;
+  starting.value = true;
+  submitError.value = "";
+  submitMessage.value = "";
+  const { data, error, response } = await api.POST("/v1/encode/jobs", {
+    body: buildEncodeBody(false),
+  });
+  starting.value = false;
+  if (!response.ok || !data) {
+    submitError.value = apiErrorMessage(response.status, error, `Encode failed (${response.status})`);
+    return;
+  }
+  const refDto = data as unknown as { jobId?: string };
+  if (refDto.jobId) {
+    activeEncodeJobId.value = refDto.jobId;
+    submitMessage.value = `Started encode job ${refDto.jobId}.`;
+  }
+  await loadJobs();
 }
 
 onMounted(() => {
   void loadBackends();
   void loadFiles();
   void loadJobs();
-  poll = setInterval(() => void loadJobs(), 3000);
-});
-onUnmounted(() => {
-  if (poll) clearInterval(poll);
+  pollTimer = setInterval(() => void loadJobs(), 4000);
 });
 
-function availableEncoders(): Backend[] {
-  return backends.value.filter((b) => b.available);
-}
-
-async function submit() {
-  message.value = "";
-  if (!sourceId.value) {
-    message.value = "Pick a source directory or file first.";
-    return;
-  }
-  starting.value = true;
-  const body = {
-    source: sourceId.value,
-    encoder: (encoder.value || "auto") as "auto" | "qsv" | "amf" | "nvenc" | "x264",
-    removeOriginal: removeOriginal.value,
-    dryRun: dryRun.value,
-    ...(quality.value !== "" ? { quality: Number(quality.value) } : {}),
-    ...(suffix.value.trim() ? { suffix: suffix.value.trim() } : {}),
-  };
-  const { response, error } = await api.POST("/v1/encode/jobs", { body });
-  starting.value = false;
-  if (error || !response.ok) {
-    const e = (error as { error?: { message?: string } } | undefined)?.error;
-    message.value = e?.message ?? `Encode failed (${response.status}).`;
-    return;
-  }
-  const ref = (await response.json()) as EncodeJobRef;
-  if (ref.dryRun) {
-    commands.value = ref.commands ?? [];
-    previewFor.value = sourceId.value;
-    message.value = "Dry run — commands below were not executed.";
-  } else {
-    commands.value = [];
-    previewFor.value = "";
-    message.value = `Job ${ref.jobId} started.`;
-    await loadJobs();
-  }
-}
-
-function statusTone(status: EncodeJob["status"]): "neutral" | "accent" | "success" | "warning" | "danger" {
-  switch (status) {
-    case "completed":
-      return "success";
-    case "failed":
-      return "danger";
-    case "running":
-      return "accent";
-    case "cancelled":
-      return "warning";
-    default:
-      return "neutral";
-  }
-}
-
-function formatBytes(n?: number): string {
-  if (n === undefined) return "";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
-}
+onBeforeUnmount(() => {
+  if (previewTimer) clearTimeout(previewTimer);
+  if (pollTimer) clearInterval(pollTimer);
+});
 </script>
 
 <template>
-  <div class="encode">
-    <h2 class="encode__title">
-      Encode
-    </h2>
-
-    <PvPanel title="Encoders">
-      <PvState
-        v-if="backendsLoading"
-        state="loading"
-      />
-      <ul
-        v-else
-        class="encode__backends"
+  <div class="enc-root">
+    <Teleport to="#pe-toolbar-controls">
+      <button
+        type="button"
+        class="pe-btn-secondary pe-btn-sm"
+        @click="loadFiles(dirStack[dirStack.length - 1]?.id); loadJobs()"
       >
-        <li
-          v-for="b in backends"
-          :key="b.name"
-          class="encode__backend"
-        >
-          <span class="pv-mono encode__backend-name">{{ b.name }}</span>
-          <PvBadge :tone="b.available ? 'success' : 'neutral'">
-            {{ b.available ? "available" : "unavailable" }}
-          </PvBadge>
-          <span
-            v-if="!b.available && b.reason"
-            class="encode__backend-reason"
-          >{{ b.reason }}</span>
-          <span
-            v-if="b.available && b.devices && b.devices.length"
-            class="encode__backend-devices pv-numeric"
-          >{{ b.devices.join(", ") }}</span>
-        </li>
-      </ul>
-    </PvPanel>
+        <PeIcon
+          name="refresh"
+          :size="13"
+        />
+        <span>Refresh</span>
+      </button>
+    </Teleport>
 
-    <PvPanel title="New job">
-      <div class="encode__form">
-        <label
-          class="encode__label"
-          for="encode-source"
-        >Source</label>
-        <select
-          id="encode-source"
-          v-model="sourceId"
-          class="encode__input"
-        >
-          <option value="">
-            — pick a directory or file —
-          </option>
-          <option
+    <div class="enc-main-split">
+      <!-- Left 260px Source Browser Pane -->
+      <aside class="enc-source-pane">
+        <div class="enc-source-head">
+          <span class="enc-source-title">
+            <PeIcon
+              name="folder"
+              :size="13"
+            />
+            <span class="pe-truncate">{{ dirStack.length ? dirStack[dirStack.length - 1].name : "Downloads root" }}</span>
+          </span>
+          <button
+            v-if="dirStack.length > 0"
+            type="button"
+            class="pe-btn-ghost pe-btn-xs"
+            @click="goUpDir"
+          >
+            <PeIcon
+              name="arrow-up"
+              :size="11"
+            />
+            <span>Up</span>
+          </button>
+        </div>
+
+        <div class="enc-source-list">
+          <PeState
+            v-if="filesError"
+            state="error"
+            :message="filesError"
+            @retry="loadFiles(dirStack[dirStack.length - 1]?.id)"
+          />
+          <PeState
+            v-else-if="filesLoading"
+            state="loading"
+            message="Listing files..."
+          />
+          <div
+            v-else-if="entries.length === 0"
+            class="enc-source-empty"
+          >
+            No files or folders in this directory.
+          </div>
+          <div
             v-for="e in entries"
+            v-else
             :key="e.id"
-            :value="e.id"
+            :class="['enc-source-item', { 'enc-source-item--selected': selectedFile?.id === e.id }]"
+            @click="selectedFile = e"
+            @dblclick="e.isDir ? enterDir(e) : undefined"
           >
-            {{ e.isDir ? "📁" : "🎞" }} {{ e.name }}{{ e.bytes ? ` (${formatBytes(e.bytes)})` : "" }}
-          </option>
-        </select>
-
-        <label
-          class="encode__label"
-          for="encode-encoder"
-        >Encoder</label>
-        <select
-          id="encode-encoder"
-          v-model="encoder"
-          class="encode__input"
-        >
-          <option value="auto">
-            auto
-          </option>
-          <option
-            v-for="b in availableEncoders()"
-            :key="b.name"
-            :value="b.name"
-          >
-            {{ b.name }}
-          </option>
-        </select>
-
-        <div class="encode__row">
-          <div class="encode__field">
-            <label
-              class="encode__label"
-              for="encode-quality"
-            >Quality (CRF)</label>
-            <input
-              id="encode-quality"
-              v-model="quality"
-              class="encode__input"
-              type="number"
-              min="0"
-              max="63"
-              placeholder="default"
-            >
+            <div class="enc-source-row">
+              <span class="enc-source-name">
+                <PeIcon
+                  :name="entryIcon(e)"
+                  :size="13"
+                  class="enc-source-icon"
+                />
+                <span class="pe-mono pe-truncate">{{ e.name }}</span>
+              </span>
+              <button
+                v-if="e.isDir"
+                type="button"
+                class="pe-btn-ghost pe-btn-xs enc-open-dir"
+                @click.stop="enterDir(e)"
+              >
+                <span>Open</span>
+                <PeIcon
+                  name="chevron-right"
+                  :size="11"
+                />
+              </button>
+            </div>
+            <div class="enc-source-meta pe-tabular">
+              <span>{{ e.isDir ? "Directory" : (e.mediaKind || "file") }}</span>
+              <span v-if="!e.isDir && e.bytes !== undefined">{{ formatBytes(e.bytes) }}</span>
+            </div>
           </div>
-          <div class="encode__field">
-            <label
-              class="encode__label"
-              for="encode-suffix"
-            >Suffix</label>
-            <input
-              id="encode-suffix"
-              v-model="suffix"
-              class="encode__input"
-              type="text"
-              placeholder="e.g. -av1"
+        </div>
+      </aside>
+
+      <!-- Right Workbench + Docked Encode Jobs -->
+      <div class="enc-right-col">
+        <div class="enc-workbench">
+          <div class="enc-selected-bar">
+            <span class="enc-muted">Selected source</span>
+            <span class="pe-mono">{{ selectedFile ? selectedFile.name : "None selected" }}</span>
+          </div>
+
+          <div class="enc-grid">
+            <div>
+              <label
+                class="pe-label"
+                for="enc-encoder"
+              >Hardware AV1 encoder</label>
+              <PeSelect
+                id="enc-encoder"
+                v-model="encoder"
+                :options="encoderOptions"
+                aria-label="Hardware AV1 encoder"
+              />
+            </div>
+
+            <div>
+              <label
+                class="pe-label"
+                for="enc-device"
+              >Device</label>
+              <PeSelect
+                id="enc-device"
+                v-model="device"
+                :options="deviceOptions"
+                :disabled="availableDevices.length === 0"
+                aria-label="Device"
+              />
+            </div>
+
+            <div>
+              <label
+                class="pe-label"
+                for="enc-quality"
+              >Quality (1–51)</label>
+              <input
+                id="enc-quality"
+                v-model="quality"
+                class="pe-input pe-tabular"
+                type="number"
+                min="1"
+                max="51"
+              >
+            </div>
+
+            <div>
+              <label
+                class="pe-label"
+                for="enc-suffix"
+              >Output suffix</label>
+              <input
+                id="enc-suffix"
+                v-model="suffix"
+                class="pe-input pe-mono"
+                type="text"
+                placeholder="-av1"
+              >
+            </div>
+          </div>
+
+          <div class="enc-opts-row">
+            <label class="pe-check-row">
+              <input
+                v-model="removeOriginal"
+                type="checkbox"
+                class="pe-checkbox"
+              >
+              <span>Remove original after successful encode</span>
+            </label>
+            <span class="enc-spec-note">
+              Container: Matroska (.mkv), audio &amp; subtitles stream-copied, metadata preserved
+            </span>
+          </div>
+
+          <!-- Live backend dry-run ffmpeg command preview -->
+          <div>
+            <div class="pe-label-row enc-preview-row">
+              <span
+                class="pe-label"
+                style="margin: 0"
+              >
+                ffmpeg dry-run preview
+              </span>
+              <div class="enc-preview-actions">
+                <button
+                  type="button"
+                  class="pe-btn-ghost pe-btn-copy"
+                  :disabled="!selectedFile || previewLoading"
+                  @click="refreshDryRunPreview"
+                >
+                  <PeIcon
+                    name="refresh"
+                    :size="11"
+                  />
+                  <span>{{ previewLoading ? "Probing..." : "Refresh" }}</span>
+                </button>
+                <button
+                  type="button"
+                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'enc-cmd' }]"
+                  :disabled="!previewText"
+                  @click="copy('enc-cmd', previewText)"
+                >
+                  <PeIcon
+                    :name="copiedKey === 'enc-cmd' ? 'check' : 'copy'"
+                    :size="11"
+                  />
+                  <span>{{ copiedKey === "enc-cmd" ? "Copied" : "Copy" }}</span>
+                </button>
+              </div>
+            </div>
+            <pre
+              v-if="previewText"
+              class="pe-mono-box enc-cmd-box"
+            >{{ previewText }}</pre>
+            <div
+              v-else
+              class="pe-mono-box enc-cmd-empty"
+              :style="{ color: previewError ? 'var(--warn)' : 'var(--text-3)' }"
             >
+              {{
+                !selectedFile
+                  ? "Select a file or directory on the left to generate the exact ffmpeg command."
+                  : previewLoading
+                    ? "Querying backend dry-run..."
+                    : previewError || "No dry-run commands returned."
+              }}
+            </div>
+          </div>
+
+          <div class="enc-actions-row">
+            <button
+              type="button"
+              class="pe-btn-primary"
+              :disabled="!selectedFile || starting || availableBackends.length === 0"
+              @click="startEncode"
+            >
+              <PeIcon
+                name="play"
+                :size="14"
+              />
+              <span>{{ starting ? "Starting..." : "Start encode" }}</span>
+            </button>
+            <span
+              v-if="availableBackends.length === 0 && !backendsLoading"
+              class="enc-warn-text"
+            >
+              No supported hardware AV1 encoder (QSV, NVENC, AMF) reported by ffmpeg on this host.
+            </span>
+            <span
+              v-if="submitMessage"
+              style="color: var(--ok); font-size: 12px"
+            >{{ submitMessage }}</span>
+            <span
+              v-if="submitError"
+              style="color: var(--err); font-size: 12px"
+            >{{ submitError }}</span>
           </div>
         </div>
 
-        <label class="encode__check">
-          <input
-            v-model="removeOriginal"
-            type="checkbox"
-          >
-          Remove original after encode
-        </label>
-        <label class="encode__check">
-          <input
-            v-model="dryRun"
-            type="checkbox"
-          >
-          Dry run (preview commands, do not execute)
-        </label>
-
-        <div>
-          <PvButton
-            variant="primary"
-            :loading="starting"
-            :disabled="!sourceId"
-            @click="submit"
-          >
-            {{ dryRun ? "Preview commands" : "Start encode" }}
-          </PvButton>
-        </div>
-
-        <p
-          v-if="message"
-          class="encode__message"
-          role="status"
-        >
-          {{ message }}
-        </p>
-
-        <div
-          v-if="commands.length"
-          class="encode__commands"
-        >
-          <p class="encode__commands-head">
-            ffmpeg commands (dry run)
-          </p>
-          <pre
-            v-for="(c, i) in commands"
-            :key="i"
-            class="encode__command pv-mono"
-          >{{ c }}</pre>
+        <!-- Docked bottom Encode Jobs table -->
+        <div class="pe-dock">
+          <div class="pe-dock-bar">
+            <div class="pe-dock-tabs">
+              <button
+                type="button"
+                class="pe-tab pe-tab-active"
+              >
+                <PeIcon
+                  name="encode"
+                  :size="13"
+                />
+                <span>Encode jobs</span>
+                <span class="pe-tab-count">{{ jobs.length }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="pe-dock-body">
+            <PeState
+              v-if="jobsError"
+              state="error"
+              :message="jobsError"
+              @retry="loadJobs"
+            />
+            <div
+              v-else-if="jobsLoading"
+              class="enc-dock-empty"
+            >
+              Loading encode jobs...
+            </div>
+            <div
+              v-else-if="jobs.length === 0"
+              class="enc-dock-empty"
+            >
+              No encode jobs started in this server session.
+            </div>
+            <table
+              v-else
+              class="pe-table"
+            >
+              <thead>
+                <tr>
+                  <th style="width: 190px">
+                    Job ID
+                  </th>
+                  <th style="width: 90px">
+                    Encoder
+                  </th>
+                  <th style="width: 150px">
+                    Progress
+                  </th>
+                  <th
+                    class="pe-num-col"
+                    style="width: 84px"
+                  >
+                    Files
+                  </th>
+                  <th style="width: 96px">
+                    Status
+                  </th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="j in jobs"
+                  :key="j.jobId"
+                >
+                  <td class="pe-mono enc-muted">
+                    {{ j.jobId }}
+                  </td>
+                  <td class="pe-mono">
+                    {{ j.encoder || "auto" }}
+                  </td>
+                  <td>
+                    <div class="enc-prog-cell">
+                      <div class="pe-progress-track">
+                        <div
+                          class="pe-progress-fill"
+                          :style="{
+                            width: `${Math.round((j.progress ?? 0) * (j.progress && j.progress <= 1 ? 100 : 1))}%`,
+                            background: statusColorVar(j.status),
+                          }"
+                        />
+                      </div>
+                      <span class="pe-tabular enc-prog-pct">
+                        {{ Math.round((j.progress ?? 0) * (j.progress && j.progress <= 1 ? 100 : 1)) }}%
+                      </span>
+                    </div>
+                  </td>
+                  <td class="pe-num-col enc-muted">
+                    {{ j.filesDone ?? 0 }}/{{ j.filesTotal ?? 0 }}
+                  </td>
+                  <td>
+                    <span
+                      class="pe-status-inline"
+                      :style="{ color: statusColorVar(j.status) }"
+                    >
+                      <span
+                        class="pe-status-sq"
+                        :style="{ background: statusColorVar(j.status) }"
+                      />
+                      <span>{{ statusLabel(j.status) }}</span>
+                    </span>
+                  </td>
+                  <td
+                    class="pe-mono pe-truncate"
+                    :style="{ color: j.error ? 'var(--err)' : 'var(--text-3)' }"
+                  >
+                    {{ j.error || "—" }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
-    </PvPanel>
+    </div>
 
-    <PvPanel title="Jobs">
-      <PvState
-        v-if="jobsError"
-        state="error"
-        :message="jobsError"
-        @retry="loadJobs"
-      />
-      <PvState
-        v-else-if="jobsLoading"
-        state="loading"
-      />
-      <PvEmpty
-        v-else-if="jobs.length === 0"
-        title="No encode jobs"
-        hint="Preview or start a job to see progress here."
-      />
-      <ul
-        v-else
-        class="encode__jobs"
-      >
-        <li
-          v-for="j in jobs"
-          :key="j.jobId"
-          class="encode__job"
+    <!-- Contextual Right Inspector: Probed Hardware Backends -->
+    <Teleport to="#pe-inspector-content">
+      <div class="pe-insp-body">
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="encode"
+              :size="14"
+            />
+            <span>Encoder capabilities</span>
+          </span>
+        </div>
+        <div
+          v-if="backendsLoading"
+          class="enc-muted"
+          style="font-size: 12px"
         >
-          <div class="encode__job-head">
-            <span class="pv-mono encode__job-id">{{ j.jobId }}</span>
-            <PvBadge :tone="statusTone(j.status)">
-              {{ j.status }}
-            </PvBadge>
-            <span
-              v-if="j.encoder"
-              class="encode__job-encoder pv-mono"
-            >{{ j.encoder }}</span>
-          </div>
-          <PvProgress
-            v-if="j.status === 'running' || j.status === 'queued'"
-            :value="j.progress ?? 0"
-            :max="100"
-            :label="j.filesTotal ? `${j.filesDone ?? 0}/${j.filesTotal} files` : ''"
-          />
-          <p
-            v-if="j.error"
-            class="encode__job-error"
+          Probing ffmpeg encoders...
+        </div>
+        <div
+          v-else
+          class="enc-backend-list"
+        >
+          <div
+            v-for="b in backends"
+            :key="b.name"
+            class="enc-backend-row"
           >
-            {{ j.error }}
-          </p>
-        </li>
-      </ul>
-    </PvPanel>
+            <div class="enc-backend-head">
+              <span
+                class="pe-mono"
+                style="font-weight: 500; color: var(--text-1)"
+              >{{ b.name }}</span>
+              <span
+                class="pe-status-inline"
+                :style="{ color: b.available ? 'var(--ok)' : 'var(--text-3)', fontSize: '12px' }"
+              >
+                <span
+                  class="pe-status-sq"
+                  :style="{ background: b.available ? 'var(--ok)' : 'var(--text-3)' }"
+                />
+                <span>{{ b.available ? "Available" : "Unavailable" }}</span>
+              </span>
+            </div>
+            <div
+              v-if="b.devices?.length"
+              class="pe-mono enc-backend-sub"
+            >
+              Devices: {{ b.devices.join(", ") }}
+            </div>
+            <div
+              v-else-if="b.reason"
+              class="enc-backend-sub"
+            >
+              {{ b.reason }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.encode {
+.enc-root {
   display: flex;
   flex-direction: column;
-  gap: var(--pv-space-4);
-  max-width: 64rem;
+  height: 100%;
+  min-height: 0;
 }
-.encode__title {
-  margin: 0;
-  font-family: var(--pv-font-display);
-  font-size: 1.5rem;
+
+.enc-main-split {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
 }
-.encode__backends {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+
+.enc-source-pane {
+  width: 216px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--hairline);
+  background: var(--bg-chrome);
   display: flex;
   flex-direction: column;
-  gap: var(--pv-space-2);
+  min-height: 0;
 }
-.encode__backend {
+
+.enc-source-head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline);
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--pv-space-2);
-  flex-wrap: wrap;
-  font-size: 0.875rem;
+  gap: 8px;
+  min-height: 36px;
 }
-.encode__backend-name {
+
+.enc-source-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 600;
+  color: var(--text-2);
 }
-.encode__backend-reason {
-  color: var(--pv-text-faint);
-  font-size: 0.8125rem;
+
+.enc-source-icon {
+  color: var(--text-3);
 }
-.encode__backend-devices {
-  color: var(--pv-text-muted);
-  font-size: 0.75rem;
+
+.enc-source-item--selected .enc-source-icon {
+  color: var(--accent);
 }
-.encode__form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-3);
+
+.enc-source-list {
+  flex: 1;
+  overflow-y: auto;
 }
-.encode__label {
-  font-size: 0.8125rem;
-  color: var(--pv-text-muted);
+
+.enc-source-empty {
+  padding: 14px 12px;
+  font-size: 12px;
+  color: var(--text-3);
 }
-.encode__input {
-  background: var(--pv-surface-1);
-  border: 1px solid var(--pv-border-strong);
-  border-radius: var(--pv-radius-sm);
-  color: var(--pv-text);
-  font-size: 0.875rem;
-  padding: var(--pv-space-2) var(--pv-space-3);
-  max-width: 28rem;
+
+.enc-source-item {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline);
+  cursor: pointer;
 }
-.encode__input:focus-visible {
-  outline: 2px solid var(--pv-accent);
-  outline-offset: 2px;
+
+.enc-source-item:hover {
+  background: var(--bg-elevated);
 }
-.encode__row {
-  display: flex;
-  gap: var(--pv-space-3);
-  flex-wrap: wrap;
+
+.enc-source-item--selected {
+  background: var(--bg-selected);
 }
-.encode__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-1);
-}
-.encode__check {
+
+.enc-source-row {
   display: flex;
   align-items: center;
-  gap: var(--pv-space-2);
-  font-size: 0.875rem;
+  justify-content: space-between;
+  gap: 6px;
 }
-.encode__message {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--pv-warning);
+
+.enc-source-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-1);
 }
-.encode__commands {
+
+.enc-open-dir {
+  height: 22px;
+  padding: 0 6px;
+}
+
+.enc-source-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 3px;
+}
+
+.enc-right-col {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--pv-space-2);
+  min-height: 0;
 }
-.encode__commands-head {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--pv-text-muted);
+
+.enc-workbench {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-.encode__command {
+
+.enc-selected-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.enc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  max-width: 600px;
+  gap: 12px 14px;
+}
+
+.enc-preview-row {
+  flex-wrap: wrap;
+}
+
+.enc-opts-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.enc-spec-note {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.enc-preview-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.enc-cmd-box {
   margin: 0;
-  padding: var(--pv-space-2) var(--pv-space-3);
-  background: var(--pv-surface-1);
-  border: 1px solid var(--pv-border-subtle);
-  border-radius: var(--pv-radius-sm);
-  font-size: 0.75rem;
-  overflow-x: auto;
   white-space: pre-wrap;
-  word-break: break-all;
+  max-height: 120px;
+  overflow-y: auto;
 }
-.encode__jobs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-3);
+
+.enc-cmd-empty {
+  font-size: 12px;
 }
-.encode__job {
-  border: 1px solid var(--pv-border-subtle);
-  border-radius: var(--pv-radius-md);
-  padding: var(--pv-space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-2);
-}
-.encode__job-head {
+
+.enc-actions-row {
   display: flex;
   align-items: center;
-  gap: var(--pv-space-2);
+  gap: 12px;
   flex-wrap: wrap;
 }
-.encode__job-id {
-  font-size: 0.8125rem;
+
+.enc-warn-text {
+  font-size: 12px;
+  color: var(--warn);
 }
-.encode__job-encoder {
-  color: var(--pv-text-muted);
-  font-size: 0.75rem;
+
+.enc-muted {
+  color: var(--text-2);
 }
-.encode__job-error {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--pv-danger);
+
+.enc-dock-empty {
+  padding: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.enc-prog-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.enc-prog-pct {
+  font-size: 12px;
+  width: 34px;
+  text-align: right;
+  color: var(--text-2);
+}
+
+.enc-backend-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--hairline);
+}
+
+.enc-backend-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.enc-backend-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.enc-backend-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+@media (max-width: 760px) {
+  .enc-main-split {
+    flex-direction: column;
+  }
+
+  .enc-source-pane {
+    width: 100%;
+    max-height: 180px;
+    border-right: none;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .enc-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

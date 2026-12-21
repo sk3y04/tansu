@@ -1,17 +1,23 @@
 <script setup lang="ts">
-// CollectionsView (M3): named collection sources with a sync button that streams
-// live progress from the collection-sync task over SSE.
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
+import PeEmpty from "../components/PeEmpty.vue";
+import PeIcon from "../components/PeIcon.vue";
+import PeState from "../components/PeState.vue";
+import { useAppState, useViewInspector } from "../composables/useAppState";
+import { useCopy } from "../composables/useCopy";
+import {
+  apiErrorMessage,
+  formatBytes,
+  formatTimestamp,
+  statusColorVar,
+  statusLabel,
+} from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
-import PvBadge from "../components/PvBadge.vue";
-import PvButton from "../components/PvButton.vue";
-import PvEmpty from "../components/PvEmpty.vue";
-import PvPanel from "../components/PvPanel.vue";
-import PvProgress from "../components/PvProgress.vue";
-import PvState from "../components/PvState.vue";
 
-interface Collection {
+useViewInspector();
+
+interface CollectionEntry {
   name: string;
   url: string;
   site?: string;
@@ -21,322 +27,650 @@ interface Collection {
   seenCount?: number;
 }
 
-const collections = ref<Collection[]>([]);
+interface VaultCollection {
+  name: string;
+}
+
+const { refreshVaultSummary } = useAppState();
+const { copiedKey, copy } = useCopy();
+
+const collections = ref<CollectionEntry[]>([]);
+const vaultCollections = ref<VaultCollection[]>([]);
+const vaultRevisions = ref<string[]>([]);
 const loading = ref(true);
 const loadError = ref("");
-const message = ref("");
+const actionError = ref("");
 
-// Add form.
 const newName = ref("");
 const newUrl = ref("");
 const adding = ref(false);
+const selectedName = ref<string | null>(null);
+const deletingName = ref<string | null>(null);
 
-// The single active sync task (one at a time is the common case). Its stream
-// drives the inline progress on the matching card.
 const syncTask = ref<{ name: string; taskId: string } | null>(null);
 const syncTaskId = computed<string | null>(() => syncTask.value?.taskId ?? null);
 const { events, ended } = useJobEvents(syncTaskId);
 
-async function load() {
-  loading.value = true;
-  loadError.value = "";
-  const { response } = await api.GET("/v1/collections");
-  loading.value = false;
-  if (response.ok) {
-    const body = (await response.json()) as { collections?: Collection[] };
-    collections.value = body.collections ?? [];
-  } else {
-    loadError.value = `Could not load collections (${response.status}).`;
+const selected = computed<CollectionEntry | null>(() => {
+  if (selectedName.value) {
+    const match = collections.value.find((c) => c.name === selectedName.value);
+    if (match) return match;
   }
-}
+  return collections.value[0] ?? null;
+});
 
-onMounted(load);
-
-async function add() {
-  const name = newName.value.trim();
-  const url = newUrl.value.trim();
-  if (!name || !url) return;
-  adding.value = true;
-  message.value = "";
-  const res = await api.POST("/v1/collections", { body: { name, url } });
-  adding.value = false;
-  if (!res.response.ok) {
-    const e = res.error as { error?: { message?: string } } | undefined;
-    message.value = e?.error?.message ?? `Add failed (${res.response.status}).`;
-    return;
-  }
-  newName.value = "";
-  newUrl.value = "";
-  await load();
-}
-
-async function remove(name: string) {
-  message.value = "";
-  const res = await api.DELETE("/v1/collections/{name}", { params: { path: { name } } });
-  if (!res.response.ok) {
-    const e = res.error as { error?: { message?: string } } | undefined;
-    message.value = e?.error?.message ?? `Delete failed (${res.response.status}).`;
-  }
-  await load();
-}
-
-function sync(name: string) {
-  message.value = "";
-  void (async () => {
-    const res = await api.POST("/v1/collections/{name}/sync", { params: { path: { name } } });
-    if (!res.response.ok) {
-      const e = res.error as { error?: { message?: string } } | undefined;
-      message.value = e?.error?.message ?? `Sync failed (${res.response.status}).`;
-      return;
-    }
-    const ref = (await res.response.json()) as { jobId?: string };
-    if (ref.jobId) syncTask.value = { name, taskId: ref.jobId };
-  })();
-}
-
-// Derive the live progress view for the active sync task.
 const activeSync = computed(() => {
   if (!syncTask.value) return null;
   const evs = events.value;
-  const last = evs.length ? evs[evs.length - 1] : undefined;
-  const stageEv = [...evs].reverse().find((e) => e.kind === "stage_changed");
+  const last = evs[evs.length - 1];
+  const stageEv = [...evs].reverse().find((e) => e.stage);
   const progEv = [...evs].reverse().find((e) => e.kind === "progress" && e.total);
-  const summaryEv = [...evs].reverse().find((e) => e.kind === "summary" && e.summary);
+  const summaryEv = [...evs].reverse().find((e) => e.kind === "summary");
   return {
     name: syncTask.value.name,
     stage: stageEv?.stage ?? last?.stage ?? "",
     done: ended.value,
+    state: summaryEv?.state ?? (ended.value ? "completed" : "running"),
     summary: summaryEv?.summary,
+    error: summaryEv?.error?.message ?? "",
     progress: progEv ? { written: progEv.written ?? 0, total: progEv.total ?? 0 } : null,
   };
 });
 
-function tone(status?: string): "neutral" | "accent" | "success" | "warning" | "danger" {
-  switch (status) {
-    case "success":
-      return "success";
-    case "failed":
-      return "danger";
-    case "running":
-      return "accent";
-    default:
-      return "neutral";
+watch(ended, (done) => {
+  if (done) {
+    void load();
+    void refreshVaultSummary();
   }
+});
+
+async function load(): Promise<void> {
+  loading.value = collections.value.length === 0;
+  loadError.value = "";
+  const [colRes, vaultColRes] = await Promise.all([
+    api.GET("/v1/collections"),
+    api.GET("/v1/vault/collections"),
+  ]);
+  loading.value = false;
+
+  if (!colRes.response.ok || !colRes.data) {
+    loadError.value = apiErrorMessage(
+      colRes.response.status,
+      colRes.error,
+      `Could not load collections (${colRes.response.status})`,
+    );
+    return;
+  }
+  const body = colRes.data as unknown as { collections?: CollectionEntry[] };
+  collections.value = body.collections ?? [];
+  if (!selectedName.value && collections.value.length > 0) {
+    selectedName.value = collections.value[0].name;
+  }
+
+  if (vaultColRes.response.ok && vaultColRes.data) {
+    const vcBody = vaultColRes.data as unknown as {
+      collections?: VaultCollection[];
+      revisions?: string[];
+    };
+    vaultCollections.value = vcBody.collections ?? [];
+    vaultRevisions.value = vcBody.revisions ?? [];
+  }
+}
+
+onMounted(() => {
+  void load();
+});
+
+async function addCollection(): Promise<void> {
+  const name = newName.value.trim();
+  const url = newUrl.value.trim();
+  if (!name || !url || adding.value) return;
+  adding.value = true;
+  actionError.value = "";
+  const { error, response } = await api.POST("/v1/collections", { body: { name, url } });
+  adding.value = false;
+  if (!response.ok) {
+    actionError.value = apiErrorMessage(response.status, error, `Add failed (${response.status})`);
+    return;
+  }
+  newName.value = "";
+  newUrl.value = "";
+  selectedName.value = name;
+  await load();
+}
+
+async function syncCollection(name: string): Promise<void> {
+  actionError.value = "";
+  selectedName.value = name;
+  const { data, error, response } = await api.POST("/v1/collections/{name}/sync", {
+    params: { path: { name } },
+  });
+  if (!response.ok || !data) {
+    actionError.value = apiErrorMessage(response.status, error, `Sync failed (${response.status})`);
+    return;
+  }
+  const refDto = data as unknown as { jobId?: string };
+  if (refDto.jobId) {
+    syncTask.value = { name, taskId: refDto.jobId };
+  }
+}
+
+async function deleteCollection(name: string): Promise<void> {
+  deletingName.value = name;
+  actionError.value = "";
+  const { error, response } = await api.DELETE("/v1/collections/{name}", {
+    params: { path: { name } },
+  });
+  deletingName.value = null;
+  if (!response.ok) {
+    actionError.value = apiErrorMessage(response.status, error, `Delete failed (${response.status})`);
+    return;
+  }
+  if (selectedName.value === name) selectedName.value = null;
+  await load();
 }
 </script>
 
 <template>
-  <div class="collections">
-    <h2 class="collections__title">
-      Collections
-    </h2>
-    <p
-      v-if="message"
-      class="collections__message"
-      role="status"
-    >
-      {{ message }}
-    </p>
+  <div class="col-root">
+    <Teleport to="#pe-toolbar-controls">
+      <button
+        type="button"
+        class="pe-btn-secondary pe-btn-sm"
+        @click="load"
+      >
+        <PeIcon
+          name="refresh"
+          :size="13"
+        />
+        <span>Refresh</span>
+      </button>
+    </Teleport>
 
+    <!-- Add synced collection strip -->
     <form
-      class="collections__add"
-      @submit.prevent="add"
+      class="col-add-bar"
+      @submit.prevent="addCollection"
     >
-      <label
-        class="collections__label"
-        for="col-name"
-      >Name</label>
       <input
-        id="col-name"
         v-model="newName"
-        class="collections__input"
+        class="pe-input col-name-input"
         type="text"
-        placeholder="my-feed"
         autocomplete="off"
+        placeholder="Collection name"
+        aria-label="Collection name"
       >
-      <label
-        class="collections__label"
-        for="col-url"
-      >Source URL</label>
       <input
-        id="col-url"
         v-model="newUrl"
-        class="collections__input"
+        class="pe-input pe-mono col-url-input"
         type="url"
-        placeholder="https://example.com/feed"
         autocomplete="off"
+        placeholder="https://... (feed, playlist, or profile URL)"
+        aria-label="Collection source URL"
       >
-      <PvButton
+      <button
         type="submit"
-        variant="primary"
-        :disabled="!newName.trim() || !newUrl.trim()"
-        :loading="adding"
+        class="pe-btn-primary"
+        :disabled="!newName.trim() || !newUrl.trim() || adding"
       >
-        Add collection
-      </PvButton>
+        <PeIcon
+          name="plus"
+          :size="14"
+        />
+        <span>{{ adding ? "Adding..." : "Add collection" }}</span>
+      </button>
     </form>
 
-    <PvState
-      v-if="loadError"
-      state="error"
-      :message="loadError"
-      @retry="load"
-    />
-    <PvState
-      v-else-if="loading"
-      state="loading"
-    />
-    <PvEmpty
-      v-else-if="collections.length === 0"
-      title="No collections"
-      hint="Add a source above to sync it on demand."
-    />
-    <PvPanel
-      v-for="c in collections"
-      v-else
-      :key="c.name"
-      :title="c.name"
+    <div
+      v-if="actionError"
+      class="col-alert"
+      role="alert"
     >
-      <template #actions>
-        <PvButton
-          size="sm"
-          :loading="activeSync?.name === c.name && !activeSync.done"
-          @click="sync(c.name)"
-        >
-          Sync
-        </PvButton>
-        <PvButton
-          size="sm"
-          variant="danger"
-          @click="remove(c.name)"
-        >
-          Delete
-        </PvButton>
-      </template>
-      <div class="collections__meta">
-        <a
-          class="collections__url pv-mono"
-          :href="c.url"
-          target="_blank"
-          rel="noreferrer"
-        >{{ c.url }}</a>
-        <PvBadge
-          v-if="c.site"
-          tone="neutral"
-        >
-          {{ c.site }}
-        </PvBadge>
-        <PvBadge :tone="tone(c.lastSyncStatus)">
-          {{ c.lastSyncStatus ?? "never synced" }}
-        </PvBadge>
-        <span
-          v-if="c.seenCount"
-          class="pv-numeric collections__seen"
-        >{{ c.seenCount }} seen</span>
-      </div>
-      <div
-        v-if="activeSync?.name === c.name"
-        class="collections__progress"
-      >
-        <PvProgress
-          v-if="activeSync.progress"
-          :value="activeSync.progress.written"
-          :max="activeSync.progress.total"
+      <span class="col-alert-msg">
+        <PeIcon
+          name="alert"
+          :size="13"
         />
-        <p
-          v-else-if="!activeSync.done"
-          class="collections__stage"
+        <span>{{ actionError }}</span>
+      </span>
+      <button
+        type="button"
+        class="pe-btn-ghost pe-btn-xs"
+        @click="actionError = ''"
+      >
+        <PeIcon
+          name="close"
+          :size="12"
+        />
+        <span>Dismiss</span>
+      </button>
+    </div>
+
+    <div
+      v-if="activeSync"
+      class="col-sync-strip"
+      role="status"
+    >
+      <div class="col-sync-info">
+        <strong>{{ activeSync.name }}</strong>
+        <span :style="{ color: statusColorVar(activeSync.state) }">
+          {{ activeSync.done ? statusLabel(activeSync.state) : (activeSync.stage ? statusLabel(activeSync.stage) : "Syncing") }}
+        </span>
+        <span
+          v-if="activeSync.summary"
+          class="pe-tabular col-muted"
         >
-          {{ activeSync.stage ? `Syncing — ${activeSync.stage}` : "Syncing…" }}
-        </p>
-        <p
-          v-else
-          class="collections__summary"
+          {{ activeSync.summary.done ?? 0 }} new, {{ activeSync.summary.failed ?? 0 }} failed, {{ activeSync.summary.skipped ?? 0 }} skipped
+        </span>
+        <span
+          v-else-if="activeSync.progress"
+          class="pe-tabular col-muted"
         >
-          Synced: {{ activeSync.summary?.done ?? 0 }} new,
-          {{ activeSync.summary?.failed ?? 0 }} failed,
-          {{ activeSync.summary?.skipped ?? 0 }} skipped
-        </p>
+          {{ formatBytes(activeSync.progress.written) }} / {{ formatBytes(activeSync.progress.total) }}
+        </span>
+        <span
+          v-if="activeSync.error"
+          style="color: var(--err)"
+        >{{ activeSync.error }}</span>
       </div>
-    </PvPanel>
+    </div>
+
+    <div class="col-scroll">
+      <PeState
+        v-if="loadError"
+        state="error"
+        :message="loadError"
+        @retry="load"
+      />
+      <PeState
+        v-else-if="loading"
+        state="loading"
+        message="Loading collections..."
+      />
+      <PeEmpty
+        v-else-if="collections.length === 0"
+        icon="collections"
+        title="No synced collections"
+        hint="Add a remote feed or profile URL above to track seen IDs and sync new items into the vault."
+      />
+      <table
+        v-else
+        class="pe-table"
+      >
+        <thead>
+          <tr>
+            <th style="width: 170px">
+              Name
+            </th>
+            <th>Source URL</th>
+            <th style="width: 96px">
+              Site
+            </th>
+            <th
+              class="pe-num-col"
+              style="width: 72px"
+            >
+              Seen
+            </th>
+            <th
+              class="pe-num-col"
+              style="width: 150px"
+            >
+              Last sync
+            </th>
+            <th style="width: 96px">
+              Status
+            </th>
+            <th
+              class="pe-num-col"
+              style="width: 140px"
+            >
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="c in collections"
+            :key="c.name"
+            :class="['col-row', { 'pe-row-selected': selected?.name === c.name }]"
+            @click="selectedName = c.name"
+          >
+            <td class="col-cell-name">
+              {{ c.name }}
+            </td>
+            <td class="pe-mono col-cell-url pe-truncate">
+              {{ c.url }}
+            </td>
+            <td class="col-muted">
+              {{ c.site || "—" }}
+            </td>
+            <td class="pe-num-col">
+              {{ c.seenCount ?? 0 }}
+            </td>
+            <td class="pe-num-col col-muted">
+              {{ formatTimestamp(c.lastSyncAt) }}
+            </td>
+            <td>
+              <span
+                class="pe-status-inline"
+                :style="{ color: statusColorVar(c.lastSyncStatus) }"
+              >
+                <span
+                  class="pe-status-sq"
+                  :style="{ background: statusColorVar(c.lastSyncStatus) }"
+                />
+                <span>{{ c.lastSyncStatus ? statusLabel(c.lastSyncStatus) : "Never synced" }}</span>
+              </span>
+            </td>
+            <td
+              class="pe-num-col"
+              @click.stop
+            >
+              <div class="col-actions">
+                <button
+                  type="button"
+                  class="pe-btn-secondary pe-btn-xs"
+                  :disabled="activeSync?.name === c.name && !activeSync.done"
+                  @click="syncCollection(c.name)"
+                >
+                  <PeIcon
+                    name="refresh"
+                    :size="11"
+                  />
+                  <span>Sync</span>
+                </button>
+                <button
+                  type="button"
+                  class="pe-btn-destructive pe-btn-xs"
+                  :disabled="deletingName === c.name"
+                  @click="deleteCollection(c.name)"
+                >
+                  <PeIcon
+                    name="trash"
+                    :size="11"
+                  />
+                  <span>Delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Read-only vault collections section when present -->
+      <template v-if="vaultCollections.length > 0 || vaultRevisions.length > 0">
+        <div class="col-section-bar">
+          <span>Vault archive collections</span>
+          <span class="pe-tabular col-muted">{{ vaultRevisions.length }} revisions</span>
+        </div>
+        <table class="pe-table">
+          <thead>
+            <tr>
+              <th>Vault collection</th>
+              <th
+                class="pe-num-col"
+                style="width: 120px"
+              >
+                Revisions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="vc in vaultCollections"
+              :key="vc.name"
+            >
+              <td class="pe-mono">
+                {{ vc.name }}
+              </td>
+              <td class="pe-num-col col-muted">
+                {{ vaultRevisions.length }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+    </div>
+
+    <Teleport to="#pe-inspector-content">
+      <div class="pe-insp-body">
+        <template v-if="selected">
+          <div class="pe-insp-header">
+            <span class="pe-insp-header-title">
+              <PeIcon
+                name="collections"
+                :size="14"
+              />
+              <span>{{ selected.name }}</span>
+            </span>
+          </div>
+          <div class="pe-kv-grid col-insp-kv">
+            <span class="pe-kv-k">Site</span>
+            <span class="pe-kv-v">{{ selected.site || "—" }}</span>
+            <span class="pe-kv-k">Seen items</span>
+            <span class="pe-kv-v pe-tabular">{{ selected.seenCount ?? 0 }}</span>
+            <span class="pe-kv-k">Added</span>
+            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.addedAt) }}</span>
+            <span class="pe-kv-k">Last sync</span>
+            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.lastSyncAt) }}</span>
+            <span class="pe-kv-k">Status</span>
+            <span class="pe-kv-v">
+              <span
+                class="pe-status-inline"
+                :style="{ color: statusColorVar(selected.lastSyncStatus) }"
+              >
+                <span
+                  class="pe-status-sq"
+                  :style="{ background: statusColorVar(selected.lastSyncStatus) }"
+                />
+                <span>{{ selected.lastSyncStatus ? statusLabel(selected.lastSyncStatus) : "Never synced" }}</span>
+              </span>
+            </span>
+          </div>
+
+          <div class="pe-form-stack">
+            <div>
+              <div class="pe-label-row">
+                <span
+                  class="pe-label"
+                  style="margin: 0"
+                >Source URL</span>
+                <button
+                  type="button"
+                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'col-url' }]"
+                  @click="copy('col-url', selected.url)"
+                >
+                  <PeIcon
+                    :name="copiedKey === 'col-url' ? 'check' : 'copy'"
+                    :size="11"
+                  />
+                  <span>{{ copiedKey === "col-url" ? "Copied" : "Copy" }}</span>
+                </button>
+              </div>
+              <div class="pe-mono-box">
+                {{ selected.url }}
+              </div>
+            </div>
+
+            <div class="col-insp-actions">
+              <button
+                type="button"
+                class="pe-btn-primary pe-btn-sm"
+                :disabled="activeSync?.name === selected.name && !activeSync.done"
+                @click="syncCollection(selected.name)"
+              >
+                <PeIcon
+                  name="refresh"
+                  :size="13"
+                />
+                <span>Sync now</span>
+              </button>
+              <button
+                type="button"
+                class="pe-btn-destructive pe-btn-sm"
+                @click="deleteCollection(selected.name)"
+              >
+                <PeIcon
+                  name="trash"
+                  :size="13"
+                />
+                <span>Delete</span>
+              </button>
+            </div>
+
+            <div v-if="activeSync?.name === selected.name && events.length">
+              <div class="pe-divider" />
+              <div class="pe-label">
+                Live sync events
+              </div>
+              <div class="pe-mono-box col-insp-log">
+                <div
+                  v-for="(ev, idx) in events.slice(-12)"
+                  :key="ev.sequence ?? idx"
+                >
+                  [{{ ev.kind }}] {{ ev.stage || ev.state || ev.detail || ev.error?.message || "" }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+        <div
+          v-else
+          class="col-muted"
+        >
+          No collection selected.
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.collections {
+.col-root {
   display: flex;
   flex-direction: column;
-  gap: var(--pv-space-4);
-  max-width: 60rem;
+  height: 100%;
+  min-height: 0;
 }
-.collections__title {
-  margin: 0;
-  font-family: var(--pv-font-display);
-  font-size: 1.5rem;
-}
-.collections__message {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--pv-warning);
-}
-.collections__add {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--pv-space-2) var(--pv-space-3);
+
+.col-add-bar {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  gap: 8px;
   align-items: center;
-  padding: var(--pv-space-4);
-  background: var(--pv-bg-elevated);
-  border: 1px solid var(--pv-border-subtle);
-  border-radius: var(--pv-radius-lg);
+  flex-shrink: 0;
 }
-.collections__label {
-  font-size: 0.8125rem;
-  color: var(--pv-text-muted);
+
+.col-name-input {
+  width: 180px;
+  flex-shrink: 0;
 }
-.collections__input {
-  background: var(--pv-surface-1);
-  border: 1px solid var(--pv-border-strong);
-  border-radius: var(--pv-radius-sm);
-  color: var(--pv-text);
-  font-size: 0.875rem;
-  padding: var(--pv-space-2) var(--pv-space-3);
+
+.col-url-input {
+  flex: 1;
+  min-width: 0;
 }
-.collections__input:focus-visible {
-  outline: 2px solid var(--pv-accent);
-  outline-offset: 2px;
+
+.col-alert {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--hairline);
+  border-left: 2px solid var(--err);
+  background: var(--bg-elevated);
+  color: var(--err);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
 }
-.collections__add button {
-  grid-column: 1 / -1;
-  justify-self: start;
+
+.col-alert-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
-.collections__meta {
+
+.col-sync-strip {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-elevated);
+  font-size: 12px;
+}
+
+.col-sync-info {
   display: flex;
   align-items: center;
-  gap: var(--pv-space-3);
+  gap: 10px;
   flex-wrap: wrap;
-  font-size: 0.875rem;
 }
-.collections__url {
-  color: var(--pv-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 26rem;
+
+.col-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
-.collections__seen {
-  color: var(--pv-text-faint);
-  font-size: 0.75rem;
+
+.col-row {
+  cursor: pointer;
 }
-.collections__progress {
-  margin-top: var(--pv-space-3);
+
+.col-cell-name {
+  font-weight: 500;
+}
+
+.col-cell-url {
+  color: var(--text-2);
+  max-width: 340px;
+}
+
+.col-muted {
+  color: var(--text-2);
+}
+
+.col-actions {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.col-section-bar {
+  padding: 8px 16px;
+  margin-top: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-elevated);
   display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-2);
+  justify-content: space-between;
+  align-items: center;
 }
-.collections__stage,
-.collections__summary {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--pv-text-muted);
+
+.col-insp-kv {
+  margin-bottom: 14px;
+}
+
+.col-insp-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.col-insp-log {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  .col-add-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .col-name-input {
+    width: 100%;
+  }
 }
 </style>

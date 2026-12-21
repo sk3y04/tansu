@@ -1,26 +1,35 @@
 <script setup lang="ts">
-// SoulseekView (M4): the slskd control surface — health banner, connection
-// settings (API key write-only), single-flight search, durable download jobs,
-// curated shares and the reconcile watch toggle.
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api } from "../api/client";
-import PvBadge from "../components/PvBadge.vue";
-import PvButton from "../components/PvButton.vue";
-import PvEmpty from "../components/PvEmpty.vue";
-import PvPanel from "../components/PvPanel.vue";
-import PvState from "../components/PvState.vue";
+import PeEmpty from "../components/PeEmpty.vue";
+import PeIcon from "../components/PeIcon.vue";
+import PeSelect from "../components/PeSelect.vue";
+import PeState from "../components/PeState.vue";
+import { useViewInspector } from "../composables/useAppState";
+import { useCopy } from "../composables/useCopy";
+import {
+  apiErrorMessage,
+  formatBytes,
+  formatTimestamp,
+  statusColorVar,
+  statusLabel,
+} from "../composables/useFormat";
 
-interface Health {
+useViewInspector();
+
+interface SoulseekHealth {
   state: string;
   warnings?: string[];
   detail?: string;
 }
-interface Settings {
+
+interface SoulseekSettings {
   baseUrl: string;
   apiKeyConfigured: boolean;
   downloadsRoot?: string;
   enabled: boolean;
 }
+
 interface SearchFile {
   fileId: string;
   username?: string;
@@ -29,13 +38,15 @@ interface SearchFile {
   bitRate?: number;
   extensions?: string;
 }
+
 interface SearchResults {
   query: string;
   elapsedMs?: number;
   coalesced?: boolean;
   files: SearchFile[];
 }
-interface Job {
+
+interface SoulseekJob {
   id: string;
   state: string;
   query?: string;
@@ -44,601 +55,916 @@ interface Job {
   createdAt?: string;
   error?: string;
 }
-interface Share {
+
+interface SoulseekShare {
   name: string;
   directory?: string;
   fileCount?: number;
 }
-interface Watch {
+
+interface SoulseekWatch {
   enabled: boolean;
   intervalSeconds: number;
   lastReconcileAt?: string;
 }
 
-const health = ref<Health | null>(null);
-const healthLoading = ref(true);
+const { copiedKey, copy } = useCopy();
 
-const settings = ref<Settings | null>(null);
+const health = ref<SoulseekHealth | null>(null);
+const settings = ref<SoulseekSettings | null>(null);
 const formBaseUrl = ref("");
-const formEnabled = ref(true);
 const formApiKey = ref("");
+const formDownloadsRoot = ref("");
+const formEnabled = ref(false);
 const savingSettings = ref(false);
 
 const query = ref("");
+const formatFilter = ref("Any");
+const minBitrate = ref("0");
+
+const formatFilterOptions = [
+  { value: "Any", label: "Any format" },
+  { value: "FLAC", label: "FLAC" },
+  { value: "WAV", label: "WAV" },
+  { value: "MP3", label: "MP3" },
+  { value: "OPUS", label: "OPUS" },
+  { value: "OGG", label: "OGG" },
+  { value: "M4A", label: "M4A" },
+];
+
+const minBitrateOptions = [
+  { value: "0", label: "Any bitrate" },
+  { value: "320", label: "320+ kbps" },
+  { value: "900", label: "Lossless (900+)" },
+];
 const searching = ref(false);
-const results = ref<SearchResults | null>(null);
 const searchError = ref("");
+const results = ref<SearchResults | null>(null);
+const selectedFileId = ref<string | null>(null);
 
-const jobs = ref<Job[]>([]);
+const jobs = ref<SoulseekJob[]>([]);
 const jobsLoading = ref(true);
-const cancelling = ref<string | null>(null);
+const cancellingId = ref<string | null>(null);
 
-const shares = ref<Share[]>([]);
-
-const watch = ref<Watch | null>(null);
+const shares = ref<SoulseekShare[]>([]);
+const watchCfg = ref<SoulseekWatch | null>(null);
+const watchEnabled = ref(false);
 const watchInterval = ref(60);
 const savingWatch = ref(false);
 
-const message = ref("");
+const dockTab = ref<"jobs" | "shares" | "watch">("jobs");
+const notice = ref("");
+const errorBanner = ref("");
 
-async function loadHealth() {
-  healthLoading.value = true;
-  const { response } = await api.GET("/v1/soulseek/health");
-  healthLoading.value = false;
-  if (response.ok) health.value = (await response.json()) as Health;
+function extensionOf(f: SearchFile): string {
+  if (f.extensions) return f.extensions.replace(/^\./, "").toUpperCase();
+  const ext = f.filename.split(".").pop() ?? "";
+  return ext.toUpperCase();
 }
 
-async function loadSettings() {
-  const { response } = await api.GET("/v1/soulseek/settings");
-  if (response.ok) {
-    settings.value = (await response.json()) as Settings;
-    formBaseUrl.value = settings.value.baseUrl;
-    formEnabled.value = settings.value.enabled;
+const filteredFiles = computed(() => {
+  const list = results.value?.files ?? [];
+  const minBr = Number(minBitrate.value) || 0;
+  return list.filter((f) => {
+    if (formatFilter.value !== "Any" && extensionOf(f) !== formatFilter.value) {
+      return false;
+    }
+    if (minBr > 0 && (f.bitRate ?? 0) < minBr) {
+      return false;
+    }
+    return true;
+  });
+});
+
+const selectedFile = computed<SearchFile | null>(() => {
+  if (!results.value) return null;
+  if (selectedFileId.value) {
+    const found = results.value.files.find((f) => f.fileId === selectedFileId.value);
+    if (found) return found;
   }
-}
+  return filteredFiles.value[0] ?? null;
+});
 
-async function saveSettings() {
-  savingSettings.value = true;
-  message.value = "";
-  const body: Record<string, unknown> = { baseUrl: formBaseUrl.value.trim(), enabled: formEnabled.value };
-  if (formApiKey.value.trim() !== "") body["apiKey"] = formApiKey.value;
-  const res = await api.PUT("/v1/soulseek/settings", { body });
-  savingSettings.value = false;
-  if (!res.response.ok) {
-    const e = res.error as { error?: { message?: string } } | undefined;
-    message.value = e?.error?.message ?? `Save failed (${res.response.status}).`;
-    return;
-  }
-  formApiKey.value = "";
-  await loadSettings();
-  await loadHealth();
-}
-
-async function search() {
-  const q = query.value.trim();
-  if (!q) return;
-  searching.value = true;
-  searchError.value = "";
-  const res = await api.POST("/v1/soulseek/search", { body: { query: q } });
-  searching.value = false;
-  if (!res.response.ok) {
-    const e = res.error as { error?: { message?: string } } | undefined;
-    searchError.value = e?.error?.message ?? `Search failed (${res.response.status}).`;
-    results.value = null;
-    return;
-  }
-  results.value = (await res.response.json()) as SearchResults;
-}
-
-async function loadJobs() {
-  jobsLoading.value = true;
-  const { response } = await api.GET("/v1/soulseek/jobs");
+async function loadAll(): Promise<void> {
+  jobsLoading.value = jobs.value.length === 0;
+  const [hRes, sRes, jRes, shRes, wRes] = await Promise.all([
+    api.GET("/v1/soulseek/health"),
+    api.GET("/v1/soulseek/settings"),
+    api.GET("/v1/soulseek/jobs"),
+    api.GET("/v1/soulseek/shares"),
+    api.GET("/v1/soulseek/watch"),
+  ]);
   jobsLoading.value = false;
-  if (response.ok) {
-    const body = (await response.json()) as { jobs?: Job[] };
-    jobs.value = body.jobs ?? [];
+
+  if (hRes.response.ok && hRes.data) {
+    health.value = hRes.data as unknown as SoulseekHealth;
   }
-}
-
-async function cancelJob(id: string) {
-  cancelling.value = id;
-  const res = await api.POST("/v1/soulseek/jobs/{id}/cancel", { params: { path: { id } } });
-  cancelling.value = null;
-  if (!res.response.ok) {
-    const e = res.error as { error?: { message?: string } } | undefined;
-    message.value = e?.error?.message ?? `Cancel failed (${res.response.status}).`;
+  if (sRes.response.ok && sRes.data) {
+    const s = sRes.data as unknown as SoulseekSettings;
+    settings.value = s;
+    formBaseUrl.value = s.baseUrl ?? "";
+    formDownloadsRoot.value = s.downloadsRoot ?? "";
+    formEnabled.value = Boolean(s.enabled);
   }
-  await loadJobs();
-}
-
-async function loadShares() {
-  const { response } = await api.GET("/v1/soulseek/shares");
-  if (response.ok) {
-    const body = (await response.json()) as { shares?: Share[] };
-    shares.value = body.shares ?? [];
+  if (jRes.response.ok && jRes.data) {
+    const jb = jRes.data as unknown as { jobs?: SoulseekJob[] };
+    jobs.value = jb.jobs ?? [];
   }
-}
-
-async function loadWatch() {
-  const { response } = await api.GET("/v1/soulseek/watch");
-  if (response.ok) {
-    watch.value = (await response.json()) as Watch;
-    watchInterval.value = watch.value.intervalSeconds;
+  if (shRes.response.ok && shRes.data) {
+    const sh = shRes.data as unknown as { shares?: SoulseekShare[] };
+    shares.value = sh.shares ?? [];
   }
-}
-
-async function saveWatch() {
-  savingWatch.value = true;
-  const res = await api.PUT("/v1/soulseek/watch", { body: { enabled: watch.value?.enabled ?? false, intervalSeconds: watchInterval.value } });
-  savingWatch.value = false;
-  if (!res.response.ok) {
-    const e = res.error as { error?: { message?: string } } | undefined;
-    message.value = e?.error?.message ?? `Watch save failed (${res.response.status}).`;
+  if (wRes.response.ok && wRes.data) {
+    const w = wRes.data as unknown as SoulseekWatch;
+    watchCfg.value = w;
+    watchEnabled.value = Boolean(w.enabled);
+    watchInterval.value = w.intervalSeconds || 60;
   }
-  await loadWatch();
-}
-
-function toggleWatch() {
-  if (watch.value) watch.value.enabled = !watch.value.enabled;
-}
-
-function healthTone(state?: string): "neutral" | "accent" | "success" | "warning" | "danger" {
-  switch (state) {
-    case "reachable":
-      return "success";
-    case "disconnected":
-      return "warning";
-    case "unreachable":
-    case "auth_error":
-      return "danger";
-    default:
-      return "neutral";
-  }
-}
-
-function jobTone(state?: string): "neutral" | "accent" | "success" | "warning" | "danger" {
-  switch (state) {
-    case "completed":
-      return "success";
-    case "failed":
-    case "import_failed":
-      return "danger";
-    case "downloading":
-    case "enqueuing":
-      return "accent";
-    case "interrupted":
-      return "warning";
-    default:
-      return "neutral";
-  }
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 onMounted(() => {
-  void loadHealth();
-  void loadSettings();
-  void loadJobs();
-  void loadShares();
-  void loadWatch();
+  void loadAll();
 });
+
+async function runSearch(): Promise<void> {
+  const q = query.value.trim();
+  if (!q || searching.value) return;
+  searching.value = true;
+  searchError.value = "";
+  const { data, error, response } = await api.POST("/v1/soulseek/search", {
+    body: { query: q },
+  });
+  searching.value = false;
+  if (!response.ok || !data) {
+    searchError.value = apiErrorMessage(response.status, error, `Search failed (${response.status})`);
+    results.value = null;
+    return;
+  }
+  results.value = data as unknown as SearchResults;
+  selectedFileId.value = results.value.files[0]?.fileId ?? null;
+}
+
+async function saveSettings(): Promise<void> {
+  savingSettings.value = true;
+  errorBanner.value = "";
+  notice.value = "";
+  const body: { baseUrl?: string; apiKey?: string; downloadsRoot?: string; enabled?: boolean } = {
+    baseUrl: formBaseUrl.value.trim(),
+    downloadsRoot: formDownloadsRoot.value.trim(),
+    enabled: formEnabled.value,
+  };
+  if (formApiKey.value.trim() !== "") {
+    body.apiKey = formApiKey.value;
+  }
+  const { error, response } = await api.PUT("/v1/soulseek/settings", { body });
+  savingSettings.value = false;
+  if (!response.ok) {
+    errorBanner.value = apiErrorMessage(response.status, error, `Save failed (${response.status})`);
+    return;
+  }
+  formApiKey.value = "";
+  notice.value = "Saved slskd connection settings.";
+  await loadAll();
+}
+
+async function cancelJob(id: string): Promise<void> {
+  cancellingId.value = id;
+  errorBanner.value = "";
+  const { error, response } = await api.POST("/v1/soulseek/jobs/{id}/cancel", {
+    params: { path: { id } },
+  });
+  cancellingId.value = null;
+  if (!response.ok) {
+    errorBanner.value = apiErrorMessage(response.status, error, `Cancel failed (${response.status})`);
+    return;
+  }
+  await loadAll();
+}
+
+async function saveWatch(): Promise<void> {
+  savingWatch.value = true;
+  errorBanner.value = "";
+  notice.value = "";
+  const { error, response } = await api.PUT("/v1/soulseek/watch", {
+    body: { enabled: watchEnabled.value, intervalSeconds: Number(watchInterval.value) },
+  });
+  savingWatch.value = false;
+  if (!response.ok) {
+    errorBanner.value = apiErrorMessage(
+      response.status,
+      error,
+      `Watch save failed (${response.status})`,
+    );
+    return;
+  }
+  notice.value = "Updated Soulseek reconcile watch settings.";
+  await loadAll();
+}
 </script>
 
 <template>
-  <div class="slsk">
-    <h2 class="slsk__title">
-      Soulseek
-    </h2>
+  <div class="slsk-root">
+    <Teleport to="#pe-toolbar-controls">
+      <div
+        v-if="health"
+        class="slsk-health-bar"
+      >
+        <span
+          class="slsk-health-sq"
+          :style="{ background: statusColorVar(health.state) }"
+        />
+        <span :style="{ color: statusColorVar(health.state) }">
+          slskd: {{ statusLabel(health.state) }}
+        </span>
+        <span
+          v-if="health.detail"
+          class="slsk-muted pe-truncate"
+          style="max-width: 240px"
+        >{{ health.detail }}</span>
+      </div>
+      <button
+        type="button"
+        class="pe-btn-secondary pe-btn-sm"
+        @click="loadAll"
+      >
+        <PeIcon
+          name="refresh"
+          :size="13"
+        />
+        <span>Refresh</span>
+      </button>
+    </Teleport>
+
+    <!-- Search & filter strip -->
+    <form
+      class="slsk-filter-bar"
+      @submit.prevent="runSearch"
+    >
+      <div class="pe-search-wrap slsk-query-input">
+        <PeIcon
+          name="search"
+          :size="13"
+          class="pe-search-icon"
+        />
+        <input
+          v-model="query"
+          class="pe-input pe-input-sm"
+          type="text"
+          placeholder="Search Soulseek..."
+          aria-label="Search Soulseek"
+        >
+        <button
+          v-if="query"
+          type="button"
+          class="pe-search-clear"
+          aria-label="Clear query"
+          @click="query = ''"
+        >
+          <PeIcon
+            name="close"
+            :size="12"
+          />
+        </button>
+      </div>
+      <button
+        type="submit"
+        class="pe-btn-primary pe-btn-sm"
+        :disabled="!query.trim() || searching"
+      >
+        <PeIcon
+          name="search"
+          :size="13"
+        />
+        <span>{{ searching ? "Searching..." : "Search" }}</span>
+      </button>
+      <div style="width: 112px">
+        <PeSelect
+          v-model="formatFilter"
+          :options="formatFilterOptions"
+          size="sm"
+          aria-label="Filter by format"
+        />
+      </div>
+      <div style="width: 136px">
+        <PeSelect
+          v-model="minBitrate"
+          :options="minBitrateOptions"
+          size="sm"
+          aria-label="Minimum bitrate"
+        />
+      </div>
+      <span
+        v-if="results"
+        class="pe-tabular slsk-meta-note"
+      >
+        {{ filteredFiles.length }} of {{ results.files.length }} files
+        <template v-if="results.elapsedMs"> ({{ results.elapsedMs }} ms)</template>
+        <template v-if="results.coalesced"> coalesced</template>
+      </span>
+    </form>
 
     <div
-      v-if="health"
-      class="slsk__health"
+      v-if="errorBanner || searchError || notice"
+      :class="['slsk-strip', { 'slsk-strip--err': Boolean(errorBanner || searchError) }]"
       role="status"
     >
-      <PvBadge :tone="healthTone(health.state)">
-        {{ health.state }}
-      </PvBadge>
-      <span
-        v-if="health.detail"
-        class="slsk__health-detail"
-      >{{ health.detail }}</span>
-      <ul
-        v-if="health.warnings && health.warnings.length"
-        class="slsk__warnings"
+      <span class="slsk-strip-msg">
+        <PeIcon
+          :name="errorBanner || searchError ? 'alert' : 'check'"
+          :size="13"
+        />
+        <span>{{ errorBanner || searchError || notice }}</span>
+      </span>
+      <button
+        type="button"
+        class="pe-btn-ghost pe-btn-xs"
+        @click="errorBanner = ''; searchError = ''; notice = ''"
       >
-        <li
-          v-for="(w, i) in health.warnings"
-          :key="i"
-        >
-          {{ w }}
-        </li>
-      </ul>
+        <PeIcon
+          name="close"
+          :size="12"
+        />
+        <span>Dismiss</span>
+      </button>
     </div>
-    <PvState
-      v-else-if="healthLoading"
-      state="loading"
-    />
 
-    <p
-      v-if="message"
-      class="slsk__message"
-      role="status"
-    >
-      {{ message }}
-    </p>
-
-    <PvPanel title="Connection">
-      <form
-        class="slsk__settings"
-        @submit.prevent="saveSettings"
-      >
-        <label
-          class="slsk__label"
-          for="slsk-url"
-        >Base URL</label>
-        <input
-          id="slsk-url"
-          v-model="formBaseUrl"
-          class="slsk__input"
-          type="url"
-          placeholder="http://127.0.0.1:5030"
-        >
-        <label
-          class="slsk__label"
-          for="slsk-key"
-        >API key</label>
-        <input
-          id="slsk-key"
-          v-model="formApiKey"
-          class="slsk__input"
-          :type="formApiKey ? 'text' : 'password'"
-          :placeholder="settings && settings.apiKeyConfigured ? '•••••• (stored; type to replace)' : 'not set'"
-          autocomplete="off"
-        >
-        <label class="slsk__toggle">
-          <input
-            v-model="formEnabled"
-            type="checkbox"
-          >
-          Enabled
-        </label>
-        <PvButton
-          type="submit"
-          variant="primary"
-          :loading="savingSettings"
-        >
-          Save
-        </PvButton>
-      </form>
-    </PvPanel>
-
-    <PvPanel title="Search">
-      <form
-        class="slsk__search"
-        @submit.prevent="search"
-      >
-        <label
-          class="slsk__sr"
-          for="slsk-q"
-        >Search query</label>
-        <input
-          id="slsk-q"
-          v-model="query"
-          class="slsk__input"
-          type="search"
-          placeholder="Search for files…"
-        >
-        <PvButton
-          type="submit"
-          :loading="searching"
-        >
-          Search
-        </PvButton>
-      </form>
-      <p
-        v-if="searchError"
-        class="slsk__error"
-      >
-        {{ searchError }}
-      </p>
-      <p
-        v-else-if="results"
-        class="slsk__results-meta"
-      >
-        {{ results.files.length }} file(s)
-        <template v-if="results.elapsedMs">
-          in {{ results.elapsedMs }} ms
-        </template>
-        <span
-          v-if="results.coalesced"
-          class="slsk__coalesced"
-        >(coalesced)</span>
-      </p>
-      <ul
-        v-if="results && results.files.length"
-        class="slsk__results"
-      >
-        <li
-          v-for="f in results.files"
-          :key="f.fileId"
-          class="slsk__result"
-        >
-          <span class="slsk__result-name">{{ f.filename }}</span>
-          <span
-            v-if="f.username"
-            class="slsk__result-peer"
-          >@{{ f.username }}</span>
-          <span class="pv-numeric slsk__result-size">{{ formatBytes(f.size) }}</span>
-        </li>
-      </ul>
-    </PvPanel>
-
-    <PvPanel title="Jobs">
-      <PvState
-        v-if="jobsLoading"
-        state="loading"
+    <!-- Search Results Table -->
+    <div class="slsk-results-pane">
+      <PeEmpty
+        v-if="!results"
+        icon="soulseek"
+        title="Search Soulseek via slskd"
+        hint="Configure slskd in the right inspector and run a search above. Direct transfer enqueueing from search is currently available via the provenance soulseek CLI."
       />
-      <PvEmpty
-        v-else-if="jobs.length === 0"
-        title="No download jobs"
-        hint="Enqueued Soulseek downloads appear here."
+      <PeEmpty
+        v-else-if="filteredFiles.length === 0"
+        icon="search"
+        title="No matching files"
+        hint="Try widening your query or clearing format and bitrate filters."
       />
-      <ul
+      <table
         v-else
-        class="slsk__jobs"
+        class="pe-table"
       >
-        <li
-          v-for="j in jobs"
-          :key="j.id"
-          class="slsk__job"
-        >
-          <div class="slsk__job-head">
-            <span class="slsk__job-query">{{ j.query || j.id }}</span>
-            <PvBadge :tone="jobTone(j.state)">
-              {{ j.state }}
-            </PvBadge>
-            <span
-              v-if="j.fileCount"
-              class="pv-numeric slsk__job-files"
-            >{{ j.fileCount }} file(s)</span>
-            <span
-              v-if="j.bytesTotal"
-              class="pv-numeric slsk__job-bytes"
-            >{{ formatBytes(j.bytesTotal) }}</span>
-          </div>
-          <p
-            v-if="j.error"
-            class="slsk__job-error"
+        <thead>
+          <tr>
+            <th>Filename</th>
+            <th style="width: 140px">
+              User
+            </th>
+            <th
+              class="pe-num-col"
+              style="width: 164px"
+            >
+              Size (bytes)
+            </th>
+            <th style="width: 82px">
+              Format
+            </th>
+            <th
+              class="pe-num-col"
+              style="width: 100px"
+            >
+              Bitrate
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="f in filteredFiles"
+            :key="f.fileId"
+            :class="['slsk-row', { 'pe-row-selected': selectedFile?.fileId === f.fileId }]"
+            @click="selectedFileId = f.fileId"
           >
-            {{ j.error }}
-          </p>
-          <PvButton
-            size="sm"
-            variant="danger"
-            :loading="cancelling === j.id"
-            @click="cancelJob(j.id)"
-          >
-            Cancel
-          </PvButton>
-        </li>
-      </ul>
-    </PvPanel>
+            <td class="pe-mono slsk-cell-file pe-truncate">
+              {{ f.filename }}
+            </td>
+            <td>{{ f.username || "—" }}</td>
+            <td class="pe-num-col">
+              <span>{{ formatBytes(f.size) }}</span>
+              <span class="slsk-bytes-raw"> ({{ f.size.toLocaleString() }})</span>
+            </td>
+            <td class="slsk-muted">
+              {{ extensionOf(f) || "—" }}
+            </td>
+            <td class="pe-num-col slsk-muted">
+              {{ f.bitRate ? `${f.bitRate} kbps` : "—" }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-    <PvPanel title="Shares">
-      <PvEmpty
-        v-if="shares.length === 0"
-        title="No curated shares"
-        hint="Shares configured for slskd appear here."
-      />
-      <ul
-        v-else
-        class="slsk__shares"
-      >
-        <li
-          v-for="s in shares"
-          :key="s.name"
-        >
-          {{ s.name }}
-          <span
-            v-if="s.fileCount"
-            class="pv-numeric slsk__share-count"
-          >{{ s.fileCount }} file(s)</span>
-        </li>
-      </ul>
-    </PvPanel>
-
-    <PvPanel title="Watch">
-      <div class="slsk__watch">
-        <label class="slsk__toggle">
-          <input
-            type="checkbox"
-            :checked="watch?.enabled ?? false"
-            @change="toggleWatch"
+    <!-- Docked Bottom Tabbed Pane (240px): Jobs / Curated Shares / Reconcile Watch -->
+    <div class="pe-dock">
+      <div class="pe-dock-bar">
+        <div class="pe-dock-tabs">
+          <button
+            type="button"
+            :class="['pe-tab', { 'pe-tab-active': dockTab === 'jobs' }]"
+            @click="dockTab = 'jobs'"
           >
-          Reconcile watch
-        </label>
-        <label
-          class="slsk__label"
-          for="slsk-interval"
-        >Interval (s)</label>
-        <input
-          id="slsk-interval"
-          v-model.number="watchInterval"
-          class="slsk__input slsk__input--sm"
-          type="number"
-          min="10"
-        >
-        <PvButton
-          size="sm"
-          :loading="savingWatch"
-          @click="saveWatch"
-        >
-          Save
-        </PvButton>
+            <PeIcon
+              name="jobs"
+              :size="13"
+            />
+            <span>Jobs</span>
+            <span class="pe-tab-count">{{ jobs.length }}</span>
+          </button>
+          <button
+            type="button"
+            :class="['pe-tab', { 'pe-tab-active': dockTab === 'shares' }]"
+            @click="dockTab = 'shares'"
+          >
+            <PeIcon
+              name="folder"
+              :size="13"
+            />
+            <span>Curated shares</span>
+            <span class="pe-tab-count">{{ shares.length }}</span>
+          </button>
+          <button
+            type="button"
+            :class="['pe-tab', { 'pe-tab-active': dockTab === 'watch' }]"
+            @click="dockTab = 'watch'"
+          >
+            <PeIcon
+              name="watches"
+              :size="13"
+            />
+            <span>Reconcile watch</span>
+          </button>
+        </div>
       </div>
-    </PvPanel>
+
+      <div class="pe-dock-body">
+        <!-- Jobs Tab -->
+        <template v-if="dockTab === 'jobs'">
+          <PeState
+            v-if="jobsLoading"
+            state="loading"
+            message="Loading Soulseek jobs..."
+          />
+          <div
+            v-else-if="jobs.length === 0"
+            class="slsk-dock-empty"
+          >
+            No durable Soulseek download jobs recorded.
+          </div>
+          <table
+            v-else
+            class="pe-table"
+          >
+            <thead>
+              <tr>
+                <th style="width: 150px">
+                  Job ID
+                </th>
+                <th>Query</th>
+                <th
+                  class="pe-num-col"
+                  style="width: 72px"
+                >
+                  Files
+                </th>
+                <th
+                  class="pe-num-col"
+                  style="width: 96px"
+                >
+                  Size
+                </th>
+                <th style="width: 108px">
+                  State
+                </th>
+                <th
+                  class="pe-num-col"
+                  style="width: 148px"
+                >
+                  Created
+                </th>
+                <th
+                  class="pe-num-col"
+                  style="width: 84px"
+                >
+                  Action
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="j in jobs"
+                :key="j.id"
+              >
+                <td class="pe-mono slsk-muted pe-truncate">
+                  {{ j.id }}
+                </td>
+                <td class="pe-truncate">
+                  {{ j.query || "—" }}
+                </td>
+                <td class="pe-num-col">
+                  {{ j.fileCount ?? 0 }}
+                </td>
+                <td class="pe-num-col">
+                  {{ formatBytes(j.bytesTotal) }}
+                </td>
+                <td>
+                  <span
+                    class="pe-status-inline"
+                    :style="{ color: statusColorVar(j.state) }"
+                  >
+                    <span
+                      class="pe-status-sq"
+                      :style="{ background: statusColorVar(j.state) }"
+                    />
+                    <span>{{ statusLabel(j.state) }}</span>
+                  </span>
+                </td>
+                <td class="pe-num-col slsk-muted">
+                  {{ formatTimestamp(j.createdAt) }}
+                </td>
+                <td class="pe-num-col">
+                  <button
+                    type="button"
+                    class="pe-btn-destructive pe-btn-xs"
+                    :disabled="cancellingId === j.id"
+                    @click="cancelJob(j.id)"
+                  >
+                    <PeIcon
+                      name="ban"
+                      :size="11"
+                    />
+                    <span>Cancel</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
+
+        <!-- Curated Shares Tab -->
+        <template v-else-if="dockTab === 'shares'">
+          <div
+            v-if="shares.length === 0"
+            class="slsk-dock-empty"
+          >
+            No curated Soulseek shares configured.
+          </div>
+          <table
+            v-else
+            class="pe-table"
+          >
+            <thead>
+              <tr>
+                <th>Alias folder</th>
+                <th>Rule ID</th>
+                <th
+                  class="pe-num-col"
+                  style="width: 90px"
+                >
+                  Files
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="sh in shares"
+                :key="sh.name + (sh.directory ?? '')"
+              >
+                <td style="font-weight: 500">
+                  {{ sh.name }}
+                </td>
+                <td class="pe-mono slsk-muted">
+                  {{ sh.directory || "—" }}
+                </td>
+                <td class="pe-num-col">
+                  {{ sh.fileCount ?? 0 }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
+
+        <!-- Reconcile Watch Tab -->
+        <div
+          v-else
+          class="slsk-watch-pad"
+        >
+          <div class="slsk-watch-row">
+            <label class="pe-switch-row">
+              <input
+                v-model="watchEnabled"
+                type="checkbox"
+                role="switch"
+                class="pe-switch"
+              >
+              <span>Enable reconcile watch</span>
+            </label>
+            <div class="slsk-watch-interval">
+              <label
+                class="pe-label"
+                for="slsk-interval"
+                style="margin: 0"
+              >Interval (seconds)</label>
+              <input
+                id="slsk-interval"
+                v-model.number="watchInterval"
+                class="pe-input pe-input-sm pe-tabular"
+                style="width: 88px"
+                type="number"
+                min="10"
+              >
+            </div>
+            <button
+              type="button"
+              class="pe-btn-primary pe-btn-sm"
+              :disabled="savingWatch"
+              @click="saveWatch"
+            >
+              <PeIcon
+                name="save"
+                :size="13"
+              />
+              <span>{{ savingWatch ? "Saving..." : "Save" }}</span>
+            </button>
+          </div>
+          <div
+            v-if="watchCfg?.lastReconcileAt"
+            class="slsk-muted pe-tabular"
+            style="font-size: 12px; margin-top: 10px"
+          >
+            Last reconcile: {{ formatTimestamp(watchCfg.lastReconcileAt) }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Contextual Right Inspector: slskd Connection + Selected Search Result -->
+    <Teleport to="#pe-inspector-content">
+      <div class="pe-insp-body">
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="soulseek"
+              :size="14"
+            />
+            <span>slskd connection</span>
+          </span>
+        </div>
+        <form
+          class="pe-form-stack"
+          @submit.prevent="saveSettings"
+        >
+          <div>
+            <label
+              class="pe-label"
+              for="slsk-base-url"
+            >Base URL</label>
+            <input
+              id="slsk-base-url"
+              v-model="formBaseUrl"
+              class="pe-input pe-mono"
+              type="url"
+              placeholder="http://127.0.0.1:5030"
+            >
+          </div>
+          <div>
+            <label
+              class="pe-label"
+              for="slsk-api-key"
+            >API key (write-only)</label>
+            <input
+              id="slsk-api-key"
+              v-model="formApiKey"
+              class="pe-input pe-mono"
+              type="password"
+              autocomplete="off"
+              :placeholder="settings?.apiKeyConfigured ? 'Stored (type to replace)' : 'Not configured'"
+            >
+          </div>
+          <div>
+            <label
+              class="pe-label"
+              for="slsk-dl-root"
+            >slskd downloads root</label>
+            <input
+              id="slsk-dl-root"
+              v-model="formDownloadsRoot"
+              class="pe-input pe-mono"
+              type="text"
+              placeholder="/downloads"
+            >
+          </div>
+          <label class="pe-switch-row">
+            <input
+              v-model="formEnabled"
+              type="checkbox"
+              role="switch"
+              class="pe-switch"
+            >
+            <span :class="['pe-switch-label', { 'pe-switch-label--on': formEnabled }]">
+              {{ formEnabled ? "Enabled" : "Disabled" }}
+            </span>
+          </label>
+          <div>
+            <button
+              type="submit"
+              class="pe-btn-primary pe-btn-sm"
+              :disabled="savingSettings"
+            >
+              <PeIcon
+                name="save"
+                :size="13"
+              />
+              <span>{{ savingSettings ? "Saving..." : "Save connection" }}</span>
+            </button>
+          </div>
+        </form>
+
+        <div
+          v-if="health?.warnings?.length"
+          class="slsk-insp-section"
+        >
+          <div class="pe-label">
+            Health warnings
+          </div>
+          <div
+            v-for="(w, idx) in health.warnings"
+            :key="idx"
+            class="slsk-warn-line"
+          >
+            {{ w }}
+          </div>
+        </div>
+
+        <div
+          v-if="selectedFile"
+          class="slsk-insp-section"
+        >
+          <div class="pe-label">
+            Selected search result
+          </div>
+          <div
+            class="pe-kv-grid"
+            style="margin-bottom: 10px"
+          >
+            <span class="pe-kv-k">User</span>
+            <span class="pe-kv-v">{{ selectedFile.username || "—" }}</span>
+            <span class="pe-kv-k">Size</span>
+            <span class="pe-kv-v pe-tabular">{{ formatBytes(selectedFile.size) }}</span>
+            <span class="pe-kv-k">Format</span>
+            <span class="pe-kv-v">{{ extensionOf(selectedFile) || "—" }}</span>
+            <span class="pe-kv-k">Bitrate</span>
+            <span class="pe-kv-v pe-tabular">
+              {{ selectedFile.bitRate ? `${selectedFile.bitRate} kbps` : "—" }}
+            </span>
+          </div>
+          <div class="pe-label-row">
+            <span
+              class="pe-label"
+              style="margin: 0"
+            >Remote path</span>
+            <button
+              type="button"
+              :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'slsk-path' }]"
+              @click="copy('slsk-path', selectedFile.filename)"
+            >
+              <PeIcon
+                :name="copiedKey === 'slsk-path' ? 'check' : 'copy'"
+                :size="11"
+              />
+              <span>{{ copiedKey === "slsk-path" ? "Copied" : "Copy" }}</span>
+            </button>
+          </div>
+          <div class="pe-mono-box">
+            {{ selectedFile.filename }}
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.slsk {
+.slsk-root {
   display: flex;
   flex-direction: column;
-  gap: var(--pv-space-4);
-  max-width: 64rem;
+  height: 100%;
+  min-height: 0;
 }
-.slsk__title {
-  margin: 0;
-  font-family: var(--pv-font-display);
-  font-size: 1.5rem;
-}
-.slsk__health {
-  display: flex;
+
+.slsk-health-bar {
+  display: inline-flex;
   align-items: center;
-  gap: var(--pv-space-3);
+  gap: 6px;
+  font-size: 12px;
+}
+
+.slsk-health-sq {
+  width: 6px;
+  height: 6px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.slsk-filter-bar {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
   flex-wrap: wrap;
-  padding: var(--pv-space-3) var(--pv-space-4);
-  border: 1px solid var(--pv-border-subtle);
-  border-radius: var(--pv-radius-lg);
-  background: var(--pv-bg-elevated);
-}
-.slsk__health-detail {
-  font-size: 0.875rem;
-  color: var(--pv-text-muted);
-}
-.slsk__warnings {
-  flex-basis: 100%;
-  margin: 0;
-  padding-left: var(--pv-space-4);
-  font-size: 0.8125rem;
-  color: var(--pv-warning);
-}
-.slsk__message {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--pv-warning);
-}
-.slsk__settings,
-.slsk__search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-2);
-}
-.slsk__search {
-  flex-direction: row;
+  gap: 8px;
   align-items: center;
+  flex-shrink: 0;
 }
-.slsk__label {
-  font-size: 0.8125rem;
-  color: var(--pv-text-muted);
+
+.slsk-query-input {
+  width: 240px;
 }
-.slsk__sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+
+.slsk-meta-note {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-left: auto;
 }
-.slsk__input {
-  background: var(--pv-surface-1);
-  border: 1px solid var(--pv-border-strong);
-  border-radius: var(--pv-radius-sm);
-  color: var(--pv-text);
-  font-size: 0.875rem;
-  padding: var(--pv-space-2) var(--pv-space-3);
+
+.slsk-strip {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--hairline);
+  border-left: 2px solid var(--ok);
+  background: var(--bg-elevated);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  flex-shrink: 0;
 }
-.slsk__search .slsk__input {
+
+.slsk-strip-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.slsk-strip--err {
+  border-left-color: var(--err);
+  color: var(--err);
+}
+
+.slsk-results-pane {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
-.slsk__input--sm {
-  width: 6rem;
+
+.slsk-row {
+  cursor: pointer;
 }
-.slsk__input:focus-visible {
-  outline: 2px solid var(--pv-accent);
-  outline-offset: 2px;
+
+.slsk-cell-file {
+  max-width: 380px;
 }
-.slsk__toggle {
+
+.slsk-muted {
+  color: var(--text-2);
+}
+
+.slsk-bytes-raw {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.slsk-dock-empty {
+  padding: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.slsk-watch-pad {
+  padding: 14px;
+}
+
+.slsk-watch-row {
   display: flex;
   align-items: center;
-  gap: var(--pv-space-2);
-  font-size: 0.875rem;
-}
-.slsk__error {
-  margin: var(--pv-space-3) 0 0;
-  font-size: 0.875rem;
-  color: var(--pv-danger);
-}
-.slsk__results-meta {
-  margin: var(--pv-space-3) 0 0;
-  font-size: 0.8125rem;
-  color: var(--pv-text-muted);
-}
-.slsk__coalesced {
-  color: var(--pv-accent);
-}
-.slsk__results,
-.slsk__jobs,
-.slsk__shares {
-  list-style: none;
-  margin: var(--pv-space-3) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pv-space-2);
-  font-size: 0.875rem;
-}
-.slsk__result,
-.slsk__job {
-  display: flex;
-  align-items: center;
-  gap: var(--pv-space-2);
+  gap: 16px;
   flex-wrap: wrap;
 }
-.slsk__result-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 24rem;
-}
-.slsk__result-peer,
-.slsk__result-size {
-  color: var(--pv-text-faint);
-  font-size: 0.75rem;
-}
-.slsk__job-head {
-  display: flex;
+
+.slsk-watch-interval {
+  display: inline-flex;
   align-items: center;
-  gap: var(--pv-space-2);
-  flex-wrap: wrap;
-  flex: 1;
+  gap: 8px;
 }
-.slsk__job-query {
-  font-weight: 500;
+
+.slsk-insp-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
 }
-.slsk__job-files,
-.slsk__job-bytes {
-  color: var(--pv-text-faint);
-  font-size: 0.75rem;
-}
-.slsk__job-error {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--pv-danger);
-}
-.slsk__share-count {
-  color: var(--pv-text-faint);
-  font-size: 0.75rem;
-}
-.slsk__watch {
-  display: flex;
-  align-items: center;
-  gap: var(--pv-space-3);
-  flex-wrap: wrap;
+
+.slsk-warn-line {
+  font-size: 12px;
+  color: var(--warn);
+  margin-bottom: 4px;
 }
 </style>

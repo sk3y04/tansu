@@ -1,305 +1,128 @@
-# Provenance Web Design System
+# Provenance Engine Web UI Design System
 
-## Product character
+## 1. Product Architecture & Character
 
-Provenance is a serious media extraction, collection, and archival instrument. It should feel like a precision workstation with an expressive visual identity—not a generic SaaS template, social-media clone, cyberpunk game HUD, or terminal cosplay.
+`provenance-engine` is a self-hosted media capture, archival, and verification workstation embedded in a single Go binary (`provenance serve`). Its interface is a **matte native-desktop workstation** modeled after utilitarian desktop tools (dense tables, crisp 1px hairlines, docked detail panes, collapsible inspector, keyboard command palette)—never a marketing site, SaaS dashboard, or decorative terminal.
 
-Design attributes:
+Core principles:
 
-- Dark-first, precise, layered, and technically credible.
-- Artistic through composition, typography, restrained texture, and extractor-specific color.
-- Dense where useful, but never cramped.
-- Media-first: URLs, previews, formats, progress, manifests, and files are the visual material.
-- Calm by default; color appears when the detected extractor gives it meaning.
+- **Locked `100vh` split-pane workstation:** Fixed `208px` left navigation sidebar, `42px` top toolbar, full-height scrollable central workspace, collapsible `320px` right inspector, and `26px` persistent bottom status bar.
+- **Flat, matte, utilitarian surfaces:** Depth comes from subtle stepped luminance and `1px` hairlines—never floating cards, gradients, blur, or ambient animation.
+- **Strictly real backend state:** Every table column, badge count, action button, status readout, and inspector field must bind to real `/v1/*` REST or SSE responses. Zero mock data, zero fabricated metrics, zero placeholder actions.
 
-## Core metaphor
+---
 
-The interface is a **capture bench**:
+## 2. Color Tokens
 
-1. A source enters through the capture field.
-2. Provenance identifies the extractor.
-3. The interface adopts that extractor's accent spectrum.
-4. Metadata and available operations are revealed progressively.
-5. A job moves through visible stages: resolve, collect, process, package, complete.
-6. The output becomes a verifiable artifact with source, time, hash, and manifest.
+### Matte Graphite (Default: `:root` / `[data-theme="graphite"]`)
 
-The interface may reference darkroom contact sheets, archival labels, signal traces, and technical instruments. Do not imitate a command line unless displaying real logs or commands.
+| Token | Value | Role |
+|---|---|---|
+| `--bg-chrome` | `#111113` | Sidebar, bottom status bar, recessed inputs, docked log pane, internal trees |
+| `--bg-canvas` | `#161618` | Main workspace canvas, right inspector canvas |
+| `--bg-elevated` | `#1f1f22` | Top toolbar, sticky table headers, secondary buttons, hover rows, overlays |
+| `--bg-selected` | `#242c36` | Active sidebar item, selected table/list row |
+| `--hairline` | `#2a2a2e` | All `1px` structural borders and dividers |
+| `--input-border` | `#2e2e33` | Text inputs, selects, textareas |
+| `--btn-border` | `#35353a` | Secondary and destructive button outlines |
+| `--text-1` | `#e5e5e7` | Primary foreground text |
+| `--text-2` | `#9d9da3` | Secondary text, labels, table headers, status bar text |
+| `--text-3` | `#7e7e86` | Muted group labels, counts, subtle placeholders |
+| `--accent` | `#3b72ab` | Single accent: primary CTA, focus border, active tab underline, running state |
+| `--accent-hover` | `#457fbd` | Primary button hover |
+| `--ok` | `#4a9e6c` | Semantic only: completed, verified, connected, reachable, active |
+| `--warn` | `#c28e3a` | Semantic only: paused, queued, partial, degraded, cookie consent needed |
+| `--err` | `#c75450` | Semantic only: failed, cancelled/error, expired, destructive actions |
 
-## Visual direction
+### Light Desktop Mirror (`[data-theme="light"]`)
 
-### Base surfaces
-
-Use near-black graphite rather than pure black. Depth comes from subtle surface shifts and quiet borders, not heavy shadows or glassmorphism.
-
-```css
-:root {
-  --pv-bg: oklch(0.135 0.012 255);
-  --pv-bg-elevated: oklch(0.165 0.014 255);
-  --pv-surface-1: oklch(0.185 0.015 255);
-  --pv-surface-2: oklch(0.215 0.017 255);
-  --pv-surface-3: oklch(0.245 0.019 255);
-
-  --pv-border-subtle: oklch(0.75 0.015 255 / 0.11);
-  --pv-border-strong: oklch(0.82 0.018 255 / 0.20);
-
-  --pv-text: oklch(0.94 0.008 255);
-  --pv-text-muted: oklch(0.72 0.014 255);
-  --pv-text-faint: oklch(0.56 0.014 255);
-
-  --pv-success: oklch(0.76 0.16 155);
-  --pv-warning: oklch(0.78 0.16 80);
-  --pv-danger: oklch(0.67 0.20 25);
-
-  --pv-radius-sm: 0.375rem;
-  --pv-radius-md: 0.625rem;
-  --pv-radius-lg: 0.875rem;
-  --pv-radius-xl: 1.125rem;
-}
-```
-
-Pure `#000` may be used only for media letterboxing. White should not be used as a large surface.
-
-### Extractor colors
-
-Extractor color is semantic. It identifies the current source and may affect the capture focus ring, selected action, progress trace, small highlights, and relevant metadata. It must never recolor the entire application shell.
-
-| Extractor | Primary | Secondary | Use |
-|---|---|---|---|
-| Neutral/unknown | `oklch(0.75 0.13 210)` | `oklch(0.72 0.10 250)` | Initial capture state and generic sites |
-| Instagram | `oklch(0.70 0.22 340)` | `oklch(0.76 0.18 55)` | Profile, reel, carousel, highlight |
-| X | `oklch(0.88 0.02 240)` | `oklch(0.70 0.12 220)` | Posts, profiles, broadcasts, searches |
-| Reddit | `oklch(0.71 0.21 37)` | `oklch(0.76 0.14 58)` | Posts, users, subreddits |
-| TikTok | `oklch(0.78 0.13 195)` | `oklch(0.65 0.24 15)` | Videos, slideshows, profiles |
-| YouTube | `oklch(0.66 0.24 25)` | `oklch(0.82 0.10 65)` | Videos, channels, playlists |
-| Generic yt-dlp | `oklch(0.74 0.15 145)` | `oklch(0.72 0.13 185)` | Other supported extractors |
-| Archive/vault | `oklch(0.75 0.13 285)` | `oklch(0.76 0.10 320)` | Recorded and verified artifacts |
-
-Implement them as semantic variables:
-
-```css
-[data-extractor='instagram'] {
-  --pv-accent: oklch(0.70 0.22 340);
-  --pv-accent-2: oklch(0.76 0.18 55);
-  --pv-accent-soft: color-mix(in oklch, var(--pv-accent) 13%, transparent);
-  --pv-accent-border: color-mix(in oklch, var(--pv-accent) 35%, transparent);
-}
-```
+| Token | Value |
+|---|---|
+| `--bg-chrome` | `#f2f2f0` |
+| `--bg-canvas` | `#ffffff` |
+| `--bg-elevated` | `#e9e9e7` |
+| `--bg-selected` | `#dce6f2` |
+| `--hairline` | `#d6d6d3` |
+| `--input-border` | `#c8c8c4` |
+| `--btn-border` | `#c4c4c0` |
+| `--text-1` | `#1c1c1e` |
+| `--text-2` | `#5c5c63` |
+| `--text-3` | `#7a7a82` |
+| `--accent` | `#2f659c` |
+| `--accent-hover` | `#265482` |
+| `--ok` | `#2e7d4f` |
+| `--warn` | `#9c6b1c` |
+| `--err` | `#b33b37` |
 
 Rules:
+- Single accent color (`--accent`). Do not introduce per-platform rainbow themes or secondary decorative accent hues.
+- Semantic colors (`--ok`, `--warn`, `--err`) are reserved strictly for operational states and destructive actions.
 
-- At most one extractor theme is active in a working view.
-- Brand gradients may appear only as a thin spectral trace, progress fill, preview wash, or small identity moment.
-- Buttons are solid or subtly tinted; never use loud full-width gradients.
-- Never sacrifice text or focus contrast for brand accuracy.
-- Platform logos remain recognizable but do not become decorative wallpaper.
+---
 
-### Typography
+## 3. Typography
 
-Use:
+- **UI Font:** Self-hosted `Public Sans` (weights `400`, `500`, `600`, bundled via `@fontsource-variable/public-sans` into `web/dist/assets/*.woff2`; zero external font CDN calls).
+  - Stack: `"Public Sans Variable", "Public Sans", system-ui, -apple-system, sans-serif`
+  - Explicitly applied to `body, button, input, select, textarea`.
+  - Base scale: `13px` body/controls (`line-height: 1.4`, `letter-spacing: 0`), `16px` (`font-weight: 600`) toolbar view title (`<h1>`), `14px` (`font-weight: 600`) section/inspector headers, `12px` labels, table headers, tabs, status bar, and compact buttons.
+- **Tabular Numerals:** `font-variant-numeric: tabular-nums` is mandatory on all numeric table columns, byte counts, progress percentages, durations, timestamps, counts, and bottom status bar readouts.
+- **Monospace Font:** System monospace stack only:
+  - Stack: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
+  - Allowed **strictly** for file/relative paths, URLs/URIs, SHA-256 hashes, job/session/entry IDs, ffmpeg/CLI commands, cookie domains/names, and stdout/stderr/SSE logs.
+  - **Never** use monospace for UI labels, headings, buttons, tabs, status labels, or sidebar nav items.
 
-- **Public Sans** for interface and body copy.
-- **Newsreader** for headings and record/asset titles.
-- **Commit Mono** (JetBrains Mono fallback) for hashes, IDs, signatures, and timestamps only.
-- Optional **Zodiak** only for a few large editorial words on public landing pages; never in forms, dashboards, or dense application views.
+---
 
-Type rules:
+## 4. Layout & Geometry
 
-- Application page titles: 24–36 px maximum.
-- Body: 16 px default.
-- Controls: 14–16 px.
-- Metadata: 12–14 px, never below 12 px.
-- Use `font-variant-numeric: tabular-nums` for progress, durations, sizes, and counts.
-- Uppercase labels are rare, 12 px minimum, with moderate tracking.
-- Monospace communicates data—not “hacker aesthetics.”
+### Shell Dimensions
+- Viewport container: `height: 100vh; width: 100vw; overflow: hidden;` (`display: flex; flex-direction: column`).
+- Left sidebar: fixed `208px` width, `1px` right hairline, `42px` brand header, 5 normal-case nav groups (`Intake`, `Archive`, `Sources`, `Tools`, `App`), `28px` nav item height.
+- Top toolbar: fixed `42px` height, `1px` bottom hairline, `--bg-elevated`, holds the single visible `<h1>` view title, contextual view controls, `Command Palette (Ctrl+K)`, and `Inspector` toggle.
+- Right inspector: collapsible `320px` width, `1px` left hairline, `--bg-canvas`, contextual per active view and selection.
+- Docked bottom detail pane (Jobs, Torrent, Soulseek, Encode): fixed `240px` height, `1px` top hairline, `--bg-chrome`, with `32px` `--bg-elevated` tab bar.
+- Bottom status bar: fixed `26px` height, `1px` top hairline, `--bg-chrome`, `12px` tabular readouts.
+- Narrow viewports (`< 960px`): right inspector defaults closed and overlays when opened; sidebar collapses into a toggleable drawer so horizontal overflow stays `0px`.
 
-### Spacing and density
+### Radii, Heights & Tables
+- **Border radius:**
+  - `0px`: panes, tables, table rows, sidebar nav items, tabs, progress tracks/fills, divider grids.
+  - `4px`: buttons, inputs, selects, textareas, `.pe-mono-box`, inline status banners.
+  - `6px`: overlays only (Command Palette, popovers, modal dialogs).
+- **Control heights:**
+  - Toolbar & compact actions/inputs: `28px` (`font-size: 12px` for compact buttons).
+  - Form primary/secondary buttons & inputs: `32px`.
+- **Tables:**
+  - Sticky `28px` header (`--bg-elevated`, `12px`, `font-weight: 500`, `1px` bottom hairline).
+  - Row density toggle: `Compact` (`28px` row height) and `Comfortable` (`38px` row height), persisted client-side.
+  - Hover row: `--bg-elevated`; Selected row: `--bg-selected`.
+  - Progress bars inside table cells: flat `3px` height track (`--hairline`), solid fill (`--accent` / `--ok` / `--warn` / `--err`), `0px` radius, paired with right-aligned tabular percentage/counts.
 
-Use a 4 px scale. Application views are compact; public marketing pages have more breathing room.
+---
 
-- 4–8 px: icon and inline metadata spacing.
-- 12–16 px: control internals.
-- 20–32 px: panel internals.
-- 40–64 px: application sections.
-- 72–112 px: public landing-page sections.
+## 5. Banned Patterns (Anti-Slop Rules)
 
-Do not apply the same vertical padding to every section. Rhythm must vary with information density.
+The following patterns are **strictly prohibited** across all stylesheets, templates, and components:
 
-### Borders and elevation
+1. **No nested bordered cards:** Do not wrap tables, forms, or lists inside rounded card containers (`PvPanel`-style boxes). Use full-bleed hairline-divided panes.
+2. **No in-flow drop shadows:** `box-shadow` is allowed **only** on floating overlays (`PeCommandPalette`, `PeDialog`, popovers).
+3. **No pill buttons or pill badges:** No `border-radius: 999px` or chip-style rounded status badges. Render status as clean semantic-colored text (`--ok`, `--warn`, `--err`, `--accent`, `--text-2`) and counts as plain tabular numbers.
+4. **No pulsing dots or ambient spinners:** Status indicators are static `6×6px` squares (`border-radius: 0`). Never pulse, blink, or bounce indicators.
+5. **No gradients:** No `linear-gradient`, `radial-gradient`, or `conic-gradient` anywhere (including progress bars and buttons).
+6. **No backdrop blur:** Never use `backdrop-filter`.
+7. **No wide-tracked ALL-CAPS eyebrows:** Never use `text-transform: uppercase` with wide `letter-spacing`. Use normal sentence-case muted labels (`12px`, `font-weight: 500`, `--text-3`).
+8. **No middle-dot (`·`) metadata strings:** Separate metadata into table columns, key-value grids (`.pe-kv-grid`), or cleanly spaced flex items—never `"foo · bar · baz"`.
+9. **No hero KPI rows:** Do not build giant summary stat cards above operational tables.
+10. **No banned fonts:** Never reference `Inter`, `Geist`, `Space Grotesk`, `Newsreader`, `Fraunces`, `Instrument Serif`, `JetBrains Mono`, or `Commit Mono`.
+11. **No mock data or reference imports:** Never import from `_reference/`, never hardcode fixture rows, and never fabricate unsupported backend metrics.
 
-- Prefer 1 px alpha-blended borders and surface changes.
-- Use shadows only for overlays, menus, dialogs, and elements that physically lift.
-- Avoid thick colored side borders.
-- Cards use `--pv-radius-md` or `--pv-radius-lg`; controls use `--pv-radius-sm` or `--pv-radius-md`.
-- Never make every element a rounded floating card.
+---
 
-## Signature elements
+## 6. Accessibility & Verification
 
-### Capture field
-
-The URL field is the product's visual anchor.
-
-- It must be obvious within one second.
-- Desktop: one integrated field with platform detector and primary action.
-- Mobile: field and action may stack, but remain a single visual unit.
-- Empty state uses the neutral theme.
-- While typing or resolving, display a restrained moving scan line or spectral trace.
-- After detection, the extractor badge, focus ring, and action adopt the extractor theme.
-- Pasted URL remains readable and selectable in monospace.
-- Validation feedback appears inline, never only as a toast.
-
-### Extractor rail
-
-A slim horizontal rail below or beside the capture field shows supported major platforms. It is not a row of large marketing cards.
-
-- Natural-size brand marks or short wordmarks.
-- Active extractor gains color and a subtle underline/trace.
-- Inactive items remain muted.
-- On mobile it scrolls horizontally with a clear selected state.
-
-### Resolve preview
-
-The resolved source preview should resemble an archival contact sheet:
-
-- Real thumbnail or designed fallback.
-- Source identity and canonical URL.
-- Detected content type.
-- Estimated or known item count.
-- Available media classes and formats.
-- Bulk options progressively disclosed.
-- Primary action remains singular and obvious.
-
-### Job timeline
-
-Represent progress as a horizontal or vertical processing path:
-
-`Resolve → Collect → Process → Package → Complete`
-
-- Completed stages are clear but quiet.
-- Active stage carries the extractor accent.
-- Errors attach to the relevant stage.
-- Display concrete counts and bytes, not an endless spinner.
-- Reduced-motion users receive static state changes.
-
-### Artifact cards
-
-Artifacts are not generic file cards. Show the information relevant to provenance:
-
-- Preview or type glyph.
-- Filename and media type.
-- Dimensions, duration, codec, or file size where applicable.
-- Source reference.
-- Hash/verification state when recorded.
-- Clear download action.
-- Overflow menu for secondary actions.
-
-### Archive visual language
-
-Recorded artifacts may use archive violet sparingly. Verification uses success green. Hashes and manifests use monospace. Avoid fake seals, blockchain imagery, or faux legal-document ornament.
-
-## Page composition
-
-### Public homepage
-
-Use an asymmetric two-zone hero:
-
-- Left: precise statement of capability and supporting copy.
-- Right or overlapping lower plane: functional capture field with a real resolved-state preview.
-- A thin extractor spectrum may cross the composition and react to selected platform.
-- Do not use a centered giant heading over a gradient orb.
-
-Suggested content rhythm:
-
-1. Navigation.
-2. Asymmetric capture hero.
-3. Platform capability strip—not three identical feature cards.
-4. One large “single item vs complete source” comparison.
-5. Real workflow/contact-sheet demonstration.
-6. Archive and verification capability.
-7. Technical trust: formats, limits, privacy, local engine.
-8. Focused final capture field.
-
-### Platform landing pages
-
-Each page shares the system but adopts the relevant extractor accent and content structure. The Instagram page should not be the Reddit page with nouns replaced.
-
-Include:
-
-- Platform-specific capture field and examples.
-- Supported source types.
-- A strong visual demonstration of the unique bulk capability.
-- Limits and authentication requirements.
-- Concrete FAQ and troubleshooting.
-- Internal links to adjacent tools.
-
-### Application dashboard
-
-- Persistent desktop sidebar or compact top navigation; do not use both heavily.
-- One scroll region per view.
-- Job list prioritizes status, source, progress, size, and time.
-- Filters are compact and may collapse on mobile.
-- Empty, loading, partial, failure, expired, and completed states are all designed.
-
-## Motion
-
-Motion expresses extraction and assembly:
-
-- 140–220 ms for control feedback.
-- 240–420 ms for panels and state transitions.
-- Use transform, opacity, clip-path, and subtle color interpolation.
-- The extractor trace may flow while resolving, then settle on completion.
-- Thumbnails may reveal in sequence as discovered, but cap staggering to avoid delay.
-- Never use constant ambient motion across the page.
-- Respect `prefers-reduced-motion` absolutely.
-
-## Accessibility
-
-- WCAG AA contrast minimum.
-- Every interactive target at least 44×44 px on touch layouts.
-- Full keyboard operation for capture, options, preview, jobs, dialogs, and downloads.
-- Visible focus state may use the active extractor color if contrast passes.
-- Platform identity must never rely on color alone; always include text or icon.
-- One `h1` per page and valid heading order.
-- Live job updates use restrained `aria-live` announcements; do not announce every byte.
-
-## Responsive behavior
-
-Validate at 375, 390, 768, 1024, 1440, and 1920 px.
-
-- Capture field stacks cleanly without reducing input text below 16 px.
-- Extractor rail becomes horizontally scrollable.
-- Contact sheets reduce columns rather than shrinking cards beyond readability.
-- Tables use deliberate horizontal scrolling or transform into row cards.
-- Critical job action may become a sticky bottom action on mobile.
-- Never allow sticky header, bottom action, and cookie banner to consume most of the viewport.
-
-## Forbidden patterns
-
-Do not produce:
-
-- Purple-blue generic AI gradients.
-- Glowing balls, blobs, or random neon fog.
-- Glassmorphism as the main surface treatment.
-- Giant centered hero text for the application.
-- Three identical feature cards with icons in colored circles.
-- Gradients on every button or heading.
-- Fake terminal windows as decorative sections.
-- Fake metrics, testimonials, users, download counts, or partner logos.
-- Every section inside a rounded card.
-- Excessive pills and badges.
-- Cyberpunk scan lines across all content.
-- Platform colors simultaneously competing in one viewport.
-- Icons from multiple visual families.
-- Placeholder copy or lorem ipsum in committed UI.
-
-## Definition of done
-
-A UI task is not complete until:
-
-- It reuses approved tokens and primitives.
-- All states are implemented: loading, empty, error, partial, success, disabled, and expired when relevant.
-- Keyboard and focus behavior are verified.
-- Screenshots are captured at 390×844 and 1440×1000.
-- Dark mode is checked; public pages also retain a usable light mode unless an ADR explicitly makes the product dark-only.
-- No overflow exists at tested widths.
-- `pnpm lint`, `pnpm typecheck`, component tests, and relevant Playwright tests pass.
-- The result is compared against this document and the reference screenshots.
+- Single visible `<h1>` per view (in the `42px` top toolbar).
+- Full keyboard navigation: visible `1px` `--accent` focus border / `2px` `:focus-visible` outline, `Ctrl+K` / `Cmd+K` Command Palette with Arrow/Enter/Escape, accessible modal dialogs via `reka-ui`.
+- Respect `prefers-reduced-motion: reduce`.
+- Every view handles `loading`, `empty`, `error` (with Retry), and live/partial states honestly.
+- Verification gate: `npm run typecheck`, `npm run lint`, `npm test`, `make web-build`, `make build`, `make test`, and live browser inspection on `http://localhost:8791` confirming zero console/network errors across all 13 views.

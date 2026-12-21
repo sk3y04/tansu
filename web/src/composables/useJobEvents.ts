@@ -1,6 +1,5 @@
-// useJobEvents subscribes to a job's SSE stream with Last-Event-ID resume and
-// reconnect, per the contract's house pattern. It returns the live event log
-// and connection state.
+// useJobEvents subscribes to a job's (or synthetic library task's) SSE stream
+// with Last-Event-ID resume and reconnect, per the contract's house pattern.
 import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 import { eventStream } from "../api/client";
 
@@ -9,6 +8,7 @@ export interface JobEvent {
   sequence?: number;
   stage?: string;
   url?: string;
+  itemRef?: string;
   written?: number;
   total?: number;
   attempt?: number;
@@ -17,9 +17,11 @@ export interface JobEvent {
   error?: { code?: string; message?: string };
   summary?: { total?: number; done?: number; failed?: number; skipped?: number };
   state?: string;
+  domains?: string[];
+  receivedAt?: string;
 }
 
-export function useJobEvents(jobId: Ref<string | null>) {
+export function useJobEvents(jobId: Ref<string | null>, pathPrefix = "/v1/jobs") {
   const events = ref<JobEvent[]>([]);
   const connected = ref(false);
   const ended = ref(false);
@@ -28,19 +30,20 @@ export function useJobEvents(jobId: Ref<string | null>) {
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  function stop() {
+  function stop(): void {
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
     if (controller) controller.abort();
     controller = null;
+    connected.value = false;
   }
 
-  function connect() {
+  function connect(): void {
     const id = jobId.value;
-    if (!id || disposed) return;
     stop();
+    if (!id || disposed) return;
     controller = new AbortController();
-    const { url, headers } = eventStream(`/v1/jobs/${id}/events`, lastId);
+    const { url, headers } = eventStream(`${pathPrefix}/${encodeURIComponent(id)}/events`, lastId);
     fetch(url, { headers, signal: controller.signal })
       .then(async (res) => {
         if (!res.ok || !res.body) {
@@ -51,8 +54,6 @@ export function useJobEvents(jobId: Ref<string | null>) {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buf = "";
-        // Parse SSE frames incrementally; the server sends `id:`/`event:`/
-        // `data:` lines and heartbeat comments.
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -66,17 +67,17 @@ export function useJobEvents(jobId: Ref<string | null>) {
         }
       })
       .catch(() => {
-        /* abort or network error; reconnect below */
+        /* abort or transient network error; reconnect below if not ended */
       })
       .finally(() => {
         connected.value = false;
-        if (!disposed && !ended.value) {
+        if (!disposed && !ended.value && jobId.value === id) {
           retryTimer = setTimeout(connect, 1500);
         }
       });
   }
 
-  function handleFrame(frame: string) {
+  function handleFrame(frame: string): void {
     let data: string | null = null;
     let id: string | null = null;
     for (const line of frame.split("\n")) {
@@ -87,14 +88,16 @@ export function useJobEvents(jobId: Ref<string | null>) {
     if (!data) return;
     try {
       const ev = JSON.parse(data) as JobEvent;
+      ev.receivedAt = new Date().toTimeString().slice(0, 8);
       events.value.push(ev);
-      if (ev.kind === "summary" && ev.state) ended.value = true;
+      if ((ev.kind === "summary" || ev.kind === "state") && ev.state) {
+        ended.value = true;
+      }
     } catch {
       /* malformed frame: skip */
     }
   }
 
-  // Reconnect whenever the watched job changes.
   watch(jobId, () => {
     events.value = [];
     ended.value = false;

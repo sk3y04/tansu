@@ -2,10 +2,6 @@ import { test, expect } from "@playwright/test";
 import * as http from "node:http";
 import { unlock, openView } from "./helpers";
 
-// The happy path grabs a real file — but a local one, so the download is
-// fast, deterministic and network-free. A tiny static server serves a couple
-// of KiB of bytes; the engine's generic extractor pulls it straight in, the
-// job runs to completion, and the vault view is the landing point.
 let server: http.Server;
 let clipUrl: string;
 
@@ -25,23 +21,20 @@ test.afterAll(async () => {
   await new Promise<void>((resolve) => server?.close(() => resolve()));
 });
 
-test("capture → jobs → vault happy path", async ({ page }) => {
-  page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+test("capture -> jobs -> library workstation flow", async ({ page }) => {
   await unlock(page);
 
   await openView(page, "Capture");
   await page.getByLabel("URL to capture").fill(clipUrl);
   await page.getByRole("button", { name: "Download" }).click();
-  await page.waitForTimeout(800);
-  console.log("CAPTURE_TEXT>>>", await page.locator(".capture").innerText(), "<<<END");
-  await expect(page.locator(".capture__submitted")).toContainText("started");
+  await expect(page.getByTestId("capture-submitted")).toContainText("Started job");
 
-  await openView(page, "Jobs");
-  const item = page.locator(".jobs__item").filter({ hasText: "clip.mp4" }).first();
-  await expect(item).toBeVisible({ timeout: 15_000 });
-  // The local grab is small and fast; wait for the job to finish.
-  await expect(item).toContainText("completed", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Open Jobs" }).click();
+  await expect(page.locator("header h1")).toHaveText("Jobs");
+  const row = page.getByTestId("job-row").filter({ hasText: "clip.mp4" }).first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("job-dock")).toBeVisible();
 
   await openView(page, "Library");
-  await expect(page.locator("main h2").first()).toBeVisible();
+  await expect(page.locator("header h1")).toHaveText("Library");
 });

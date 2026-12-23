@@ -28,7 +28,7 @@ Go `internal/` visibility is **import-path-prefix based**: any package whose pat
 
 Dependency DAG: `cmd → core`, `cmd → web`, `web → core`. No mutual requires, no cycles. `webapi` stays an exported package inside the `web` module so `cmd` can import it (`web/internal/*` would be invisible to `cmd`). The root module keeps its published import path and tag; cobra leaves the root `go.mod` (charm stays — `internal/tui` is root). `go install github.com/sk3y04/tansu/cmd/tansu@latest` keeps working because module path = package path; releasing the CLI from the split requires tagging `cmd/tansu/vX.Y.Z` alongside the root tag (release process note, see §7).
 
-Tied by the repo's checked-in `go.work` (`.`, `./cmd/tansu`, `./web`, `./engine/externaltest`). The `cmd` and `web` modules carry `replace ... => ../..` / `=> ..` so per-module `go build`/`go vet`/`go mod tidy` work without the workspace and without publishing a root version per commit; consumers ignore `replace` in dependencies, so the published graph is unaffected.
+Tied by the repo's checked-in `go.work` (`.`, `./cmd/tansu`, `./web`, `./engine/externaltest`). Published `cmd` and `web` modules carry no `replace` directives (Go rejects them for `go install pkg@version`); their requirements name the matching root release version, and `go.work` resolves the local tree during development.
 
 Why not keep one module: a single module would force the root library `go.mod` to carry chi and the SPA toolchain for every facade consumer, and would make the "library never imports a transport" boundary a convention instead of a build graph property. Why not separate repos: the web transport and the engine ship as one binary from one release; splitting repos would fork the tag dance for no isolation gain.
 
@@ -67,7 +67,7 @@ None of these corrections block M0; they shape M3–M5 implementation (lift shar
 
 ## 7. Release-process consequence
 
-The root module keeps tag `vX.Y.Z` for the library. The CLI binary now lives in `cmd/tansu`, a separate module: cutting a release must tag **both** `vX.Y.Z` (root) and `cmd/tansu/vX.Y.Z` (CLI) so `go install github.com/sk3y04/tansu/cmd/tansu@latest` resolves. The `web` module is internal to the binary and needs no tag for `go install` of the CLI, but tagging it keeps the published graph consistent. `docs/RELEASING.md` and the release workflow are updated accordingly (the release workflow builds `web/dist` before cross-compiling).
+The root module keeps tag `vX.Y.Z` for the library. The CLI binary lives in `cmd/tansu` and the web transport in `web`, both separate modules: cutting a release tags all three together on the same commit — `vX.Y.Z` (root), `cmd/tansu/vX.Y.Z` (CLI), and `web/vX.Y.Z` (web) — so `go install github.com/sk3y04/tansu/cmd/tansu@latest` resolves. `docs/RELEASING.md` and the release workflow are updated accordingly (the release workflow builds `web/dist` before cross-compiling).
 
 ## 8. What this ADR does not decide
 

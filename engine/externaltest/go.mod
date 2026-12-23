@@ -2,7 +2,7 @@
 // which provides github.com/sk3y04/tansu. It intentionally carries
 // no replace directive and no pinned require: pinning a tag would compile this
 // consumer against the last release instead of the working tree, defeating the
-// point of verifying unreleased facade changes at HEAD. Tags v0.7.0-v0.13.0
+// point of verifying unreleased facade changes at HEAD. Tags v0.7.0-v0.13.1
 // exist and are published; real consumers require the tagged version directly
 // with no workspace. Do not run `go mod tidy` here while the workspace is the
 // only provider of the parent module. See docs/RELEASING.md.

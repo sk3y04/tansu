@@ -1,18 +1,15 @@
 // The web module: REST + SSE server (web/webapi), the embedded SPA and the
-// frontend source. It imports the engine library through the repository
-// workspace; the replace keeps per-module builds and `go mod tidy` honest
-// without a published root version per commit. Consumers ignore replace
-// directives, so this is invisible downstream. See docs/adr/web-ui.md.
+// frontend source. It imports the engine library by released version so the
+// module is publishable; go.work resolves the local tree during development.
+// See docs/adr/web-ui.md.
 module github.com/sk3y04/tansu/web
 
 go 1.27.5
 
-replace github.com/sk3y04/tansu => ..
-
 require (
 	github.com/anacrolix/torrent v1.66.2
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/sk3y04/tansu v0.13.0
+	github.com/sk3y04/tansu v0.13.1
 )
 
 require (

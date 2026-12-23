@@ -101,6 +101,7 @@ jobs:
           args: release --clean --release-notes release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
       - name: Build snapshot artifacts (dispatch dry run)
         if: github.ref_type != 'tag'

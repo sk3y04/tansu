@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-23
+
+### Fixed
+
+- **Published module installability.** Remove `replace` directives from the
+  published `cmd/tansu` and `web` modules and point their requirements at the
+  matching root release tag, so `go install github.com/sk3y04/tansu/cmd/tansu@v0.13.1`
+  resolves through the Go module proxy. Development still resolves all three
+  modules locally through `go.work`.
+
 ## [0.13.0] - 2026-12-23
 
 ### Added

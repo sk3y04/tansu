@@ -328,7 +328,7 @@ func TestV2OnlyFetchInterruptRestart(t *testing.T) {
 	}
 	// The persisted metainfo must carry the piece layers, or the restart could
 	// neither verify what it has nor fetch what it is missing.
-	persisted, err := metainfo.LoadFromFile(filepath.Join(staging, ".provenance", "torrent", wantV2+".torrent"))
+	persisted, err := metainfo.LoadFromFile(filepath.Join(staging, ".tansu", "torrent", wantV2+".torrent"))
 	if err != nil {
 		t.Fatalf("persisted metainfo: %v", err)
 	}
@@ -435,7 +435,7 @@ func TestHybridIdentityCanonicalJob(t *testing.T) {
 	if diff := diffSnapshots(before, runManifestDigests(t, staging)); diff != "" {
 		t.Errorf("alias lookup changed publication state:\n%s", diff)
 	}
-	if files, err := os.ReadDir(filepath.Join(staging, ".provenance", "torrent")); err == nil {
+	if files, err := os.ReadDir(filepath.Join(staging, ".tansu", "torrent")); err == nil {
 		if len(files) != 3 { // metainfo + job record + lock
 			var names []string
 			for _, f := range files {

@@ -14,9 +14,9 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // TestFetchCapturesOnlySelectedFiles is the slice's headline behaviour: a
@@ -126,7 +126,7 @@ func TestFetchCapturesOnlySelectedFiles(t *testing.T) {
 		VaultRoot:      vault,
 		CollectionName: "torrent-test",
 		Source:         archive.Source{URL: s.magnet(), Kind: archive.SourceURL, Reference: "torrent-test"},
-		Tool:           "provenance",
+		Tool:           "tansu",
 	}, cm)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)

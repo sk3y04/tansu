@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	rootModule  = "github.com/sk3y04/provenance-engine"
-	cmdModule   = rootModule + "/cmd/provenance"
+	rootModule  = "github.com/sk3y04/tansu"
+	cmdModule   = rootModule + "/cmd/tansu"
 	webModule   = rootModule + "/web"
 	chiModule   = "github.com/go-chi/chi/v5"
 	bubbleteaPK = "charm.land/bubbletea/v2"
@@ -99,7 +99,7 @@ func modulesOf(t *testing.T) []listedPkg {
 
 // TestRootModuleStaysLibraryOnly enforces the DAG from docs/adr/web-ui.md:
 // the root module is the engine library. It must never require or import the
-// cmd/provenance or web modules, and never import the HTTP router (chi lives
+// cmd/tansu or web modules, and never import the HTTP router (chi lives
 // in web only).
 func TestRootModuleStaysLibraryOnly(t *testing.T) {
 	pkgs := modulesOf(t)
@@ -118,7 +118,7 @@ func TestRootModuleStaysLibraryOnly(t *testing.T) {
 }
 
 // TestRootGoModDoesNotRequireSiblingModules guards the go.mod side of the same
-// rule: a require on cmd/provenance or web would silently fork the DAG.
+// rule: a require on cmd/tansu or web would silently fork the DAG.
 func TestRootGoModDoesNotRequireSiblingModules(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(moduleRoot(t), "go.mod"))
 	if err != nil {

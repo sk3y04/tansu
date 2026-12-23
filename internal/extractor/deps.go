@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/capability"
-	"github.com/sk3y04/provenance-engine/internal/downloader"
+	"github.com/sk3y04/tansu/internal/capability"
+	"github.com/sk3y04/tansu/internal/downloader"
 )
 
 // Deps are the engine-owned dependencies an operation uses. A long-lived agent or

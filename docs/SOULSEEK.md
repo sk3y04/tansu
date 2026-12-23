@@ -1,13 +1,13 @@
 # Soulseek (slskd) integration
 
-Provenance talks to an **external, unmodified `slskd >= 0.26.0`** over its HTTP
+Tansu talks to an **external, unmodified `slskd >= 0.26.0`** over its HTTP
 API. Everything that makes a Soulseek client work — the login, listen port,
 upload quotas, user blacklist, the share list itself — stays in `slskd`. This
 integration owns four things only: a connection profile, durable download jobs,
-the import of completed files into provenance captures, and the materialisation
+the import of completed files into tansu captures, and the materialisation
 of curated shares.
 
-Provenance never sends Soulseek credentials anywhere, never writes `slskd.yml`,
+Tansu never sends Soulseek credentials anywhere, never writes `slskd.yml`,
 and never proxies a credential to a browser: there is no browser here.
 
 ## Requirements
@@ -25,19 +25,19 @@ amber warnings rather than blocks:
 
 | Version | Warning | Effect |
 | --- | --- | --- |
-| `0.26.1`, `0.26.2` | `#1891` | A 180-second enqueue timeout can crash slskd (exit 134). Provenance reports `SLSKD_UNREACHABLE` and recovers; pinning `0.26.0` avoids it. |
-| `0.26.2` | `#1905` | `GET /api/v0/options` returns `403` for a `readwrite` key. Provenance degrades and keeps working; use an `administrator` key for option diagnostics. |
+| `0.26.1`, `0.26.2` | `#1891` | A 180-second enqueue timeout can crash slskd (exit 134). Tansu reports `SLSKD_UNREACHABLE` and recovers; pinning `0.26.0` avoids it. |
+| `0.26.2` | `#1905` | `GET /api/v0/options` returns `403` for a `readwrite` key. Tansu degrades and keeps working; use an `administrator` key for option diagnostics. |
 
 ## Configuration
 
 Everything lives in one profile, written `0600`:
 
 ```
-$XDG_CONFIG_HOME/provenance/slskd-settings.json   (fallback: ~/.config/provenance/)
+$XDG_CONFIG_HOME/tansu/slskd-settings.json   (fallback: ~/.config/tansu/)
 ```
 
 ```bash
-provenance soulseek settings set \
+tansu soulseek settings set \
   --base-url http://127.0.0.1:5030 \
   --api-key <key> \
   --slskd-downloads-root /downloads \
@@ -53,13 +53,13 @@ Secrets can instead come from the environment, which is the recommended shape fo
 a headless deployment because nothing is written to disk:
 
 ```
-PROVENANCE_SLSKD_BASE_URL, PROVENANCE_SLSKD_URL_BASE, PROVENANCE_SLSKD_API_KEY,
-PROVENANCE_SLSKD_WEBHOOK_SECRET, PROVENANCE_SLSKD_DOWNLOADS_ROOT,
-PROVENANCE_SLSKD_MOUNT, PROVENANCE_SLSKD_SHARE_ROOT, PROVENANCE_SLSKD_ENABLED,
-PROVENANCE_SLSKD_INSECURE, PROVENANCE_SLSKD_CLEANUP
+TANSU_SLSKD_BASE_URL, TANSU_SLSKD_URL_BASE, TANSU_SLSKD_API_KEY,
+TANSU_SLSKD_WEBHOOK_SECRET, TANSU_SLSKD_DOWNLOADS_ROOT,
+TANSU_SLSKD_MOUNT, TANSU_SLSKD_SHARE_ROOT, TANSU_SLSKD_ENABLED,
+TANSU_SLSKD_INSECURE, TANSU_SLSKD_CLEANUP
 ```
 
-Read paths never reveal a secret: `provenance soulseek settings show` prints the
+Read paths never reveal a secret: `tansu soulseek settings show` prints the
 API key and webhook secret as `********`, and feeding that masked value back
 keeps the stored secret instead of erasing it.
 
@@ -68,13 +68,13 @@ keeps the stored secret instead of erasing it.
 `--slskd-downloads-root` is the download root **as slskd sees it** (`/downloads`
 inside its container). `--downloads-mount` is that same directory **as this
 process sees it** (`/srv/media/downloads` on the host). Downloads are pinned to
-`<downloads>/provenance/<jobID>/`, so the mapping is the only thing that has to
+`<downloads>/tansu/<jobID>/`, so the mapping is the only thing that has to
 be right.
 
 ## Health
 
 ```bash
-provenance soulseek health
+tansu soulseek health
 ```
 
 One of four states, plus non-blocking warnings:
@@ -86,13 +86,13 @@ One of four states, plus non-blocking warnings:
 | `AUTH_OR_CONFIG_ERROR` | bad/revoked key, unsupported version, unreadable mount | job history |
 | `SOULSEEK_DISCONNECTED` | slskd is up, its Soulseek session is not logged in | share views, local history, files |
 
-`provenance soulseek test` is the same probe with a terse pass/fail, for a
+`tansu soulseek test` is the same probe with a terse pass/fail, for a
 monitoring check.
 
 ## Search
 
 ```bash
-provenance soulseek search "beethoven symphony flac" --limit 10
+tansu soulseek search "beethoven symphony flac" --limit 10
 ```
 
 Results are grouped per `(peer, folder)` and ranked by whether the peer has a
@@ -102,7 +102,7 @@ grant.
 
 Searches are serialised inside one process on purpose. `slskd >= 0.24` permits one
 concurrent search per instance and answers `429` to a second, so overlapping
-requests would surface as a throttle error; Provenance queues them instead and
+requests would surface as a throttle error; Tansu queues them instead and
 retries a transient `429` with backoff.
 
 Two timing facts worth knowing, both verified against the running binary rather
@@ -111,7 +111,7 @@ than its documentation:
 - `searchTimeout` is in **milliseconds**. The upstream Swagger and source comment
   both say seconds; `5` ends a search 53 ms after it starts.
 - `slskd` resets its own timeout on every peer response, so a popular query can
-  run far past `--timeout-ms`. Provenance enforces a wall-clock cap (35 s) and
+  run far past `--timeout-ms`. Tansu enforces a wall-clock cap (35 s) and
   stops the search explicitly.
 
 The search is deleted from slskd after a settle grace (`--settle`, default 5 s),
@@ -121,8 +121,8 @@ error that returns empty results (`#1819`).
 ## Download
 
 ```bash
-provenance soulseek download "beethoven symphony" --peer someuser
-provenance soulseek download "beethoven symphony" --peer someuser --dir "music/Beethoven"
+tansu soulseek download "beethoven symphony" --peer someuser
+tansu soulseek download "beethoven symphony" --peer someuser --dir "music/Beethoven"
 ```
 
 The search runs again for the command, so what is enqueued is what that peer
@@ -131,13 +131,13 @@ offers right now — results are never cached between processes.
 Each grab creates a durable job:
 
 ```
-<job root>/.provenance/slskd/jobs/<jobID>.json   0600
+<job root>/.tansu/slskd/jobs/<jobID>.json   0600
 ```
 
 The record is written **before** the batch is posted, so a crash in between
 leaves a `QUEUED` job that `recover` can act on rather than downloads running
 with no history. The batch pins both `externalId` and the destination
-`provenance/<jobID>/`, which is what makes a restarted slskd correlate back.
+`tansu/<jobID>/`, which is what makes a restarted slskd correlate back.
 
 Guardrails applied before the call, not after:
 
@@ -175,12 +175,12 @@ preserved. Nothing waits out a 180-second timeout.
 ### Monitoring and control
 
 ```bash
-provenance soulseek jobs                  # durable history
-provenance soulseek watch --interval 5s   # poll + import until interrupted
-provenance soulseek position <jobID>      # per-transfer queue position (rate-limited)
-provenance soulseek cancel <jobID> [--remove]
-provenance soulseek retry <jobID> [--another-source]
-provenance soulseek clear-completed       # slskd's records only; job history stays
+tansu soulseek jobs                  # durable history
+tansu soulseek watch --interval 5s   # poll + import until interrupted
+tansu soulseek position <jobID>      # per-transfer queue position (rate-limited)
+tansu soulseek cancel <jobID> [--remove]
+tansu soulseek retry <jobID> [--another-source]
+tansu soulseek clear-completed       # slskd's records only; job history stays
 ```
 
 `retry --another-source` picks the next ranked alternate from the candidates
@@ -194,7 +194,7 @@ cost the next attempt.
 ### Restart recovery
 
 ```bash
-provenance soulseek recover
+tansu soulseek recover
 ```
 
 Cross-checks every pending job against three sources: the durable record,
@@ -212,12 +212,12 @@ slskd's transfer list, and the bytes on disk.
 ## Import
 
 ```bash
-provenance soulseek ingest [--vault <path>] [--collection soulseek] [--cleanup]
+tansu soulseek ingest [--vault <path>] [--collection soulseek] [--cleanup]
 ```
 
 A completed job is imported into the existing capture pipeline, not a second
 format: one `manifest.CaptureItem` per file plus one run manifest per job, with
-Soulseek provenance in `raw_metadata` (`source`, `peer_username`,
+Soulseek tansu in `raw_metadata` (`source`, `peer_username`,
 `remote_filename`, `search_query`, `search_id`, `slskd_external_id`,
 `slskd_transfer_id`, `job_batch_id`). With `--vault`, the capture is also ingested
 into the vault and the job records the revision id.
@@ -246,13 +246,13 @@ before the extension) is found and imported.
 ## Curated shares
 
 ```bash
-provenance soulseek shares preview /srv/media/music/Album   # nothing linked yet
-provenance soulseek shares add /srv/media/music/Album --alias Music
-provenance soulseek shares list
-provenance soulseek shares status
-provenance soulseek shares files --page 2 --page-size 100 --filter flac
-provenance soulseek shares rescan [--cancel]
-provenance soulseek shares remove music
+tansu soulseek shares preview /srv/media/music/Album   # nothing linked yet
+tansu soulseek shares add /srv/media/music/Album --alias Music
+tansu soulseek shares list
+tansu soulseek shares status
+tansu soulseek shares files --page 2 --page-size 100 --filter flac
+tansu soulseek shares rescan [--cancel]
+tansu soulseek shares remove music
 ```
 
 Sharing is explicit and previewed: the preview reports file count, bytes, an
@@ -288,9 +288,9 @@ what `flags.no_share_scan: true` (`#1663`) or a failed scan looks like from here
 ## Uploads
 
 ```bash
-provenance soulseek uploads list
-provenance soulseek uploads cancel <username> <uploadID> [--remove]
-provenance soulseek uploads clear-completed
+tansu soulseek uploads list
+tansu soulseek uploads cancel <username> <uploadID> [--remove]
+tansu soulseek uploads clear-completed
 ```
 
 Duplicate `Queued, Locally` records (`#1609`) are collapsed in the listing, keeping
@@ -304,13 +304,13 @@ slskd emits no search, progress or failure webhooks, and a `volatile` restart
 drops them entirely.
 
 ```bash
-provenance soulseek webhook-listen --addr :8791
+tansu soulseek webhook-listen --addr :8791
 ```
 
 The command prints the `slskd.yml` snippet to paste (with a placeholder for the
 secret, so it does not end up in shell history or scrollback). The receiver:
 
-- requires the shared secret in `X-Provenance-Webhook-Secret`, compared in
+- requires the shared secret in `X-Tansu-Webhook-Secret`, compared in
   constant time, and refuses to run at all when no secret is configured,
 - deduplicates deliveries by event `id` in a bounded TTL cache,
 - ignores a delivery whose timestamp is older than five minutes,
@@ -318,7 +318,7 @@ secret, so it does not end up in shell history or scrollback). The receiver:
   and the health probe on `SoulseekClientConnected` /
   `SoulseekClientDisconnected`.
 
-## What Provenance deliberately does not do
+## What Tansu deliberately does not do
 
 - It does not store Soulseek credentials, set up the listen port, or configure
   upload quotas. That is `slskd`'s job.

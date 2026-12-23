@@ -1,7 +1,7 @@
 openapi: 3.1.0
 
 info:
-  title: Provenance Local Agent API
+  title: Tansu Local Agent API
   version: 1.0.0
   description: |
     Versioned loopback contract for the local agent. The browser may provide an

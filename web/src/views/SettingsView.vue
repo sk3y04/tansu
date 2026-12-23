@@ -561,7 +561,7 @@ async function save(): Promise<void> {
                 PostgreSQL catalog
               </div>
               <div class="set-row-desc">
-                PROVENANCE_DATABASE_URL enables full-text vault search
+                TANSU_DATABASE_URL enables full-text vault search
               </div>
             </div>
             <span
@@ -699,7 +699,7 @@ async function save(): Promise<void> {
           <span class="pe-kv-v">{{ density === "compact" ? "Compact (28px)" : "Comfortable (38px)" }}</span>
         </div>
         <p class="set-insp-note">
-          Server paths (--output, --vault, --cookies) are fixed at startup by provenance serve flags and redacted from HTTP responses.
+          Server paths (--output, --vault, --cookies) are fixed at startup by tansu serve flags and redacted from HTTP responses.
         </p>
       </div>
     </Teleport>

@@ -10,12 +10,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/gen2brain/beeep"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/history"
-	"github.com/sk3y04/provenance-engine/internal/render"
-	"github.com/sk3y04/provenance-engine/internal/session"
+	"github.com/sk3y04/tansu/internal/app"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/history"
+	"github.com/sk3y04/tansu/internal/render"
+	"github.com/sk3y04/tansu/internal/session"
 )
 
 func (m *model) updateRunner(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -155,7 +155,7 @@ func (m *model) appendLog(line string) {
 	if line == "" {
 		return
 	}
-	if strings.Contains(line, "PROVENANCE_YTDLP_PROGRESS:") {
+	if strings.Contains(line, "TANSU_YTDLP_PROGRESS:") {
 		return
 	}
 	m.runner.logs = append(m.runner.logs, line)
@@ -228,9 +228,9 @@ func historyBytes(files []history.File) int64 {
 
 // notifyComplete fires a desktop toast when a run finishes. Best-effort.
 func notifyComplete(r runnerState) {
-	title := "provenance - done"
+	title := "tansu - done"
 	if r.err != nil {
-		title = "provenance - failed"
+		title = "tansu - failed"
 	}
 	body := fmt.Sprintf("%s\n%d ok, %d failed, %d skipped",
 		r.title, r.ok, r.failed, r.skipped)

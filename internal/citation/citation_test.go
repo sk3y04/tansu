@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 func TestFormatParseRoundTrip(t *testing.T) {
@@ -36,11 +36,11 @@ func TestFormatParseRoundTrip(t *testing.T) {
 func TestParseErrors(t *testing.T) {
 	for _, s := range []string{
 		"https://example.com",
-		"provenance://no-separators",
-		"provenance://collection@revision",
-		"provenance://@rev#entity",
-		"provenance://col@#entity",
-		"provenance://col@rev#",
+		"tansu://no-separators",
+		"tansu://collection@revision",
+		"tansu://@rev#entity",
+		"tansu://col@#entity",
+		"tansu://col@rev#",
 	} {
 		if _, err := Parse(s); err == nil {
 			t.Errorf("Parse(%q) succeeded, want error", s)
@@ -50,22 +50,22 @@ func TestParseErrors(t *testing.T) {
 
 func TestMarkdownTitleFallback(t *testing.T) {
 	ref := &Reference{Collection: "c", RevisionID: "r", EntityID: "e"}
-	if got := ref.Markdown(); got != "[e](provenance://c@r#e)" {
+	if got := ref.Markdown(); got != "[e](tansu://c@r#e)" {
 		t.Fatalf("entity fallback = %q", got)
 	}
 	ref.URL = "https://example.com"
-	if got := ref.Markdown(); got != "[https://example.com](provenance://c@r#e)" {
+	if got := ref.Markdown(); got != "[https://example.com](tansu://c@r#e)" {
 		t.Fatalf("url fallback = %q", got)
 	}
 	ref.Title = "A Title"
-	if got := ref.Markdown(); got != "[A Title](provenance://c@r#e)" {
+	if got := ref.Markdown(); got != "[A Title](tansu://c@r#e)" {
 		t.Fatalf("title = %q", got)
 	}
 }
 
 func TestPlain(t *testing.T) {
 	ref := &Reference{Collection: "c", RevisionID: "r", EntityID: "e"}
-	if got := ref.Plain(); got != "provenance://c@r#e" {
+	if got := ref.Plain(); got != "tansu://c@r#e" {
 		t.Fatalf("bare plain = %q", got)
 	}
 	ref.Title = "Title"
@@ -74,7 +74,7 @@ func TestPlain(t *testing.T) {
 	ref.Sha256 = "abcd"
 	ref.CapturedAt = time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	got := ref.Plain()
-	for _, want := range []string{"Title", "https://example.com", "captured 2026-11-18", "provenance://c@r#e", "by alice", "SHA-256: abcd"} {
+	for _, want := range []string{"Title", "https://example.com", "captured 2026-11-18", "tansu://c@r#e", "by alice", "SHA-256: abcd"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("plain missing %q:\n%s", want, got)
 		}

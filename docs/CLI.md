@@ -1,11 +1,11 @@
 # CLI Reference
 
-Full command and flag reference for `provenance`.
+Full command and flag reference for `tansu`.
 
 ## Command Tree
 
 ```
-provenance
+tansu
 ├── grab <URL...> [flags]            Grab media
 ├── collect                          Manage named collection syncs
 │   ├── add <NAME> <URL> [flags]     Add or update a collection
@@ -88,7 +88,7 @@ provenance
 
 ---
 
-## `provenance grab <URL...> [flags]`
+## `tansu grab <URL...> [flags]`
 
 Download media from one or more URLs.
 
@@ -144,7 +144,7 @@ recommended for high-volume tags.
 | `--write-subs` | bool | `false` | Download subtitle sidecars alongside the media (yt-dlp `--write-subs`) |
 | `--sub-langs` | string | - | Subtitle languages for `--write-subs` (yt-dlp `--sub-langs` syntax, e.g. `en,ja` or `all,-live_chat`); empty means all |
 | `--retries` | int | `3` | Attempts per URL for transient failures (Temporary/rate-limit/uncategorized). `1` disables retrying; Permanent, invalid, unsupported and cancellation never retry. |
-| `--on-success` | string | - | Shell command run after each successful URL (never for `--dry-run`). Environment: `PROVENANCE_URL`, `PROVENANCE_OUTPUT_DIR`, `PROVENANCE_SITE`. A failing hook warns; it never fails the run. |
+| `--on-success` | string | - | Shell command run after each successful URL (never for `--dry-run`). Environment: `TANSU_URL`, `TANSU_OUTPUT_DIR`, `TANSU_SITE`. A failing hook warns; it never fails the run. |
 
 ### Output layout presets
 
@@ -172,7 +172,7 @@ Accepts suffixes: `B`, `KB`/`K`, `MB`/`M`, `GB`/`G`. Case-insensitive. Examples:
 
 ### Terminal summary
 
-After every grab, provenance prints a structured summary to stderr:
+After every grab, tansu prints a structured summary to stderr:
 
 ```
 discovered: 240
@@ -192,7 +192,7 @@ The legacy internal path remains for options the public facade deliberately does
 
 ---
 
-## `provenance scan <URL...> [flags]`
+## `tansu scan <URL...> [flags]`
 
 Preview downloadable items without downloading.
 
@@ -207,9 +207,9 @@ All `grab` flags apply, plus:
 
 ---
 
-## `provenance doctor [flags]`
+## `tansu doctor [flags]`
 
-Check that provenance's prerequisites are installed and configured. The probe
+Check that tansu's prerequisites are installed and configured. The probe
 is read-only (apart from creating its own cache directory and a short database
 ping), so it is safe to run at any time.
 
@@ -220,8 +220,8 @@ ping), so it is safe to run at any time.
 | `ffprobe` | yes | resolved from PATH; path and bounded version |
 | `chrome` | no | browser fallback and `import-web`; path and bounded version |
 | `cookies` | no | the `--cookies` file, if given, exists and is a regular file |
-| `cache` | yes | the provenance cache directory exists and is writable |
-| `database` | no | pings `PROVENANCE_DATABASE_URL` when set (host shown, never the password) |
+| `cache` | yes | the tansu cache directory exists and is writable |
+| `database` | no | pings `TANSU_DATABASE_URL` when set (host shown, never the password) |
 
 The exit code is non-zero when a required check fails, so it can gate a
 deployment or CI step. It does not trigger tool auto-install (the point is to
@@ -230,15 +230,15 @@ redacted, so a hostile banner cannot leak a signed URL or hang the check; DSN
 parse errors never echo a password.
 
 ```bash
-$ provenance doctor
-provenance doctor
+$ tansu doctor
+tansu doctor
   yt-dlp    ok              /home/anima/.local/bin/yt-dlp
   ffmpeg    ok              /usr/bin/ffmpeg
   ffprobe   ok              /usr/bin/ffprobe
   chrome    ok              /usr/bin/google-chrome
   cookies   not_configured  not set
-  cache     ok              /home/anima/.cache/provenance
-  database  not_configured  not configured (set PROVENANCE_DATABASE_URL for vault/search)
+  cache     ok              /home/anima/.cache/tansu
+  database  not_configured  not configured (set TANSU_DATABASE_URL for vault/search)
 result: ok
 ```
 
@@ -252,25 +252,25 @@ result: ok
 
 ---
 
-## `provenance status <SESSION>`
+## `tansu status <SESSION>`
 
 Show progress for a saved session: total/succeeded/skipped/pending/running/failed counts, last update, and failed URL list (up to 20).
 
 ---
 
-## `provenance resume <SESSION>`
+## `tansu resume <SESSION>`
 
 Resume all pending and failed URLs in a session. Resets any stuck `running` entries to `pending`. If nothing remains, prints status and exits.
 
 ---
 
-## `provenance retry-failed <SESSION>`
+## `tansu retry-failed <SESSION>`
 
 Retry only the failed URLs in a session. Existing pending URLs are left untouched.
 
 ---
 
-## `provenance sessions`
+## `tansu sessions`
 
 | Subcommand | Description |
 |------------|-------------|
@@ -281,7 +281,7 @@ Retry only the failed URLs in a session. Existing pending URLs are left untouche
 
 ---
 
-## `provenance collect`
+## `tansu collect`
 
 Named collection sync sources. A collection is a saved source URL with its own configuration, seen-item tracking, and incremental sync support. Each sync run scans the source, skips already-captured items, downloads new content, and records the result.
 
@@ -295,7 +295,7 @@ Named collection sync sources. A collection is a saved source URL with its own c
 
 ### Incremental sync
 
-Collections track seen item identities in `~/.cache/provenance/collections.json`. Each `collect sync` run:
+Collections track seen item identities in `~/.cache/tansu/collections.json`. Each `collect sync` run:
 
 1. Takes a per-collection sync lock, so two replays cannot both decide the same item is new
 2. Scans the source URL (discover all items without downloading)
@@ -313,7 +313,7 @@ Repeated runs only pick up new content  -  a Reddit subreddit with 1000 wallpape
 ### --dry-run
 
 ```
-provenance collect sync wallpapers --dry-run
+tansu collect sync wallpapers --dry-run
 ```
 
 Shows what would be synced without downloading: total items discovered, how many are new, how many skipped.
@@ -321,13 +321,13 @@ Shows what would be synced without downloading: total items discovered, how many
 ### --record
 
 ```
-provenance collect sync wallpapers --record
+tansu collect sync wallpapers --record
 ```
 
-Writes capture manifests to `<outputDir>/.provenance/`:
+Writes capture manifests to `<outputDir>/.tansu/`:
 
 ```
-~/.provenance/
+~/.tansu/
   collection.json                  ← collection config at sync time
   runs/
     2026-07-26T230000Z.json        ← per-sync CaptureManifest
@@ -335,34 +335,34 @@ Writes capture manifests to `<outputDir>/.provenance/`:
     abc123.json                    ← per-item record with SHA-256, paths, metadata
 ```
 
-Each item manifest records: external ID, URL, title, author, publication time, capture time, downloaded path, byte size, SHA-256 hash, extractor metadata, post text, and session name. Use `provenance manifest verify <dir>` to check file integrity.
+Each item manifest records: external ID, URL, title, author, publication time, capture time, downloaded path, byte size, SHA-256 hash, extractor metadata, post text, and session name. Use `tansu manifest verify <dir>` to check file integrity.
 
 ### --every
 
 ```
-provenance collect sync wallpapers --every 24h
+tansu collect sync wallpapers --every 24h
 ```
 
 Runs the sync in a loop at the specified interval (e.g., `24h`, `7d`, `30m`). Ctrl+C to stop. Useful as a simple daemon replacement  -  no cron required.
 
 ---
 
-## `provenance manifest`
+## `tansu manifest`
 
 Show and verify capture manifests recorded via `collect sync --record`.
 
 | Subcommand | Description |
 |------------|-------------|
 | `show <PATH>` | Pretty-print a capture manifest JSON file |
-| `verify <DIR>` | Verify all files in a `.provenance/items/` directory against recorded SHA-256 hashes |
+| `verify <DIR>` | Verify all files in a `.tansu/items/` directory against recorded SHA-256 hashes |
 
 ### verify
 
 ```
-provenance manifest verify ~/Media/Reddit/Wallpapers
+tansu manifest verify ~/Media/Reddit/Wallpapers
 ```
 
-Reads every `.json` file in `<dir>/.provenance/items/`, computes SHA-256 of the referenced file on disk, and reports matches, mismatches, and missing files.
+Reads every `.json` file in `<dir>/.tansu/items/`, computes SHA-256 of the referenced file on disk, and reports matches, mismatches, and missing files.
 
 ```
 FAIL     ~/Media/Reddit/Wallpapers/reddit/username/abc.jpg
@@ -374,7 +374,7 @@ FAIL     ~/Media/Reddit/Wallpapers/reddit/username/abc.jpg
 
 ---
 
-## `provenance archive`
+## `tansu archive`
 
 Opt-in durable vault. Archives captured content into an immutable, content-addressed blob store with versioned revisions. Never overwrites prior captures.
 
@@ -386,7 +386,7 @@ There are two paths into the vault:
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--collection` | string | *(required)* | Archive collection name |
-| `--vault` | string | `./provenance-vault` | Vault root directory |
+| `--vault` | string | `./tansu-vault` | Vault root directory |
 
 ### Subcommands
 
@@ -395,7 +395,7 @@ There are two paths into the vault:
 | `url <URL>` | Download a URL, then archive it with capture metadata |
 | `collection <NAME>` | Archive all captured content from a named collection |
 | `session <NAME>` | Archive all downloads from a session |
-| `import <DIR>` | Import an existing directory that already has `.provenance/` capture manifests |
+| `import <DIR>` | Import an existing directory that already has `.tansu/` capture manifests |
 | `verify [--json]` | Read-only check of every revision manifest and referenced blob; nonzero on damage |
 | `import-pdf <PATH>` | Import a PDF file  -  extracts page text, stores page-pinned locators and optionally a Docling JSON derivation |
 | `import-git <URL>` | Import a Git repository  -  shallow clone, extract doc files, resolve tag→commit |
@@ -405,15 +405,15 @@ There are two paths into the vault:
 
 ### Verify a vault
 
-`provenance archive verify` walks `revisions/*/manifest.json`, hashes each
+`tansu archive verify` walks `revisions/*/manifest.json`, hashes each
 referenced blob once, and reports missing blobs, digest/size mismatches and
 unreadable manifests. It never repairs, rewrites or deletes anything. A blob
 shared by several revisions is checked once and reports its reference count.
 Exit status is 0 only when the vault is healthy.
 
 ```bash
-provenance archive verify --vault ~/Vault
-provenance archive verify --vault ~/Vault --json
+tansu archive verify --vault ~/Vault
+tansu archive verify --vault ~/Vault --json
 ```
 
 The JSON document contains `revisions`, `unique_blobs`, `checked_blobs`, the
@@ -430,7 +430,7 @@ healthy or damaged, so a restore drill can archive it.
 | `--docling-version` | string | - | Parser version recorded with the derivation |
 
 The PDF is stored immutably and never rewritten. Every indexed passage carries a
-Provenance-owned locator: the PDF blob SHA-256, a zero-based physical page index,
+Tansu-owned locator: the PDF blob SHA-256, a zero-based physical page index,
 the printed page label when available, and normalized rectangles with a declared
 top-left origin. `vault cite --page N` resolves a passage without the source file
 or network. The permanent citation URI stays entity-level, so a re-index that
@@ -469,28 +469,28 @@ changes passage/chunk IDs does not change it.
 
 ```bash
 # Sync with capture manifests
-provenance collect sync wallpapers --record
+tansu collect sync wallpapers --record
 # Archive the captured content
-provenance archive collection wallpapers --collection visual-refs --vault ~/Vault
+tansu archive collection wallpapers --collection visual-refs --vault ~/Vault
 # → verifies SHA-256, copies to blob store, creates immutable revision
 # → "archived revision abc123... (226 entities)"
 ```
 
 ---
 
-## `provenance torrent`
+## `tansu torrent`
 
 Selective BitTorrent fetch. A source is a magnet (`urn:btih`, `urn:btmh`, or both) or a local `.torrent` file; v1, v2-only (BEP 52) and hybrid torrents are all read. There is no "download everything" mode: `fetch` requires at least one `--select` path, and an unknown path is an error rather than a silent whole-torrent download.
 
 Downloads are verified against the torrent's piece hashes, then written to a capture manifest in the same format `collect sync --record` produces, so `manifest verify` and `archive import` work on the result unchanged:
 
 ```bash
-provenance torrent inspect "magnet:?xt=urn:btih:..."      # list selectable paths (metadata only)
-provenance torrent fetch "magnet:?xt=urn:btih:..." \
+tansu torrent inspect "magnet:?xt=urn:btih:..."      # list selectable paths (metadata only)
+tansu torrent fetch "magnet:?xt=urn:btih:..." \
   --select "release/track.flac" --select "release/cover.jpg" \
   -o ./downloads/release --max-bytes 2GB --timeout 30m
-provenance manifest verify ./downloads/release            # 2 ok, 0 failed, 0 missing
-provenance archive import ./downloads/release --collection music --vault ~/Vault
+tansu manifest verify ./downloads/release            # 2 ok, 0 failed, 0 missing
+tansu archive import ./downloads/release --collection music --vault ~/Vault
 ```
 
 | Flag | Type | Default | Description |
@@ -511,7 +511,7 @@ contacts a peer). It is per invocation: the profile is not recorded on the job,
 so a later plain `fetch` of the same job is a `public` run.
 
 ```bash
-provenance torrent fetch ./release.torrent --select "release/track.flac" \
+tansu torrent fetch ./release.torrent --select "release/track.flac" \
   --discovery direct --peer 192.0.2.10:51413 -o ./downloads/release
 ```
 
@@ -524,7 +524,7 @@ ignored. It is what a BEP 27 private swarm needs, and it is required for one —
 torrent whose metainfo sets `private=1` is refused under `public`:
 
 ```
-$ provenance torrent fetch private.torrent --select "album/track.flac"
+$ tansu torrent fetch private.torrent --select "album/track.flac"
 Error: private torrent requires an explicit discovery profile: the metainfo sets
 BEP 27 private=1; use --discovery tracker (or --discovery direct with --peer)
 ```
@@ -551,7 +551,7 @@ the tests behind each claim.
 An unknown value fails before anything is created:
 
 ```
-$ provenance torrent fetch x.torrent --select a --discovery swarm
+$ tansu torrent fetch x.torrent --select a --discovery swarm
 Error: --discovery: unsupported discovery profile: "swarm" (want "public" or "direct")
 ```
 
@@ -571,20 +571,20 @@ Inspection can run while a fetch owns the same staging root.
 Read-only view of the job records in a staging root. Works while another process owns the root, and after a crash. It never takes the writer lock, opens the piece database, starts a client, reads payload bytes, creates directories, or rewrites old records.
 
 ```bash
-provenance torrent status -o ./downloads/release           # every recorded job
-provenance torrent status -o ./downloads/release bt-<infohash>
-provenance torrent status -o ./downloads/release --json
+tansu torrent status -o ./downloads/release           # every recorded job
+tansu torrent status -o ./downloads/release bt-<infohash>
+tansu torrent status -o ./downloads/release --json
 ```
 
 ```
-[provenance] 1 job(s) in /home/you/downloads/release
-[provenance] recorded state from each job's last update; not a liveness check
+[tansu] 1 job(s) in /home/you/downloads/release
+[tansu] recorded state from each job's last update; not a liveness check
 
 bt-94158d67ef6b15e5e8c80798996ff59369721f72  payload=ready capture=committed seeding=seeding
   infohash   94158d67ef6b15e5e8c80798996ff59369721f72
   files      fixture/c.bin
   updated    2026-11-18T14:44:56Z (recorded)
-  manifest   .provenance/runs/2026-11-18T144456Z.json
+  manifest   .tansu/runs/2026-11-18T144456Z.json
 ```
 
 With a job id the fields are shown one per line, including `payload verified …`, `capture committed …`, `manifest`, `capture key`, and the on-disk `record format`.
@@ -616,10 +616,10 @@ With a job id the fields are shown one per line, including `payload verified …
       },
       "capture": {
         "committed_at": "2026-11-18T14:44:56Z",
-        "manifest": ".provenance/runs/2026-11-18T144456Z.json",
+        "manifest": ".tansu/runs/2026-11-18T144456Z.json",
         "capture_key": "…64 hex…"
       },
-      "record_format": "provenance/torrent-job+2"
+      "record_format": "tansu/torrent-job+2"
     }
   ]
 }
@@ -631,7 +631,7 @@ With a job id the fields are shown one per line, including `payload verified …
 
 Records are validated on read: unsafe paths in a record, a mismatched file name, an unsupported `format`, or a record that is not a regular file (a symlink planted in the staging tree) make it unreadable rather than trusted. `staging_root` is the resolved absolute path, so two spellings of one root — including a symlinked one — produce identical output. Status output never includes the magnet source, metainfo, tracker URLs, credentials or passkeys.
 
-`payload.assets` is the recorded attestation only (path, length, SHA-256). Status does not re-hash those files; `provenance manifest verify` does.
+`payload.assets` is the recorded attestation only (path, length, SHA-256). Status does not re-hash those files; `tansu manifest verify` does.
 
 | Case | Exit code |
 |------|-----------|
@@ -645,10 +645,10 @@ Records are validated on read: unsafe paths in a record, a mismatched file name,
 ```
 <staging>/
   <torrent name>/<path>            ← downloaded files (final names only)
-  .provenance/runs/<ts>.json       ← capture manifest (shared format)
-  .provenance/items/<id>.json      ← per-file capture item
-  .provenance/torrent/<infohash>.torrent   ← exact metainfo, persisted once
-  .provenance/torrent/bt-<infohash>.job.json ← job record (immutable selection)
+  .tansu/runs/<ts>.json       ← capture manifest (shared format)
+  .tansu/items/<id>.json      ← per-file capture item
+  .tansu/torrent/<infohash>.torrent   ← exact metainfo, persisted once
+  .tansu/torrent/bt-<infohash>.job.json ← job record (immutable selection)
   .torrent.db                      ← library piece-completion database (not captured)
 ```
 
@@ -668,17 +668,17 @@ See [TORRENT.md](TORRENT.md) for the pinned library version, the security adviso
 
 ### Durable queue (`torrent queue`)
 
-A durable queue for selective fetches. Entries live under `<staging>/.provenance/torrent/queue/` and outlive the process that created them: `start`, `pause`, `cancel`, `seed` and `retry` record what an entry *should* do, and one foreground `queue run` applies those intents.
+A durable queue for selective fetches. Entries live under `<staging>/.tansu/torrent/queue/` and outlive the process that created them: `start`, `pause`, `cancel`, `seed` and `retry` record what an entry *should* do, and one foreground `queue run` applies those intents.
 
 ```bash
-provenance torrent queue add "magnet:?xt=urn:btih:..." --select "release/track.flac"
-provenance torrent queue add ./release.torrent --select "release/track.flac" \
-    --vault ./provenance-vault --collection music   # optional archive handoff
-provenance torrent queue list                        # recorded state, one line per entry
-provenance torrent queue start queued-000001-0e3dafa5
-provenance torrent queue run --max-active 2 --watch   # work the queue until SIGINT
-provenance torrent queue import queued-000001-0e3dafa5  # retry only the vault handoff
-provenance torrent queue live                        # one read-only snapshot of the session
+tansu torrent queue add "magnet:?xt=urn:btih:..." --select "release/track.flac"
+tansu torrent queue add ./release.torrent --select "release/track.flac" \
+    --vault ./tansu-vault --collection music   # optional archive handoff
+tansu torrent queue list                        # recorded state, one line per entry
+tansu torrent queue start queued-000001-0e3dafa5
+tansu torrent queue run --max-active 2 --watch   # work the queue until SIGINT
+tansu torrent queue import queued-000001-0e3dafa5  # retry only the vault handoff
+tansu torrent queue live                        # one read-only snapshot of the session
 ```
 
 | Subcommand | Description |
@@ -719,7 +719,7 @@ See [TORRENT.md](TORRENT.md) for the full queue semantics — claim and backoff 
 
 ---
 
-## `provenance vault`
+## `tansu vault`
 
 Manage the durable archive vault. Search and schema operations use PostgreSQL when configured; `cite` reads the filesystem revision first, so a restored vault can be cited offline.
 
@@ -728,7 +728,7 @@ Manage the durable archive vault. Search and schema operations use PostgreSQL wh
 | `init` | Initialize the vault and create PostgreSQL schema (tables, GIN indexes, tsvector triggers) |
 | `show <ID>` | Show revision details: entities, artifacts, timestamps |
 | `cite <ID>` | Generate a citation for a revision entity |
-| `export <ID>` | Export entities as BibTeX or CSL JSON with a pinned provenance note |
+| `export <ID>` | Export entities as BibTeX or CSL JSON with a pinned tansu note |
 | `diff <ID_A> <ID_B>` | Diff two revisions  -  reports added, removed, and changed entities with field-level diffs |
 | `gc` | Garbage-collect orphaned blobs. `--dry-run` previews without deleting |
 | `retention prune` | Prune old revisions keeping the last N (`--collection`, `--keep` required) |
@@ -742,28 +742,28 @@ Manage the durable archive vault. Search and schema operations use PostgreSQL wh
 | `--entity` | string | (first entity) | Entity external ID to cite |
 | `--format` | string | `plain` | Citation format: `plain`, `markdown`, `json` |
 | `--page` | int | `-1` | Pin the citation to a zero-based physical PDF page index |
-| `--vault` | string | `./provenance-vault` | Vault root directory |
+| `--vault` | string | `./tansu-vault` | Vault root directory |
 
 ### Example
 
 ```bash
-export PROVENANCE_DATABASE_URL=postgres://user:pass@localhost/provenance
-provenance vault init
-provenance vault show abc123def456
-provenance vault cite abc123def456 --entity my-post --format markdown
-provenance vault cite abc123def456 --page 3 --format json --vault ~/Vault
-provenance vault export abc123def456 --format bibtex --vault ~/Vault
-provenance vault export abc123def456 --format csl-json --entity paper.pdf --vault ~/Vault
+export TANSU_DATABASE_URL=postgres://user:pass@localhost/tansu
+tansu vault init
+tansu vault show abc123def456
+tansu vault cite abc123def456 --entity my-post --format markdown
+tansu vault cite abc123def456 --page 3 --format json --vault ~/Vault
+tansu vault export abc123def456 --format bibtex --vault ~/Vault
+tansu vault export abc123def456 --format csl-json --entity paper.pdf --vault ~/Vault
 ```
 
 `vault export` reads the filesystem revision. Each BibTeX record carries a
-`note = {Pinned evidence: provenance://…}` field; each CSL JSON item carries a
-`provenance` field and `archive_sha256`. The citation key/ID is the entity id,
+`note = {Pinned evidence: tansu://…}` field; each CSL JSON item carries a
+`tansu` field and `archive_sha256`. The citation key/ID is the entity id,
 not a chunk id, so a re-index does not invalidate a bibliography.
 
 ---
 
-## `provenance search`
+## `tansu search`
 
 Full-text search across archived content. Uses PostgreSQL `tsvector` + `tsquery` with GIN indexes. Searches entity titles, authors, post text, captions, and document content.
 
@@ -775,14 +775,14 @@ Full-text search across archived content. Uses PostgreSQL `tsvector` + `tsquery`
 ### Example
 
 ```bash
-provenance search "sunset mountains" --collection visual-refs
+tansu search "sunset mountains" --collection visual-refs
 ```
 
 Results show ranked hits with title, headline snippet, source URL, collection, revision ID, and capture date.
 
 ---
 
-## `provenance watch`
+## `tansu watch`
 
 | Subcommand | Description |
 |------------|-------------|
@@ -798,8 +798,8 @@ Watch runs use yt-dlp/native archives to skip previously-downloaded content.
 Repeat the run at a fixed interval instead of a single pass:
 
 ```bash
-provenance watch run feeds --every 24h   # re-run forever every 24h
-provenance watch run --every 30m         # all watches, every 30m
+tansu watch run feeds --every 24h   # re-run forever every 24h
+tansu watch run --every 30m         # all watches, every 30m
 ```
 
 - Interval syntax: Go duration (`30m`, `24h`, `7d`…); `0`/empty = one-shot.
@@ -810,12 +810,12 @@ provenance watch run --every 30m         # all watches, every 30m
 
 ---
 
-## `provenance history`
+## `tansu history`
 
 List and inspect past runs. Every run that goes through `app.Download` — CLI
 `grab`, `watch run` (including `--every` repeats), and `collect sync` — records
 one entry; dry runs are not recorded. Stored under the user cache dir
-(`$XDG_CACHE_HOME/provenance/history.json`).
+(`$XDG_CACHE_HOME/tansu/history.json`).
 
 | Subcommand | Description |
 |------------|-------------|
@@ -825,9 +825,9 @@ one entry; dry runs are not recorded. Stored under the user cache dir
 | `clear --yes` | Delete all runs; refuses without `--yes` |
 
 ```bash
-provenance history                 # same as list
-provenance history show 20261112-214723
-provenance history clear --yes
+tansu history                 # same as list
+tansu history show 20261112-214723
+tansu history clear --yes
 ```
 
 `show` prints the run's title, start time, duration, ok/fail/skip counts,
@@ -837,7 +837,7 @@ record URL-level results).
 
 ---
 
-## `provenance install`
+## `tansu install`
 
 Download yt-dlp and ffmpeg into the local cache. Normally runs automatically on first `grab`/`scan`. Useful for pre-warming a deployment image.
 
@@ -845,26 +845,26 @@ Note: ffmpeg is downloaded by go-ytdlp into the cache but may not be on PATH. Th
 
 ---
 
-## `provenance tui`
+## `tansu tui`
 
 Launch the interactive terminal UI. No flags. Full reference in [`docs/TUI.md`](TUI.md).
 
 ---
 
-## `provenance completion <shell>`
+## `tansu completion <shell>`
 
 Generate shell completion for one of: `bash`, `zsh`, `fish`, `powershell`.
 
 ```bash
-provenance completion bash | sudo tee /etc/bash_completion.d/provenance
-provenance completion zsh > "${fpath[1]}/_provenance"
-provenance completion fish > ~/.config/fish/completions/provenance.fish
-provenance completion powershell | Out-String | Invoke-Expression
+tansu completion bash | sudo tee /etc/bash_completion.d/tansu
+tansu completion zsh > "${fpath[1]}/_tansu"
+tansu completion fish > ~/.config/fish/completions/tansu.fish
+tansu completion powershell | Out-String | Invoke-Expression
 ```
 
 ---
 
-## `provenance encode [flags]`
+## `tansu encode [flags]`
 
 Batch-convert local video files to hardware-accelerated AV1 in an `.mkv` container. Inputs are scanned from a directory (or a single `--file`), transcoded through a GPU backend (Intel QuickSync, AMD AMF, or NVIDIA NVENC), and written as AV1 — audio/subtitle streams and container metadata are copied. Outputs are written in the same directory as the source files unless `--out` is set, and no log files are written. Work is fanned out across one worker pool per requested device, so multiple GPUs can encode in parallel.
 
@@ -899,18 +899,18 @@ Encoder selection probes your installed `ffmpeg`: `auto` picks the first availab
 - **Device auto-detection** — with no `--devices`, QSV pins the Intel render nodes (PCI vendor `8086`) and AMF the AMD nodes (`1002`/`1022`), read from `/sys/class/drm` and sorted by node number, so a box with multiple GPU vendors does not default to a node that cannot encode. If no node matches the vendor, every node is pinned so the failure is loud; if no render nodes exist at all, nothing is pinned and the encoder library chooses.
 - **Concurrency** — one `worker.Pool` is created per device; each job is submitted with permanent-error semantics so a failed encode never overwrites another's in-progress output.
 - **`--dry-run`** — prints each device's full `ffmpeg` command (shell-escaped, no shell invoked) and touches no files.
-- **Event sink** — when the operation carries an `event.Sink` (`encode.Options.Events`), narration (start, per-file outcomes, summary, dry-run echo) is emitted as structured events and nothing is written to the terminal. The CLI passes no sink, so terminal output is the legacy `[provenance]` lines.
+- **Event sink** — when the operation carries an `event.Sink` (`encode.Options.Events`), narration (start, per-file outcomes, summary, dry-run echo) is emitted as structured events and nothing is written to the terminal. The CLI passes no sink, so terminal output is the legacy `[tansu]` lines.
 
 ---
 
-## `provenance soulseek`
+## `tansu soulseek`
 
 Integrates Soulseek through an external, unmodified `slskd >= 0.26.0`. Full
 operator documentation, including the contract facts this command set depends on,
 is in `docs/SOULSEEK.md`.
 
-The profile lives at `$XDG_CONFIG_HOME/provenance/slskd-settings.json` (0600) and
-can be overridden per field with `PROVENANCE_SLSKD_*` environment variables.
+The profile lives at `$XDG_CONFIG_HOME/tansu/slskd-settings.json` (0600) and
+can be overridden per field with `TANSU_SLSKD_*` environment variables.
 Secrets are masked on every read path.
 
 | Command | Purpose |
@@ -940,7 +940,7 @@ Secrets are masked on every read path.
 | `uploads cancel <user> <id>` | Cancel one upload; `--remove` |
 | `uploads clear-completed` | Remove completed upload records |
 
-`--settings <path>` on `provenance soulseek` selects a non-default profile.
+`--settings <path>` on `tansu soulseek` selects a non-default profile.
 
 ---
 
@@ -959,7 +959,7 @@ The root command's `PersistentPreRunE` calls `extractor.EnsureInstalled()` (inst
 - `watch`, `watch add`, `watch list`, `watch remove` (but **not** `watch run`)
 - `collect list`, `collect show`, `collect remove` (but **not** `collect sync` or `collect add`)
 
-The single source of truth is `shouldSkipAutoInstall` in `cmd/provenance/main.go`.
+The single source of truth is `shouldSkipAutoInstall` in `cmd/tansu/main.go`.
 
 The install is best effort: when it fails, a warning is printed on stderr and
 the command continues — the eventual yt-dlp/ffmpeg invocation reports the
@@ -980,7 +980,7 @@ These flags are available on all commands (registered on the root command):
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--chrome-path` | string | (auto-detect) | Path to Chrome/Chromium executable. If unset, auto-detects from: `CHROME_PATH` env var, then searches PATH for `google-chrome`, `chromium`, `brave-browser`, `brave`, `brave-origin`, `chrome`, `microsoft-edge`. |
-| `--config` | string | `$XDG_CONFIG_HOME/provenance/config.json` | JSON flag-defaults file: keys are long flag names (`"quality": "720"`), values are flag strings. Applied only to flags the command line did not set; unknown keys are ignored, a rejected value warns. A missing default file is not an error; a missing `--config` file is. |
+| `--config` | string | `$XDG_CONFIG_HOME/tansu/config.json` | JSON flag-defaults file: keys are long flag names (`"quality": "720"`), values are flag strings. Applied only to flags the command line did not set; unknown keys are ignored, a rejected value warns. A missing default file is not an error; a missing `--config` file is. |
 
 ## Exit codes
 

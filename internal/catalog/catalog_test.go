@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 func TestJSONCollectionUpsertRoundTrip(t *testing.T) {

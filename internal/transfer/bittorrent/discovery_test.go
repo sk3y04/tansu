@@ -141,7 +141,7 @@ func TestClientConfigDiscoveryPolicy(t *testing.T) {
 		t.Errorf("public ListenHost = %q, want the library default (all interfaces)", got)
 	}
 	if pub.LocalServiceDiscovery != nil {
-		t.Error("public profile enabled local service discovery; it is opt-in and Provenance never sets it")
+		t.Error("public profile enabled local service discovery; it is opt-in and Tansu never sets it")
 	}
 	// Invariants that hold in both profiles, because they are never wanted.
 	if !pub.DisableWebseeds || !pub.DisableWebtorrent || !pub.NoDefaultPortForwarding {

@@ -17,26 +17,26 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/citation"
-	"github.com/sk3y04/provenance-engine/internal/collection"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/diagnose"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/doctor"
-	"github.com/sk3y04/provenance-engine/internal/encode"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/history"
-	"github.com/sk3y04/provenance-engine/internal/importers"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/session"
-	"github.com/sk3y04/provenance-engine/internal/tui"
-	"github.com/sk3y04/provenance-engine/internal/version"
-	"github.com/sk3y04/provenance-engine/internal/watch"
+	"github.com/sk3y04/tansu/internal/app"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/citation"
+	"github.com/sk3y04/tansu/internal/collection"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/diagnose"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/doctor"
+	"github.com/sk3y04/tansu/internal/encode"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/history"
+	"github.com/sk3y04/tansu/internal/importers"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/session"
+	"github.com/sk3y04/tansu/internal/tui"
+	"github.com/sk3y04/tansu/internal/version"
+	"github.com/sk3y04/tansu/internal/watch"
 )
 
 var (
@@ -120,10 +120,10 @@ func main() {
 	rateLimiter = ratelimit.New()
 
 	root := &cobra.Command{
-		Use:     "provenance",
+		Use:     "tansu",
 		Version: version.Version,
-		Short:   "provenance - universal media collector, source archive, and knowledge vault",
-		Long: `provenance is a single-binary tool for collecting, preserving, searching, and citing
+		Short:   "tansu - universal media collector, source archive, and knowledge vault",
+		Long: `tansu is a single-binary tool for collecting, preserving, searching, and citing
 digital content — media, social posts, documentation, Git repos, and more.
 
 It has four progressive levels:
@@ -136,7 +136,7 @@ It has four progressive levels:
 Combined with full-text search (PostgreSQL), revision diffs, citations,
 retention policies, garbage collection, and a Bubble Tea terminal UI.
 
-Interactive TUI - run 'provenance tui' for a full-screen interface:
+Interactive TUI - run 'tansu tui' for a full-screen interface:
 
   • Session browser - resume, retry-failed, or delete sessions
   • Watch subscriptions - manage recurring downloads
@@ -148,23 +148,23 @@ Interactive TUI - run 'provenance tui' for a full-screen interface:
 
 CLI mode - fast one-shot commands for scripts and automation:
 
-  provenance grab       <URL>        Download media from any source
-  provenance collect    add|sync     Named repeatable source sync
-  provenance archive    url|import   Preserve in content-addressed vault
-  provenance vault      init|show    Manage the vault and PostgreSQL
-  provenance search     <QUERY>      Full-text search archived content
-  provenance manifest   show|verify  Capture manifests with SHA-256
-  provenance scan       <URL>        Preview items without downloading
-  provenance status     <SESSION>    Show session progress
-  provenance resume     <SESSION>    Resume pending + failed URLs
-  provenance retry-failed <SESSION>  Retry only failed URLs
-  provenance sessions   list|export  Manage download sessions
-  provenance watch      add|run      Recurring download subscriptions
-  provenance install                 Pre-install yt-dlp + ffmpeg
-  provenance encode                  Transcode local videos to hardware-accelerated AV1
-  provenance torrent    inspect|fetch Selective BitTorrent fetch into staging
-  provenance tui                     Interactive terminal UI
-  provenance completion              Generate shell completions
+  tansu grab       <URL>        Download media from any source
+  tansu collect    add|sync     Named repeatable source sync
+  tansu archive    url|import   Preserve in content-addressed vault
+  tansu vault      init|show    Manage the vault and PostgreSQL
+  tansu search     <QUERY>      Full-text search archived content
+  tansu manifest   show|verify  Capture manifests with SHA-256
+  tansu scan       <URL>        Preview items without downloading
+  tansu status     <SESSION>    Show session progress
+  tansu resume     <SESSION>    Resume pending + failed URLs
+  tansu retry-failed <SESSION>  Retry only failed URLs
+  tansu sessions   list|export  Manage download sessions
+  tansu watch      add|run      Recurring download subscriptions
+  tansu install                 Pre-install yt-dlp + ffmpeg
+  tansu encode                  Transcode local videos to hardware-accelerated AV1
+  tansu torrent    inspect|fetch Selective BitTorrent fetch into staging
+  tansu tui                     Interactive terminal UI
+  tansu completion              Generate shell completions
 
 Powered by yt-dlp (1000+ sites), native clients for Twitter/X, Reddit,
 Instagram, headless Chrome fallback (chromedp), and PostgreSQL full-text
@@ -197,7 +197,7 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 	root.AddCommand(cookiesCmd())
 
 	root.PersistentFlags().StringVar(&flagChromePath, "chrome-path", "", "Path to Chrome/Chromium executable (for browser fallback and import-web)")
-	root.PersistentFlags().StringVar(&flagConfigPath, "config", "", "Path to a JSON flag-defaults file applied to flags not set on the command line (default: $XDG_CONFIG_HOME/provenance/config.json)")
+	root.PersistentFlags().StringVar(&flagConfigPath, "config", "", "Path to a JSON flag-defaults file applied to flags not set on the command line (default: $XDG_CONFIG_HOME/tansu/config.json)")
 
 	// Always make sure yt-dlp + ffmpeg are installed before any subcommand runs.
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
@@ -217,7 +217,7 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 		// Best effort: the real yt-dlp/ffmpeg invocation reports a failure with more
 		// context, but total silence hid a broken tool cache, so warn once.
 		if err := extractor.EnsureInstalled(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "[provenance] warning: tool auto-install failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "[tansu] warning: tool auto-install failed: %v\n", err)
 		}
 		return nil
 	}
@@ -253,30 +253,30 @@ func shouldSkipAutoInstall(cmd *cobra.Command) bool {
 		return true
 	}
 	path := cmd.CommandPath()
-	if strings.HasPrefix(path, "provenance sessions") {
+	if strings.HasPrefix(path, "tansu sessions") {
 		return true
 	}
-	if strings.HasPrefix(path, "provenance vault") && cmd.Name() != "init" {
+	if strings.HasPrefix(path, "tansu vault") && cmd.Name() != "init" {
 		return true
 	}
 	// Archive ingest works on already-captured content (or uses its own
 	// transports: git, HTTP, Chrome); only `archive url` extracts media.
-	if strings.HasPrefix(path, "provenance archive") && cmd.Name() != "url" {
+	if strings.HasPrefix(path, "tansu archive") && cmd.Name() != "url" {
 		return true
 	}
 	// Torrent transfers never touch yt-dlp.
-	if strings.HasPrefix(path, "provenance torrent") {
+	if strings.HasPrefix(path, "tansu torrent") {
 		return true
 	}
 	// Soulseek talks to an external slskd over HTTP; nothing here extracts media
 	// through a local tool.
-	if strings.HasPrefix(path, "provenance soulseek") {
+	if strings.HasPrefix(path, "tansu soulseek") {
 		return true
 	}
 	switch path {
-	case "provenance watch", "provenance watch add", "provenance watch list", "provenance watch remove":
+	case "tansu watch", "tansu watch add", "tansu watch list", "tansu watch remove":
 		return true
-	case "provenance collect list", "provenance collect show", "provenance collect remove":
+	case "tansu collect list", "tansu collect show", "tansu collect remove":
 		return true
 	}
 	return false
@@ -430,7 +430,7 @@ func scanCmd() *cobra.Command {
 				if err := saveScan(flagSave, all); err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "[provenance] scan saved to %s\n", flagSave)
+				fmt.Fprintf(os.Stderr, "[tansu] scan saved to %s\n", flagSave)
 				return nil
 			}
 			all, err := app.Scan(cmd.Context(), urls, opts)
@@ -478,7 +478,7 @@ func addDownloadFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&flagWriteSubs, "write-subs", false, "Download subtitle sidecars (yt-dlp --write-subs)")
 	cmd.Flags().StringVar(&flagSubLangs, "sub-langs", "", "Subtitle languages for --write-subs (yt-dlp --sub-langs syntax, e.g. \"en,ja\" or \"all,-live_chat\"); empty means all")
 	cmd.Flags().IntVar(&flagRetries, "retries", 3, "Attempts per URL for transient failures (1 disables retrying)")
-	cmd.Flags().StringVar(&flagOnSuccess, "on-success", "", "Shell command run after each successful URL (env: PROVENANCE_URL, PROVENANCE_OUTPUT_DIR, PROVENANCE_SITE); failures warn but never fail the run")
+	cmd.Flags().StringVar(&flagOnSuccess, "on-success", "", "Shell command run after each successful URL (env: TANSU_URL, TANSU_OUTPUT_DIR, TANSU_SITE); failures warn but never fail the run")
 }
 
 func installCmd() *cobra.Command {
@@ -500,10 +500,10 @@ func installCmd() *cobra.Command {
 func doctorCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check that provenance's prerequisites are installed and configured",
-		Long: `doctor reports the state of everything provenance needs: external tools
+		Short: "Check that tansu's prerequisites are installed and configured",
+		Long: `doctor reports the state of everything tansu needs: external tools
 (yt-dlp, ffmpeg, ffprobe, Chrome), an optional cookies file, a writable cache
-directory, and the archive database when PROVENANCE_DATABASE_URL is set. The
+directory, and the archive database when TANSU_DATABASE_URL is set. The
 check is read-only and safe to run at any time; the exit code is non-zero when
 a required check fails.`,
 		Args: cobra.NoArgs,
@@ -731,7 +731,7 @@ func resumeCmd() *cobra.Command {
 			if reset, err := s.ResetRunning(); err != nil {
 				return err
 			} else if reset > 0 {
-				fmt.Fprintf(os.Stderr, "[provenance] reset %d interrupted URL(s) to pending\n", reset)
+				fmt.Fprintf(os.Stderr, "[tansu] reset %d interrupted URL(s) to pending\n", reset)
 			}
 			urls := s.URLsByStatus(session.StatusPending, session.StatusFailed)
 			if len(urls) == 0 {
@@ -740,7 +740,7 @@ func resumeCmd() *cobra.Command {
 				return nil
 			}
 			opts := dispatcher.Options{Config: s.Options, Reporter: s}
-			fmt.Fprintf(os.Stderr, "[provenance] resuming session %q (%d URL(s))\n", s.Name, len(urls))
+			fmt.Fprintf(os.Stderr, "[tansu] resuming session %q (%d URL(s))\n", s.Name, len(urls))
 			return app.Download(cmd.Context(), urls, "", opts)
 		},
 	}
@@ -763,7 +763,7 @@ func retryFailedCmd() *cobra.Command {
 				return nil
 			}
 			opts := dispatcher.Options{Config: s.Options, Reporter: s}
-			fmt.Fprintf(os.Stderr, "[provenance] retrying failed URLs for session %q (%d URL(s))\n", s.Name, len(urls))
+			fmt.Fprintf(os.Stderr, "[tansu] retrying failed URLs for session %q (%d URL(s))\n", s.Name, len(urls))
 			return app.Download(cmd.Context(), urls, "", opts)
 		},
 	}
@@ -931,7 +931,7 @@ func watchCmd() *cobra.Command {
 						}
 						break
 					}
-					fmt.Fprintf(os.Stderr, "[provenance] watch %q: %s\n", sub.Name, sub.URL)
+					fmt.Fprintf(os.Stderr, "[tansu] watch %q: %s\n", sub.Name, sub.URL)
 					// A previous run that died mid-flight left "running" behind;
 					// record it as interrupted before the new run starts.
 					if _, err := watch.MarkInterruptedIfRunning(sub.Name); err != nil && firstErr == nil {
@@ -967,9 +967,9 @@ func watchCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "[provenance] scheduling watch run every %s\n", dur)
+				fmt.Fprintf(os.Stderr, "[tansu] scheduling watch run every %s\n", dur)
 				if err := doRun(); err != nil {
-					fmt.Fprintf(os.Stderr, "[provenance] watch run error: %v\n", err)
+					fmt.Fprintf(os.Stderr, "[tansu] watch run error: %v\n", err)
 				}
 				t := time.NewTicker(dur)
 				defer t.Stop()
@@ -979,7 +979,7 @@ func watchCmd() *cobra.Command {
 						return nil
 					case <-t.C:
 						if err := doRun(); err != nil {
-							fmt.Fprintf(os.Stderr, "[provenance] watch run error: %v\n", err)
+							fmt.Fprintf(os.Stderr, "[tansu] watch run error: %v\n", err)
 						}
 					}
 				}
@@ -1127,9 +1127,9 @@ func collectCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "[provenance] scheduling sync every %s\n", dur)
+				fmt.Fprintf(os.Stderr, "[tansu] scheduling sync every %s\n", dur)
 				if err := doSync(); err != nil {
-					fmt.Fprintf(os.Stderr, "[provenance] sync error: %v\n", err)
+					fmt.Fprintf(os.Stderr, "[tansu] sync error: %v\n", err)
 				}
 				t := time.NewTicker(dur)
 				defer t.Stop()
@@ -1139,7 +1139,7 @@ func collectCmd() *cobra.Command {
 						return nil
 					case <-t.C:
 						if err := doSync(); err != nil {
-							fmt.Fprintf(os.Stderr, "[provenance] sync error: %v\n", err)
+							fmt.Fprintf(os.Stderr, "[tansu] sync error: %v\n", err)
 						}
 					}
 				}
@@ -1188,7 +1188,7 @@ func manifestCmd() *cobra.Command {
 				return err
 			}
 			if len(results) == 0 {
-				fmt.Println("No capture items found in", filepath.Join(args[0], manifest.ProvenanceDir, "items"))
+				fmt.Println("No capture items found in", filepath.Join(args[0], manifest.TansuDir, "items"))
 				return nil
 			}
 			ok, fail, missing := 0, 0, 0
@@ -1220,7 +1220,7 @@ func archiveCmd() *cobra.Command {
 		Short: "Preserve content in the durable vault",
 	}
 	cmd.PersistentFlags().StringVar(&flagArchiveCollection, "collection", "", "Archive collection name (required)")
-	cmd.PersistentFlags().StringVar(&flagVaultRoot, "vault", "./provenance-vault", "Vault root directory")
+	cmd.PersistentFlags().StringVar(&flagVaultRoot, "vault", "./tansu-vault", "Vault root directory")
 	cmd.PersistentFlags().StringVar(&flagImportRef, "ref", "main", "Git ref (branch/tag) for import-git")
 	cmd.PersistentFlags().StringVar(&flagImportScope, "scope", "", "URL scope prefix for import-docs")
 	cmd.PersistentFlags().IntVar(&flagMaxPages, "max-pages", 10, "Maximum pages for import-docs and import-web")
@@ -1321,7 +1321,7 @@ func archiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "[provenance] imported PDF: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
+			fmt.Fprintf(os.Stderr, "[tansu] imported PDF: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
 			return nil
 		},
 	}
@@ -1341,7 +1341,7 @@ func archiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "[provenance] imported git repo: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
+			fmt.Fprintf(os.Stderr, "[tansu] imported git repo: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
 			return nil
 		},
 	})
@@ -1357,7 +1357,7 @@ func archiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "[provenance] imported docs site: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
+			fmt.Fprintf(os.Stderr, "[tansu] imported docs site: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
 			return nil
 		},
 	})
@@ -1373,7 +1373,7 @@ func archiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "[provenance] imported OpenAPI spec: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
+			fmt.Fprintf(os.Stderr, "[tansu] imported OpenAPI spec: revision %s (%d entities)\n", rev.ID, len(rev.Entities))
 			return nil
 		},
 	})
@@ -1389,7 +1389,7 @@ func archiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "[provenance] imported web %d page(s): revision %s\n", len(rev.Entities), rev.ID)
+			fmt.Fprintf(os.Stderr, "[tansu] imported web %d page(s): revision %s\n", len(rev.Entities), rev.ID)
 			return nil
 		},
 	})
@@ -1414,7 +1414,7 @@ func archiveURL(ctx context.Context, rawURL string) error {
 		return fmt.Errorf("scan: %w", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "[provenance] downloading and archiving %d item(s) from %s\n", len(m.Items), rawURL)
+	fmt.Fprintf(os.Stderr, "[tansu] downloading and archiving %d item(s) from %s\n", len(m.Items), rawURL)
 
 	sessName := fmt.Sprintf("archive-url-%d", time.Now().Unix())
 	sess, err := session.OpenOrCreate(sessName, opts.Config)
@@ -1498,7 +1498,7 @@ func archiveFromOutput(ctx context.Context, outputDir string, src archive.Source
 		return fmt.Errorf("list runs: %w", err)
 	}
 	if len(runs) == 0 {
-		return fmt.Errorf("no capture manifests found in %s/.provenance/runs/ — run collect sync --record first", outputDir)
+		return fmt.Errorf("no capture manifests found in %s/.tansu/runs/ — run collect sync --record first", outputDir)
 	}
 	return ingestRuns(ctx, outputDir, runs, src)
 }
@@ -1514,7 +1514,7 @@ func ingestRuns(ctx context.Context, outputDir string, runs []string, src archiv
 		VaultRoot:      flagVaultRoot,
 		CollectionName: flagArchiveCollection,
 		Source:         src,
-		Tool:           "provenance",
+		Tool:           "tansu",
 	}
 
 	now := time.Now()
@@ -1529,7 +1529,7 @@ func ingestRuns(ctx context.Context, outputDir string, runs []string, src archiv
 	}
 	if catalog.HasStore() {
 		if err := catalog.Store().UpsertCollection(ctx, col); err != nil {
-			fmt.Fprintf(os.Stderr, "[provenance] warning: PG collection write failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "[tansu] warning: PG collection write failed: %v\n", err)
 		}
 	}
 
@@ -1537,7 +1537,7 @@ func ingestRuns(ctx context.Context, outputDir string, runs []string, src archiv
 	for _, runPath := range runs {
 		cm, err := manifest.ReadCaptureManifest(runPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "[provenance] skipping %s: %v\n", runPath, err)
+			fmt.Fprintf(os.Stderr, "[tansu] skipping %s: %v\n", runPath, err)
 			continue
 		}
 		ingestOpts.CaptureDir = outputDir
@@ -1553,14 +1553,14 @@ func ingestRuns(ctx context.Context, outputDir string, runs []string, src archiv
 		}
 		if catalog.HasStore() {
 			if err := catalog.Store().InsertRevision(ctx, rev, flagArchiveCollection); err != nil {
-				fmt.Fprintf(os.Stderr, "[provenance] warning: PG write failed: %v\n", err)
+				fmt.Fprintf(os.Stderr, "[tansu] warning: PG write failed: %v\n", err)
 			}
 		}
 		totalItems += len(rev.Entities)
-		fmt.Fprintf(os.Stderr, "[provenance] archived revision %s (%d entities)\n", rev.ID, len(rev.Entities))
+		fmt.Fprintf(os.Stderr, "[tansu] archived revision %s (%d entities)\n", rev.ID, len(rev.Entities))
 	}
 
-	fmt.Fprintf(os.Stderr, "[provenance] archived %d total item(s) to collection %q\n", totalItems, flagArchiveCollection)
+	fmt.Fprintf(os.Stderr, "[tansu] archived %d total item(s) to collection %q\n", totalItems, flagArchiveCollection)
 	return nil
 }
 
@@ -1568,13 +1568,13 @@ func ensureVaultStore(ctx context.Context) error {
 	if catalog.HasStore() {
 		return nil
 	}
-	connStr := os.Getenv("PROVENANCE_DATABASE_URL")
+	connStr := os.Getenv("TANSU_DATABASE_URL")
 	if connStr == "" {
-		return fmt.Errorf("PROVENANCE_DATABASE_URL not set")
+		return fmt.Errorf("TANSU_DATABASE_URL not set")
 	}
 	store, err := catalog.NewPgStore(ctx, connStr)
 	if err != nil {
-		return fmt.Errorf("connect to PostgreSQL: %w\nhint: run 'provenance vault init' first", err)
+		return fmt.Errorf("connect to PostgreSQL: %w\nhint: run 'tansu vault init' first", err)
 	}
 	catalog.SetStore(store)
 	return nil
@@ -1585,15 +1585,15 @@ func vaultCmd() *cobra.Command {
 		Use:   "vault",
 		Short: "Manage the durable vault",
 	}
-	cmd.PersistentFlags().StringVar(&flagVaultRoot, "vault", "./provenance-vault", "Vault root directory")
+	cmd.PersistentFlags().StringVar(&flagVaultRoot, "vault", "./tansu-vault", "Vault root directory")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "init",
 		Short: "Initialize the vault and PostgreSQL schema",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			store, err := catalog.NewPgStore(cmd.Context(), os.Getenv("PROVENANCE_DATABASE_URL"))
+			store, err := catalog.NewPgStore(cmd.Context(), os.Getenv("TANSU_DATABASE_URL"))
 			if err != nil {
-				return fmt.Errorf("connect to PostgreSQL: %w\nhint: set PROVENANCE_DATABASE_URL=postgres://user:pass@localhost/dbname", err)
+				return fmt.Errorf("connect to PostgreSQL: %w\nhint: set TANSU_DATABASE_URL=postgres://user:pass@localhost/dbname", err)
 			}
 			defer func() { _ = store.Close() }()
 			if err := store.Init(cmd.Context()); err != nil {
@@ -1706,7 +1706,7 @@ func citeCmd() *cobra.Command {
 					}
 				}
 				switch flagCiteFormat {
-				case "provenance":
+				case "tansu":
 					fmt.Println(ref.String())
 				case "markdown":
 					fmt.Println(ref.Markdown())
@@ -1719,7 +1719,7 @@ func citeCmd() *cobra.Command {
 				case "plain":
 					fmt.Println(ref.Plain())
 				default:
-					return fmt.Errorf("unsupported citation format %q (want provenance, markdown, plain or json)", flagCiteFormat)
+					return fmt.Errorf("unsupported citation format %q (want tansu, markdown, plain or json)", flagCiteFormat)
 				}
 				break
 			}
@@ -1727,7 +1727,7 @@ func citeCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&flagSearchCollection, "collection", "", "Archive collection name")
-	cmd.Flags().StringVar(&flagCiteFormat, "format", "plain", "Citation format: provenance, markdown, plain, json")
+	cmd.Flags().StringVar(&flagCiteFormat, "format", "plain", "Citation format: tansu, markdown, plain, json")
 	cmd.Flags().StringVar(&flagCiteEntity, "entity", "", "Entity external ID")
 	cmd.Flags().IntVar(&flagCitePage, "page", -1, "Pin the citation to this zero-based physical PDF page index")
 	return cmd
@@ -1739,7 +1739,7 @@ func exportCmd() *cobra.Command {
 		Use:   "export REVISION_ID",
 		Short: "Export revision entities as BibTeX or CSL JSON",
 		Long: "Reads the filesystem revision and exports bibliography records for writing.\n" +
-			"Each record carries a separate pinned provenance URI for audits; the URI is not\n" +
+			"Each record carries a separate pinned tansu URI for audits; the URI is not\n" +
 			"the citation key and never contains a passage/chunk id.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -1871,8 +1871,8 @@ func backupCmd() *cobra.Command {
 		Use:   "backup [DEST]",
 		Short: "Back up the vault",
 		Long: "Archives the vault directory as a deterministic tar.gz. A manifest\n" +
-			"(_provenance-backup.json) is stored as the archive's final entry so a\n" +
-			"restore can read provenance counts first. The destination defaults to a\n" +
+			"(_tansu-backup.json) is stored as the archive's final entry so a\n" +
+			"restore can read tansu counts first. The destination defaults to a\n" +
 			"sibling of the vault root and must not live inside the vault.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -2005,7 +2005,7 @@ func runSessionDownload(ctx context.Context, name string, args []string, batchPa
 			return err
 		}
 	}
-	fmt.Fprintf(os.Stderr, "[provenance] session %q saved at %s\n", s.Name, s.Path())
+	fmt.Fprintf(os.Stderr, "[tansu] session %q saved at %s\n", s.Name, s.Path())
 	opts.Reporter = s
 	err = app.Download(ctx, args, batchPath, opts)
 	printSessionStatus(s)
@@ -2161,6 +2161,6 @@ func printSessionStatus(s *session.Session) {
 			}
 		}
 		fmt.Println()
-		fmt.Printf("Retry with: provenance retry-failed %q\n", s.Name)
+		fmt.Printf("Retry with: tansu retry-failed %q\n", s.Name)
 	}
 }

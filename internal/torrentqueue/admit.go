@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 // Admission is the outcome of admitting one source into the queue.

@@ -3,7 +3,7 @@ package slskd
 // Boot-time recovery.
 //
 // slskd with flags.volatile: true drops every transfer record on restart, and
-// its retention settings delete completed records after a while. A Provenance
+// its retention settings delete completed records after a while. A Tansu
 // job must survive both, so recovery cross-checks three sources: the durable job
 // record, slskd's live transfer list, and the bytes on disk.
 

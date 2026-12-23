@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	ievent "github.com/sk3y04/provenance-engine/internal/event"
+	ievent "github.com/sk3y04/tansu/internal/event"
 )
 
 // captureStd redirects os.Stdout and os.Stderr while fn runs and returns what

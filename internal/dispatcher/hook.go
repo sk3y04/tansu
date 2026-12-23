@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // hookTimeout bounds one hook invocation. A variable so tests can compress it.
@@ -50,9 +50,9 @@ func runHookCommand(ctx context.Context, command string, env ...string) ([]byte,
 // and a successful hook stays quiet unless it wrote something.
 func runSuccessHook(ctx context.Context, rawURL string, opts Options, site Site) {
 	env := []string{
-		"PROVENANCE_URL=" + rawURL,
-		"PROVENANCE_OUTPUT_DIR=" + opts.OutputDir,
-		"PROVENANCE_SITE=" + site.String(),
+		"TANSU_URL=" + rawURL,
+		"TANSU_OUTPUT_DIR=" + opts.OutputDir,
+		"TANSU_SITE=" + site.String(),
 	}
 	out, err := runHookCommand(ctx, opts.OnSuccess, env...)
 	if err != nil {
@@ -62,11 +62,11 @@ func runSuccessHook(ctx context.Context, rawURL string, opts Options, site Site)
 			fact += ": " + detail
 		}
 		narratef(ctx, kindWarn, event.ReasonHookFailed, rawURL, fact,
-			"[provenance] WARNING: on-success hook failed: %v\n", err)
+			"[tansu] WARNING: on-success hook failed: %v\n", err)
 		return
 	}
 	if detail := strings.TrimSpace(string(out)); detail != "" {
 		narratef(ctx, kindInfo, event.ReasonHookOutput, rawURL, "on-success hook output: "+detail,
-			"[provenance] on-success hook: %s\n", detail)
+			"[tansu] on-success hook: %s\n", detail)
 	}
 }

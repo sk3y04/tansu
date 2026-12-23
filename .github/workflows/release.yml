@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build and publish provenance
+    name: Build and publish tansu
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -134,9 +134,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/sk3y04/provenance-engine:${{ steps.version.outputs.tag }}
-            ghcr.io/sk3y04/provenance-engine:${{ steps.version.outputs.semver }}
-            ghcr.io/sk3y04/provenance-engine:latest
+            ghcr.io/sk3y04/tansu:${{ steps.version.outputs.tag }}
+            ghcr.io/sk3y04/tansu:${{ steps.version.outputs.semver }}
+            ghcr.io/sk3y04/tansu:latest
           build-args: |
             VERSION=${{ steps.version.outputs.semver }}
             COMMIT=${{ steps.version.outputs.short_sha }}

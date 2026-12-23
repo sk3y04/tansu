@@ -13,7 +13,7 @@ import (
 	at "github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 // watchedSeed publishes the serving address and keeps the live counter readable, so a
@@ -311,7 +311,7 @@ func assertLockFree(t *testing.T, store *Store, entry Entry) {
 	if err != nil {
 		t.Fatalf("workspace path: %v", err)
 	}
-	probe, perr := os.OpenFile(filepath.Join(ws, ".provenance", "torrent", "staging.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	probe, perr := os.OpenFile(filepath.Join(ws, ".tansu", "torrent", "staging.lock"), os.O_RDWR|os.O_CREATE, 0o600)
 	if perr != nil {
 		return // no lock file at all is also free
 	}

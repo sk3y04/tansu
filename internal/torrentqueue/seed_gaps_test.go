@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 func completedSeededEntry(t *testing.T, store *Store, seed *loopbackSeeder, rel string) Entry {

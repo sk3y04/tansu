@@ -10,8 +10,8 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 func writeTorrent(t *testing.T, name string, files map[string][]byte) string {
@@ -150,7 +150,7 @@ func TestTorrentAddLocalFixture(t *testing.T) {
 	if torrentqueue.RunnerHeld(root) {
 		t.Fatal("the picker started a runner")
 	}
-	if _, serr := os.Stat(filepath.Join(root, ".provenance", "torrent", "jobs")); !os.IsNotExist(serr) {
+	if _, serr := os.Stat(filepath.Join(root, ".tansu", "torrent", "jobs")); !os.IsNotExist(serr) {
 		t.Fatal("an add created a workspace")
 	}
 	if m.view != viewTorrentQueue || m.queue.pendingSelect != e.ID {
@@ -296,7 +296,7 @@ func TestTorrentAddSecretNeverEchoed(t *testing.T) {
 			t.Fatalf("the public entry contains the secret: %+v", e.Source)
 		}
 	}
-	raw, _ := os.ReadFile(filepath.Join(root, ".provenance", "torrent", "queue", "entries", entries[0].ID+".json"))
+	raw, _ := os.ReadFile(filepath.Join(root, ".tansu", "torrent", "queue", "entries", entries[0].ID+".json"))
 	if strings.Contains(string(raw), secret) {
 		t.Fatal("the public record file contains the secret")
 	}

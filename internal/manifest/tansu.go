@@ -12,45 +12,45 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/atomicfile"
 )
 
-// ProvenanceDir is the directory under an output directory that holds
-// provenance metadata.
-const ProvenanceDir = ".provenance"
+// TansuDir is the directory under an output directory that holds
+// tansu metadata.
+const TansuDir = ".tansu"
 
 // CollectionPath returns the path of the collection manifest under outputDir.
 func CollectionPath(outputDir string) string {
-	return filepath.Join(outputDir, ProvenanceDir, "collection.json")
+	return filepath.Join(outputDir, TansuDir, "collection.json")
 }
 
 // RunPath returns a timestamped path for a run manifest under outputDir.
 func RunPath(outputDir string) string {
 	ts := time.Now().UTC().Format("2006-01-02T150405Z")
-	return filepath.Join(outputDir, ProvenanceDir, "runs", ts+".json")
+	return filepath.Join(outputDir, TansuDir, "runs", ts+".json")
 }
 
-// ItemPath returns the path of the provenance item file for externalID under
+// ItemPath returns the path of the tansu item file for externalID under
 // outputDir.
 func ItemPath(outputDir, externalID string) string {
-	name := sanitizeProvenanceName(externalID) + ".json"
-	return filepath.Join(outputDir, ProvenanceDir, "items", name)
+	name := sanitizeTansuName(externalID) + ".json"
+	return filepath.Join(outputDir, TansuDir, "items", name)
 }
 
 // WriteCaptureManifest writes cm to filePath, creating parent directories as
 // needed.
 func WriteCaptureManifest(_, filePath string, cm *CaptureManifest) error {
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
-		return fmt.Errorf("mkdir provenance: %w", err)
+		return fmt.Errorf("mkdir tansu: %w", err)
 	}
 	return writeJSON(filePath, cm)
 }
 
-// WriteCaptureItem writes item to its per-item provenance path under dir.
+// WriteCaptureItem writes item to its per-item tansu path under dir.
 func WriteCaptureItem(dir, externalID string, item *CaptureItem) error {
 	filePath := ItemPath(dir, externalID)
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
-		return fmt.Errorf("mkdir provenance items: %w", err)
+		return fmt.Errorf("mkdir tansu items: %w", err)
 	}
 	return writeJSON(filePath, item)
 }
@@ -59,7 +59,7 @@ func WriteCaptureItem(dir, externalID string, item *CaptureItem) error {
 func WriteCollectionConfig(dir string, data []byte) error {
 	filePath := CollectionPath(dir)
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
-		return fmt.Errorf("mkdir provenance: %w", err)
+		return fmt.Errorf("mkdir tansu: %w", err)
 	}
 	return writeRaw(filePath, data)
 }
@@ -80,7 +80,7 @@ func ReadCaptureManifest(filePath string) (*CaptureManifest, error) {
 // ListRunManifests returns the run manifest paths under outputDir sorted by
 // name.
 func ListRunManifests(outputDir string) ([]string, error) {
-	runsDir := filepath.Join(outputDir, ProvenanceDir, "runs")
+	runsDir := filepath.Join(outputDir, TansuDir, "runs")
 	entries, err := os.ReadDir(runsDir)
 	if err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func ListRunManifests(outputDir string) ([]string, error) {
 // VerifyCaptureDir verifies the hashes of files referenced by capture items
 // under outputDir.
 func VerifyCaptureDir(outputDir string) ([]VerificationResult, error) {
-	itemsDir := filepath.Join(outputDir, ProvenanceDir, "items")
+	itemsDir := filepath.Join(outputDir, TansuDir, "items")
 	entries, err := os.ReadDir(itemsDir)
 	if err != nil {
 		return nil, fmt.Errorf("read items dir: %w", err)
@@ -181,7 +181,7 @@ func writeRaw(path string, data []byte) error {
 	return nil
 }
 
-func sanitizeProvenanceName(s string) string {
+func sanitizeTansuName(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if r == '/' || r == '\\' || r == ':' || r == '*' || r == '?' || r == '"' || r == '<' || r == '>' || r == '|' {
 			return '_'

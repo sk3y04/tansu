@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 var (
@@ -48,8 +48,8 @@ required and exact; there is no "download everything" flag.
 
 Downloads land in <out>/<torrent name>/ and every selected file is verified
 against the torrent's piece hashes before a capture manifest is written to
-<out>/.provenance/. That manifest is the same format as collect --record, so
-"provenance manifest verify <out>" and "provenance archive import <out>"
+<out>/.tansu/. That manifest is the same format as collect --record, so
+"tansu manifest verify <out>" and "tansu archive import <out>"
 work on the result unchanged.
 
 Peers are found with trackers and DHT, or passed explicitly with --peer for a
@@ -226,7 +226,7 @@ func queueAddCmd() *cobra.Command {
 				fmt.Fprintf(&b, "vault handoff: %s -> %s/%s (after the capture is committed)\n",
 					entry.Import.State, entry.Import.Target.VaultRoot, entry.Import.Target.Collection)
 			}
-			fmt.Fprintf(&b, "start it with: provenance torrent queue start %s\n", entry.ID)
+			fmt.Fprintf(&b, "start it with: tansu torrent queue start %s\n", entry.ID)
 			_, _ = io.WriteString(os.Stdout, b.String())
 			return nil
 		},
@@ -960,27 +960,27 @@ func runTorrentInspect(ctx context.Context, source string, stdout io.Writer) err
 		return writeTorrentJSON(stdout, info)
 	}
 	if info.InfoHash != "" {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] infohash %s\n", info.InfoHash)
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] infohash %s\n", info.InfoHash)
 	}
 	if info.InfoHashV2 != "" {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] infohash (v2) %s\n", info.InfoHashV2)
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] infohash (v2) %s\n", info.InfoHashV2)
 	}
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] %s — %d file(s), %s total\n",
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] %s — %d file(s), %s total\n",
 		info.Name, len(info.Files), manifest.HumanSize(info.TotalLength))
 	if info.Private {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] private=1 (BEP 27): fetch with --discovery tracker, or direct with --peer\n")
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] private=1 (BEP 27): fetch with --discovery tracker, or direct with --peer\n")
 	}
 	for i, f := range info.Files {
 		_, _ = fmt.Fprintf(stdout, "%2d. %10s  %s\n", i+1, manifest.HumanSize(f.Length), f.Path)
 	}
-	_, _ = fmt.Fprintln(os.Stderr, "\n[provenance] pass one of these paths to: provenance torrent fetch SOURCE --select PATH")
+	_, _ = fmt.Fprintln(os.Stderr, "\n[tansu] pass one of these paths to: tansu torrent fetch SOURCE --select PATH")
 	return nil
 }
 
 func runTorrentFetch(ctx context.Context, source string) error {
 	selection := normalizeCLISelection(flagTorrentSelect)
 	if len(selection) == 0 {
-		return fmt.Errorf("--select is required: run 'provenance torrent inspect %s' to list paths", source)
+		return fmt.Errorf("--select is required: run 'tansu torrent inspect %s' to list paths", source)
 	}
 	maxBytes, err := parseMaxBytes()
 	if err != nil {
@@ -997,7 +997,7 @@ func runTorrentFetch(ctx context.Context, source string) error {
 	}
 	defer func() { _ = sess.Close() }()
 
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] fetching %s (discovery %s)\n", redactSource(source), cfg.Discovery)
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] fetching %s (discovery %s)\n", redactSource(source), cfg.Discovery)
 	capture, err := sess.Fetch(ctx, source, selection)
 	if err != nil {
 		return err
@@ -1006,21 +1006,21 @@ func runTorrentFetch(ctx context.Context, source string) error {
 		return writeTorrentJSON(os.Stdout, capture)
 	}
 	for _, w := range capture.Warnings {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] warning: %s\n", w)
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] warning: %s\n", w)
 	}
 	if capture.Reconciled {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] existing capture reconciled for job %s (no duplicate recorded)\n", capture.JobID)
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] existing capture reconciled for job %s (no duplicate recorded)\n", capture.JobID)
 	} else {
 		for _, a := range capture.Assets {
-			_, _ = fmt.Fprintf(os.Stderr, "[provenance] captured %s (%s, sha256 %s)\n",
+			_, _ = fmt.Fprintf(os.Stderr, "[tansu] captured %s (%s, sha256 %s)\n",
 				a.Path, manifest.HumanSize(a.Length), a.SHA256)
 		}
 	}
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] job %s: payload=%s capture=%s seeding=%s\n",
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] job %s: payload=%s capture=%s seeding=%s\n",
 		capture.JobID, capture.State.Payload, capture.State.Capture, capture.State.Seeding)
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] capture manifest: %s\n", capture.ManifestPath)
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] verify with: provenance manifest verify %s\n", capture.StagingDir)
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] archive with: provenance archive import %s --collection NAME\n", capture.StagingDir)
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] capture manifest: %s\n", capture.ManifestPath)
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] verify with: tansu manifest verify %s\n", capture.StagingDir)
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] archive with: tansu archive import %s --collection NAME\n", capture.StagingDir)
 	return nil
 }
 
@@ -1060,7 +1060,7 @@ func runTorrentStatus(args []string, stdout io.Writer) error {
 	}
 	// Diagnostics go to stderr, never into the JSON document.
 	for _, bad := range listing.Unreadable {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] warning: unreadable job record %s: %s\n", bad.File, bad.Reason)
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] warning: unreadable job record %s: %s\n", bad.File, bad.Reason)
 	}
 	if n := len(listing.Unreadable); n > 0 {
 		return fmt.Errorf("%d job record(s) in %s could not be read; the listing is incomplete", n, listing.StagingRoot)
@@ -1070,11 +1070,11 @@ func runTorrentStatus(args []string, stdout io.Writer) error {
 
 func printJobListing(w io.Writer, listing bittorrent.JobListing) {
 	if len(listing.Jobs) == 0 {
-		_, _ = fmt.Fprintf(w, "[provenance] no torrent jobs recorded in %s\n", listing.StagingRoot)
+		_, _ = fmt.Fprintf(w, "[tansu] no torrent jobs recorded in %s\n", listing.StagingRoot)
 		return
 	}
-	_, _ = fmt.Fprintf(w, "[provenance] %d job(s) in %s\n", len(listing.Jobs), listing.StagingRoot)
-	_, _ = fmt.Fprintf(w, "[provenance] recorded state from each job's last update; not a liveness check\n")
+	_, _ = fmt.Fprintf(w, "[tansu] %d job(s) in %s\n", len(listing.Jobs), listing.StagingRoot)
+	_, _ = fmt.Fprintf(w, "[tansu] recorded state from each job's last update; not a liveness check\n")
 	for _, job := range listing.Jobs {
 		_, _ = fmt.Fprintf(w, "\n%s  payload=%s capture=%s seeding=%s\n",
 			job.JobID, job.RecordedState.Payload, job.RecordedState.Capture, job.RecordedState.Seeding)
@@ -1198,6 +1198,6 @@ func (p *torrentProgress) report(u bittorrent.Update) {
 	}
 	p.lastStep = step
 	p.lastAt = time.Now()
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] %s / %s (%d%%)\n",
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] %s / %s (%d%%)\n",
 		manifest.HumanSize(u.Written), manifest.HumanSize(u.Total), step)
 }

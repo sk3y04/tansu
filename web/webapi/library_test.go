@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/collection"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/watch"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/collection"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/watch"
 )
 
 // TestMain ensures the tools the library E2E suite downloads through the real
@@ -43,10 +43,10 @@ func TestMain(m *testing.M) {
 func newLibTestServer(t *testing.T) (*Server, string, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("PROVENANCE_COLLECTION_FILE", filepath.Join(dir, "collections.json"))
-	t.Setenv("PROVENANCE_WATCH_FILE", filepath.Join(dir, "watch.json"))
-	t.Setenv("PROVENANCE_SESSION_DIR", filepath.Join(dir, "sessions"))
-	t.Setenv("PROVENANCE_HISTORY_FILE", filepath.Join(dir, "history.json"))
+	t.Setenv("TANSU_COLLECTION_FILE", filepath.Join(dir, "collections.json"))
+	t.Setenv("TANSU_WATCH_FILE", filepath.Join(dir, "watch.json"))
+	t.Setenv("TANSU_SESSION_DIR", filepath.Join(dir, "sessions"))
+	t.Setenv("TANSU_HISTORY_FILE", filepath.Join(dir, "history.json"))
 	outDir := filepath.Join(dir, "downloads")
 	vaultRoot := filepath.Join(dir, "vault")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {

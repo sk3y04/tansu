@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // Engine is the slice of the engine facade the web job runner drives.

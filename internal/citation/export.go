@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
-// BibTeX renders one entity as a @misc record. The pinned provenance URI is
+// BibTeX renders one entity as a @misc record. The pinned tansu URI is
 // carried in the note, so a bibliography and an audit trail stay separately
 // usable without putting archive internals in the citation key.
 func BibTeX(collection, revisionID string, ent *archive.Entity) string {
@@ -40,12 +40,12 @@ func BibTeX(collection, revisionID string, ent *archive.Entity) string {
 }
 
 // CSLJSON renders one entity as a CSL-JSON item. It includes the pinned
-// provenance URI and the archived artifact digest beside the standard fields.
+// tansu URI and the archived artifact digest beside the standard fields.
 func CSLJSON(collection, revisionID string, ent *archive.Entity) map[string]any {
 	item := map[string]any{
-		"id":         ent.ExternalID,
-		"type":       cslType(ent.Kind),
-		"provenance": Format(collection, revisionID, ent.ExternalID),
+		"id":    ent.ExternalID,
+		"type":  cslType(ent.Kind),
+		"tansu": Format(collection, revisionID, ent.ExternalID),
 	}
 	if ent.Title != "" {
 		item["title"] = ent.Title
@@ -81,7 +81,7 @@ func bibKey(ent *archive.Entity) string {
 		}
 	}, ent.ExternalID)
 	if strings.Trim(key, "_") == "" {
-		return "provenance"
+		return "tansu"
 	}
 	return key
 }

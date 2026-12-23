@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // fullConfig populates every field so the round trip and field-name pins cover

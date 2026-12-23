@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 func TestItemIdentityUsesExtractorAndStablePlatformID(t *testing.T) {

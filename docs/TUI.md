@@ -1,6 +1,6 @@
 # Terminal UI
 
-The interactive TUI is launched with `provenance tui`. It uses [Bubble Tea](https://github.com/charmbracelet/bubbletea) (Elm Architecture) and [Lip Gloss](https://github.com/charmbracelet/lipgloss) for styling.
+The interactive TUI is launched with `tansu tui`. It uses [Bubble Tea](https://github.com/charmbracelet/bubbletea) (Elm Architecture) and [Lip Gloss](https://github.com/charmbracelet/lipgloss) for styling.
 
 ## Views
 
@@ -8,7 +8,7 @@ The TUI has 12 views:
 
 | View | Purpose | Entry |
 |------|---------|-------|
-| **Main Menu** | Navigation hub with 10 options + resume banner | `provenance tui` startup |
+| **Main Menu** | Navigation hub with 10 options + resume banner | `tansu tui` startup |
 | **New Grab** | Form-based download creation with live scan preview | Main menu → "New grab" |
 | **Scan & Pick** | Scan a URL, multi-select items, download subset | Main menu → "Scan & pick" |
 | **Sessions** | Browse saved sessions with detail view | Main menu → "Sessions" |
@@ -157,7 +157,7 @@ Requires `vault init` first. Results show title, headline snippet, URL, collecti
 | `enter` | Show revision details (when implemented) |
 | `esc` / `q` | Back to main menu |
 
-Shows vault initialization status and lists archive collections with revision counts. Prompts user to run `provenance vault init` if not yet initialized.
+Shows vault initialization status and lists archive collections with revision counts. Prompts user to run `tansu vault init` if not yet initialized.
 
 ### Torrent Queue
 
@@ -278,7 +278,7 @@ All views are rendered in `internal/tui/views.go` using these lipgloss styles:
 
 | Style | Hex | Usage |
 |-------|-----|-------|
-| `titleStyle` | Color 12 (blue) | Header "provenance interactive mode" |
+| `titleStyle` | Color 12 (blue) | Header "tansu interactive mode" |
 | `highlight` | Color 13 (magenta) | Selected item / cursor |
 | `dim` | Color 8 (gray) | Secondary text |
 | `errStyle` | Color 9 (red) | Error messages |
@@ -293,7 +293,7 @@ All views are rendered in `internal/tui/views.go` using these lipgloss styles:
 ### View structure
 
 Each view follows the same pattern:
-1. **Header**: `titleStyle.Render(" provenance ") + dim.Render(" interactive mode")`
+1. **Header**: `titleStyle.Render(" tansu ") + dim.Render(" interactive mode")`
 2. **Content area**: Scrollable list/table with cursor highlighting, status badges, and key hints
 3. **Footer**: Context-dependent key bindings (`helpFooter.Render(...)`)
 

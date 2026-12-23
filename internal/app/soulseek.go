@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
 // SoulseekHealthDTO is the four-state slskd health probe response.
@@ -132,7 +132,7 @@ func (s *Service) soulseekProfile() (engine.SoulseekProfile, error) {
 		InsecureSkipVerify: settings.InsecureSkipVerify,
 		Enabled:            settings.Enabled,
 		SlskdDownloadsRoot: settings.SlskdDownloadsRoot,
-		DownloadsMount:     settings.ProvenanceDownloadsMount,
+		DownloadsMount:     settings.TansuDownloadsMount,
 		PostImportCleanup:  settings.PostImportCleanup,
 	}
 	profile.APIKey = settings.APIKey

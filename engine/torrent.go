@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 // InspectTorrent answers "what is in this torrent?" without joining a job: it
 // downloads no payload, takes no staging lock and writes nothing outside a
-// private temporary directory. It is the read-only half of `provenance torrent`
+// private temporary directory. It is the read-only half of `tansu torrent`
 // and the only half a UI should call before the user has chosen files.
 //
 // The public surface deliberately carries no raw client options: a caller can

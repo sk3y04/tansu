@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 var storeMu sync.Mutex
@@ -276,7 +276,7 @@ func lockStore() (*filelock.Lock, error) {
 }
 
 func storePath() (string, error) {
-	if p := strings.TrimSpace(os.Getenv("PROVENANCE_HISTORY_FILE")); p != "" {
+	if p := strings.TrimSpace(os.Getenv("TANSU_HISTORY_FILE")); p != "" {
 		return p, nil
 	}
 	base, err := os.UserCacheDir()
@@ -286,7 +286,7 @@ func storePath() (string, error) {
 			return "", err
 		}
 	}
-	return filepath.Join(base, "provenance", "history.json"), nil
+	return filepath.Join(base, "tansu", "history.json"), nil
 }
 
 func sortRuns(runs []Run) {

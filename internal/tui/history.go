@@ -5,8 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/history"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/history"
 )
 
 func (m *model) loadHistoryCmd() tea.Cmd {

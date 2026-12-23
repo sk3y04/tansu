@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/app"
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/app"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // Collection sync, watch run, archive-url and archive-import are long-running

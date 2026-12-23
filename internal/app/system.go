@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/capability"
-	"github.com/sk3y04/provenance-engine/internal/doctor"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/capability"
+	"github.com/sk3y04/tansu/internal/doctor"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // DoctorCheckDTO is one prerequisite check result.
@@ -93,7 +93,7 @@ type UpdateCheckDTO struct {
 }
 
 // DefaultUpdateCheckEndpoint is the GitHub releases API endpoint.
-const DefaultUpdateCheckEndpoint = "https://api.github.com/repos/sk3y04/provenance-engine/releases/latest"
+const DefaultUpdateCheckEndpoint = "https://api.github.com/repos/sk3y04/tansu/releases/latest"
 
 // UpdateCheck queries the configured release endpoint and compares versions.
 // A failed lookup is check_failed, never an error.
@@ -120,7 +120,7 @@ func fetchLatestTag(ctx context.Context, endpoint string) (string, error) {
 		return "", fmt.Errorf("build release request: %w", err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "provenance/"+version.Version)
+	req.Header.Set("User-Agent", "tansu/"+version.Version)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("check latest release: %w", err)

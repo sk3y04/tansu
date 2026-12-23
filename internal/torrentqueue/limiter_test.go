@@ -143,7 +143,7 @@ func TestQueueRateValidation(t *testing.T) {
 // front, so a freshly opened 2 MiB file already reports 2 MiB. Allocated blocks are
 // what tracks data landing on disk.
 func payloadBytes(root, jobID string) (int64, bool) {
-	ws := filepath.Join(root, filepath.FromSlash(".provenance/torrent/jobs/"+jobID))
+	ws := filepath.Join(root, filepath.FromSlash(".tansu/torrent/jobs/"+jobID))
 	var total int64
 	supported := true
 	_ = filepath.WalkDir(ws, func(p string, d os.DirEntry, err error) error {
@@ -155,8 +155,8 @@ func payloadBytes(root, jobID string) (int64, bool) {
 			return nil
 		}
 		// Skip the adapter's own namespace, not every path that mentions it: the
-		// workspace root itself lives under .provenance/torrent/jobs.
-		if first, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); first == ".provenance" {
+		// workspace root itself lives under .tansu/torrent/jobs.
+		if first, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); first == ".tansu" {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

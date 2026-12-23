@@ -32,7 +32,7 @@ func writeVaultFixture(t *testing.T) string {
 	}
 
 	capture := func(dir, source, site string, titles ...string) {
-		runs := filepath.Join(root, dir, ".provenance", "runs")
+		runs := filepath.Join(root, dir, ".tansu", "runs")
 		if err := os.MkdirAll(runs, 0o750); err != nil {
 			t.Fatalf("mkdir runs: %v", err)
 		}
@@ -50,7 +50,7 @@ func writeVaultFixture(t *testing.T) string {
 			})
 		}
 		manifest := map[string]any{
-			"format":        "provenance/capture+1",
+			"format":        "tansu/capture+1",
 			"source_url":    source,
 			"site":          site,
 			"downloaded_at": "2026-02-01T12:00:00Z",
@@ -174,7 +174,7 @@ func TestVaultRejectsBadRootsAndQueries(t *testing.T) {
 // TestVaultSkipsAMalformedManifest proves one corrupt file cannot hide the rest.
 func TestVaultSkipsAMalformedManifest(t *testing.T) {
 	root := writeVaultFixture(t)
-	runs := filepath.Join(root, "albums", "one", ".provenance", "runs")
+	runs := filepath.Join(root, "albums", "one", ".tansu", "runs")
 	if err := os.WriteFile(filepath.Join(runs, "broken.json"), []byte("{not json"), 0o600); err != nil {
 		t.Fatalf("write broken manifest: %v", err)
 	}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
 func TestSelectGroupsPicksOnePeerFolder(t *testing.T) {
@@ -215,7 +215,7 @@ func TestSoulseekRecoverAndCancelCLI(t *testing.T) {
 	}
 	job, err := store.Create(slskd.Job{
 		ID: "prov-9999999999999999", Peer: "peer1", Status: slskd.JobInProgress,
-		DestinationSubdir: "provenance/prov-9999999999999999",
+		DestinationSubdir: "tansu/prov-9999999999999999",
 		Items:             []slskd.Item{{RemoteFilename: `music\a.flac`, Size: 10}},
 	})
 	if err != nil {

@@ -127,7 +127,7 @@ func TestQueueRunnerKilledMidTransfer(t *testing.T) {
 		t.Fatal("child does not hold the runner lock, so the kill would prove nothing")
 	}
 	deadline := time.Now().Add(60 * time.Second)
-	for !findPart(t, filepath.Join(root, ".provenance", "torrent", "jobs", doomed.JobID)) {
+	for !findPart(t, filepath.Join(root, ".tansu", "torrent", "jobs", doomed.JobID)) {
 		if time.Now().After(deadline) {
 			t.Fatal("child never wrote payload; killing now would not be a mid-transfer death")
 		}
@@ -238,7 +238,7 @@ func TestQueueRunnerKilledAfterPublish(t *testing.T) {
 	if before.Phase != PhaseRunning || before.Capture != nil {
 		t.Fatalf("record before restart = %q capture %+v, want the stale running observation", before.Phase, before.Capture)
 	}
-	ws := filepath.Join(root, filepath.FromSlash(".provenance/torrent/jobs/"+entry.JobID))
+	ws := filepath.Join(root, filepath.FromSlash(".tansu/torrent/jobs/"+entry.JobID))
 	if n := runManifestCount(t, ws); n != 1 {
 		t.Fatalf("%d run manifests published before the kill, want 1", n)
 	}

@@ -6,10 +6,10 @@ package app
 import (
 	"context"
 
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ops"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ops"
+	"github.com/sk3y04/tansu/internal/resolve"
 )
 
 // Download dispatches one or more URLs for downloading. See ops.Download.

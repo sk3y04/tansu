@@ -1441,7 +1441,7 @@ export interface components {
             /** @description Opaque ID; required when kind is directory. */
             target?: string;
         };
-        /** @description Mirrors `provenance torrent status --json`; additive fields allowed. */
+        /** @description Mirrors `tansu torrent status --json`; additive fields allowed. */
         TorrentStatus: {
             /**
              * @description owned means this server holds runner.lock; external means another process does (view-only); none means no queue activity.
@@ -1609,7 +1609,7 @@ export interface components {
             autoInstall?: boolean;
             /** @description Opaque handle to the configured cookie file, not a raw path. */
             cookiesFile?: string;
-            /** @description Whether PROVENANCE_DATABASE_URL is set (the URL itself is never returned). */
+            /** @description Whether TANSU_DATABASE_URL is set (the URL itself is never returned). */
             databaseUrlConfigured?: boolean;
         };
         /** @description Any subset of typed fields; unknown keys are rejected (validation code). */
@@ -2862,7 +2862,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /**
-             * @description The same shape `provenance torrent status --json` prints —
+             * @description The same shape `tansu torrent status --json` prints —
              *     runner ownership, active/paused counts, aggregate progress.
              */
             200: {

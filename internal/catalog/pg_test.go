@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
-// Postgres integration tests run only when PROVENANCE_TEST_PG_URL points at a
+// Postgres integration tests run only when TANSU_TEST_PG_URL points at a
 // disposable database, e.g.:
 //
 //	docker run --rm -d -e POSTGRES_PASSWORD=test -e POSTGRES_DB=provit \
 //	  -p 127.0.0.1::5432 --name prov-pg-it postgres:18.1-alpine
-//	PROVENANCE_TEST_PG_URL="postgres://postgres:test@127.0.0.1:$(docker port \
+//	TANSU_TEST_PG_URL="postgres://postgres:test@127.0.0.1:$(docker port \
 //	  prov-pg-it 5432 | cut -d: -f2)/provit?sslmode=disable" \
 //	  go test ./internal/catalog/ -run TestPg -v
 //
@@ -27,9 +27,9 @@ import (
 
 func pgTestStore(t *testing.T) (*PgStore, context.Context) {
 	t.Helper()
-	url := os.Getenv("PROVENANCE_TEST_PG_URL")
+	url := os.Getenv("TANSU_TEST_PG_URL")
 	if url == "" {
-		t.Skip("PROVENANCE_TEST_PG_URL not set; skipping Postgres integration test")
+		t.Skip("TANSU_TEST_PG_URL not set; skipping Postgres integration test")
 	}
 	ctx := context.Background()
 	s, err := NewPgStore(ctx, url)
@@ -75,7 +75,7 @@ func TestPgRevisionRoundTrip(t *testing.T) {
 		ID:          pgTestRevisionID(coll),
 		CapturedAt:  captured,
 		Source:      archive.Source{URL: "https://example.test/post", Kind: archive.SourceURL, Reference: "https://example.test/post"},
-		Tool:        "provenance",
+		Tool:        "tansu",
 		ToolVersion: "test-1.0",
 		Entities: []archive.Entity{
 			{
@@ -198,7 +198,7 @@ func TestPgGetRevisionPropagatesArtifactErrors(t *testing.T) {
 		ID:         pgTestRevisionID(coll),
 		CapturedAt: time.Now().UTC().Truncate(time.Microsecond),
 		Source:     archive.Source{URL: "https://example.test/x", Kind: archive.SourceURL, Reference: "x"},
-		Tool:       "provenance",
+		Tool:       "tansu",
 	}
 	if err := s.InsertRevision(ctx, rev, coll); err != nil {
 		t.Fatalf("insert: %v", err)

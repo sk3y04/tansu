@@ -7,10 +7,10 @@ exist.
 
 ## What a PDF import stores
 
-`provenance archive import-pdf` stores the original PDF once in the
+`tansu archive import-pdf` stores the original PDF once in the
 content-addressed blob store. It is immutable: re-indexing never rewrites it.
 
-Each indexed passage is an `archive.Document` with a Provenance-owned
+Each indexed passage is an `archive.Document` with a Tansu-owned
 `archive.Locator`:
 
 | Field | Meaning |
@@ -24,7 +24,7 @@ Each indexed passage is an `archive.Document` with a Provenance-owned
 A citation URI stays entity-level:
 
 ```
-provenance://<collection>@<revision>#<entity>
+tansu://<collection>@<revision>#<entity>
 ```
 
 The locator travels beside the reference (in JSON/plain output), not inside the
@@ -44,7 +44,7 @@ misleading number.
 Docling is optional and explicit:
 
 ```bash
-provenance archive import-pdf paper.pdf --collection papers \
+tansu archive import-pdf paper.pdf --collection papers \
   --docling /usr/local/bin/docling --docling-version 2.x
 ```
 
@@ -84,7 +84,7 @@ IDs, and resolves physical page `1` to the same archived PDF as `iv` offline.
 ### 4B — scholarly identity and enrichment
 
 BibTeX and CSL JSON export is shipped: `vault export REVISION_ID --format
-bibtex|csl-json` reads the filesystem revision and puts the pinned provenance
+bibtex|csl-json` reads the filesystem revision and puts the pinned tansu
 URI in a separate field, never in the citation key.
 
 Still not implemented: a work/version/capture/derivation model, DOI and arXiv

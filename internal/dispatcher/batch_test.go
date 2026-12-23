@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/extractor"
 )
 
 // The cache file name embeds the source host, which may carry a port or IPv6

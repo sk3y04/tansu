@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/collection"
-	"github.com/sk3y04/provenance-engine/internal/watch"
+	"github.com/sk3y04/tansu/internal/collection"
+	"github.com/sk3y04/tansu/internal/watch"
 )
 
 // Collections and watch subscriptions are the CLI's own recurring sources. Each

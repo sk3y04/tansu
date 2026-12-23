@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 func drainCmd(t *testing.T, cmd tea.Cmd) []tea.Msg {
@@ -57,7 +57,7 @@ func TestQueueViewAgainstRealEndpoint(t *testing.T) {
 		Discovery: "direct",
 		Selection: []string{"a.bin"},
 		JobID:     "bt-" + strings.Repeat("ab", 20),
-		Workspace: ".provenance/torrent/jobs/bt-" + strings.Repeat("ab", 20),
+		Workspace: ".tansu/torrent/jobs/bt-" + strings.Repeat("ab", 20),
 	})
 	if aerr != nil {
 		t.Fatalf("add: %v", aerr)

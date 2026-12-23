@@ -1,15 +1,15 @@
 // The CLI composition root. Module path equals the package path, so
-// `go install github.com/sk3y04/provenance-engine/cmd/provenance@latest`
-// keeps working once this module is tagged (cmd/provenance/vX.Y.Z) in
+// `go install github.com/sk3y04/tansu/cmd/tansu@latest`
+// keeps working once this module is tagged (cmd/tansu/vX.Y.Z) in
 // step with the root module tag. See docs/adr/web-ui.md.
-module github.com/sk3y04/provenance-engine/cmd/provenance
+module github.com/sk3y04/tansu/cmd/tansu
 
 go 1.27.5
 
 require (
 	github.com/anacrolix/torrent v1.66.2
-	github.com/sk3y04/provenance-engine v0.12.0
-	github.com/sk3y04/provenance-engine/web v0.0.0
+	github.com/sk3y04/tansu v0.12.0
+	github.com/sk3y04/tansu/web v0.0.0
 	github.com/spf13/cobra v1.10.2
 )
 
@@ -155,6 +155,6 @@ require (
 // and `go mod tidy` honest without a published root version per commit.
 // Consumers of the published module ignore replace directives, so this is
 // invisible downstream.
-replace github.com/sk3y04/provenance-engine => ../..
+replace github.com/sk3y04/tansu => ../..
 
-replace github.com/sk3y04/provenance-engine/web => ../../web
+replace github.com/sk3y04/tansu/web => ../../web

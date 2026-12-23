@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // TestTeaSinkDoesNotMutateProcessGlobals is the Phase 1 gate for the TUI: the
@@ -25,7 +25,7 @@ func TestTeaSinkDoesNotMutateProcessGlobals(t *testing.T) {
 
 // TestStripANSIKeepsRenderedLines verifies the runner log stays readable.
 func TestStripANSIKeepsRenderedLines(t *testing.T) {
-	if got := stripANSI("[provenance] \x1b[31mwarning\x1b[0m"); !strings.Contains(got, "warning") {
+	if got := stripANSI("[tansu] \x1b[31mwarning\x1b[0m"); !strings.Contains(got, "warning") {
 		t.Fatalf("stripANSI = %q", got)
 	}
 }

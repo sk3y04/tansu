@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 type recordingSink struct {
@@ -161,9 +161,9 @@ func TestEncodeLegacyOutputWithoutSink(t *testing.T) {
 		}, &fakeRunner{probeOut: qsvAvailable(), ffprobeOut: "24"})
 	})
 	for _, want := range []string{
-		"[provenance] encode: 1 input(s), 1 device worker(s): d0\n",
-		"[provenance] encoder: av1_qsv | quality=30 | preset=\"medium\" | suffix=\"av1-q30\" | gop=10s | dry-run=false\n",
-		"[provenance] d0: done 1/1  a.av1-q30.mkv (fps=24.00 gop=240)\n",
+		"[tansu] encode: 1 input(s), 1 device worker(s): d0\n",
+		"[tansu] encoder: av1_qsv | quality=30 | preset=\"medium\" | suffix=\"av1-q30\" | gop=10s | dry-run=false\n",
+		"[tansu] d0: done 1/1  a.av1-q30.mkv (fps=24.00 gop=240)\n",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("legacy output missing %q;\n got: %s", want, stderr)
@@ -184,7 +184,7 @@ func TestEncodeDryRunLegacyLine(t *testing.T) {
 			Dir: dir, Encoder: "qsv", Quality: 30, DryRun: true,
 		}, &fakeRunner{probeOut: qsvAvailable(), ffprobeOut: "24"})
 	})
-	if !strings.Contains(stderr, "[provenance] dry-run (av1_qsv): ffmpeg ") {
+	if !strings.Contains(stderr, "[tansu] dry-run (av1_qsv): ffmpeg ") {
 		t.Errorf("legacy dry-run line missing;\n got: %s", stderr)
 	}
 }

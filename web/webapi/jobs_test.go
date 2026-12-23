@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/history"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/history"
 )
 
 // fakeEngine is a no-network Engine implementation for the E2E suite. It
@@ -128,8 +128,8 @@ func (f *fakeEngine) Capabilities(_ context.Context) []engine.ToolStatus {
 // state: session dir, state dir and output dir all in t.TempDir().
 func newTestServerWithEngine(t *testing.T, fe *fakeEngine) *Server {
 	t.Helper()
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
-	t.Setenv("PROVENANCE_HISTORY_FILE", t.TempDir()+"/history.json")
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_HISTORY_FILE", t.TempDir()+"/history.json")
 	s := New(Config{
 		Token:         "test-token",
 		Engine:        fe,
@@ -447,7 +447,7 @@ func TestCookieConsentPersistence(t *testing.T) {
 // with 409, while reads keep working.
 func TestViewOnlyWhenRunnerLockHeld(t *testing.T) {
 	stateDir := t.TempDir()
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
 
 	owner := New(Config{Token: "test-token", Engine: &fakeEngine{}, StateDir: stateDir, StartedAt: time.Now()})
 	t.Cleanup(func() { _ = owner.Close() })

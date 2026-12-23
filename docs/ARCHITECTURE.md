@@ -1,19 +1,19 @@
 # Architecture
 
-This document describes provenance's internal architecture, data flow, design decisions, and per-package reference.
+This document describes tansu's internal architecture, data flow, design decisions, and per-package reference.
 
 ## Repository, binary, and package boundaries
 
-provenance ships as **one repository, one binary** (`provenance`) with three
+tansu ships as **one repository, one binary** (`tansu`) with three
 transports: CLI, TUI (`internal/tui`), and the embedded Web UI + runner
 (`web/webapi`). The Go workspace has three modules — the root engine library,
-`cmd/provenance` (composition root), and `web` (HTTP transport + SPA) — bound
+`cmd/tansu` (composition root), and `web` (HTTP transport + SPA) — bound
 by `go.work` and checked by boundary tests.
 
 Dependency direction is strictly one-way:
 
 ```
-cmd/provenance (Cobra CLI/TUI/serve wiring, flags, signals, version ldflags)
+cmd/tansu (Cobra CLI/TUI/serve wiring, flags, signals, version ldflags)
         │
         ├──► internal/app        application service / use cases
         │        ├── sessions, history, watches, collections
@@ -32,7 +32,7 @@ web/webapi ──► internal/app   (all domain operations; no direct store logi
 web/webapi ──► engine         (public request/result/error types only)
 ```
 
-- **`cmd/provenance`** is the only place that owns process wiring: Cobra
+- **`cmd/tansu`** is the only place that owns process wiring: Cobra
   commands, flag/env resolution (`--host`, `--port`, `--data-dir`,
   `--state-dir`, `--web-token`), `SIGINT`/`SIGTERM`, and ldflags version
   metadata. It never contains feature logic.
@@ -56,7 +56,7 @@ web/webapi ──► engine         (public request/result/error types only)
 ### API boundary and future `--remote` evolution
 
 The default execution model is **local direct-to-disk**: CLI, TUI, and
-`provenance serve` construct `internal/app` in-process and read/write the
+`tansu serve` construct `internal/app` in-process and read/write the
 on-disk stores under the operator's configured directories. `serve` exposes
 that same application layer over HTTP (`/api/v1/...`) with a bearer token and
 an OpenAPI contract (`contracts/openapi.yaml`).
@@ -73,7 +73,7 @@ directly.
 
 ## Overview
 
-provenance is a single-binary Go tool (CLI, TUI, and self-hosted Web UI +
+tansu is a single-binary Go tool (CLI, TUI, and self-hosted Web UI +
 runner) that downloads media from diverse sources by dispatching URLs to the
 correct engine. The original transport-core layering is:
 
@@ -91,8 +91,8 @@ correct engine. The original transport-core layering is:
 └─────────────────────────────────────────────┘
 ```
 
-- **Transport layer** (`cmd/provenance/main.go`, `internal/tui/`): Accepts user input and renders output. The CLI is a cobra command tree; the TUI uses Bubble Tea's Elm Architecture (Model/Update/View).
-- **Public API layer** (`engine/`): A small, stable facade (`Engine.Resolve`, `Engine.Download`) over the application layer for external Go consumers such as a private server-side worker. It exposes only facade-owned DTOs, structured `Event`s, and typed `*Error`s; it never exposes `internal/*` types and never requires a terminal. The CLI's plain `grab` path consumes this same facade (see `cmd/provenance/engine_adapter.go`); flags the facade does not expose keep the legacy internal path. See [`ENGINE.md`](ENGINE.md).
+- **Transport layer** (`cmd/tansu/main.go`, `internal/tui/`): Accepts user input and renders output. The CLI is a cobra command tree; the TUI uses Bubble Tea's Elm Architecture (Model/Update/View).
+- **Public API layer** (`engine/`): A small, stable facade (`Engine.Resolve`, `Engine.Download`) over the application layer for external Go consumers such as a private server-side worker. It exposes only facade-owned DTOs, structured `Event`s, and typed `*Error`s; it never exposes `internal/*` types and never requires a terminal. The CLI's plain `grab` path consumes this same facade (see `cmd/tansu/engine_adapter.go`); flags the facade does not expose keep the legacy internal path. See [`ENGINE.md`](ENGINE.md).
 - **Application layer** (`internal/app/app.go`): `app.Download`, `app.Scan`, and `app.ScanResolved` coordinate between transport and core. They receive URLs + options, call into the dispatcher, and surface errors with diagnostic hints.
 - **Core layer** (`internal/dispatcher/`, `internal/extractor/`, `internal/downloader/`, `internal/resolve/`): Classifies URLs, routes to extractors, downloads files, normalizes results into shared types.
 - **Shared services** (`internal/session/`, `internal/watch/`, `internal/history/`, `internal/manifest/`, `internal/resolve/`, `internal/config/`, `internal/worker/`, `internal/ratelimit/`, `internal/diagnose/`): Persistence, filtering, concurrency, rate limiting, failure diagnostics, shared result types.
@@ -166,14 +166,14 @@ extractor.RunYtdlpCaptured()     ← try yt-dlp first
 
 ## Torrent queue path
 
-`provenance torrent queue add` (or the TUI picker) admits one source through
+`tansu torrent queue add` (or the TUI picker) admits one source through
 `torrentqueue.Admit`: the source is reduced to a magnet carrying only the
 infohash, a local `.torrent` gets its identity without any network, and the entry
-record is written under `<staging>/.provenance/torrent/queue/`. `start`, `pause`,
+record is written under `<staging>/.tansu/torrent/queue/`. `start`, `pause`,
 `retry` and `seed`/`unseed` change recorded intent only — they never command a
 process, which is why they survive a restart.
 
-`provenance torrent queue run` takes the runner lock and drives one foreground
+`tansu torrent queue run` takes the runner lock and drives one foreground
 pass: it claims entries whose intent is `run`, gives each attempt its own
 workspace, and runs the isolated fetch path through `torrentqueue.Adapter` into
 `internal/transfer/bittorrent` on a bounded worker pool. A published capture is
@@ -186,17 +186,17 @@ the runner moves an entry's phase.
 
 ## Soulseek integration path
 
-`provenance soulseek` integrates Soulseek through an external, unmodified
+`tansu soulseek` integrates Soulseek through an external, unmodified
 `slskd >= 0.26.0` over its HTTP API (`internal/slskd`); there is no second
 Soulseek client in this binary. The connection profile is a `0600` JSON store
-(`$XDG_CONFIG_HOME/provenance/slskd-settings.json`) with `PROVENANCE_SLSKD_*`
+(`$XDG_CONFIG_HOME/tansu/slskd-settings.json`) with `TANSU_SLSKD_*`
 environment overrides, and `health` reports one of four states with a hard
 version floor at `0.26.0`.
 
 `search` runs through one single-flight coordinator (millisecond `searchTimeout`,
 a 35-second wall-clock cap, ranked `(peer, folder)` groups). `download` writes a
 durable job record before posting the batch, pins `externalId` and a
-`provenance/<jobID>/` destination, and refuses hostile remote paths before the
+`tansu/<jobID>/` destination, and refuses hostile remote paths before the
 call. `watch`/`recover` reconcile the records against both slskd and the
 filesystem; a completed job is imported through the existing capture pipeline
 (`manifest.CaptureItem` plus a job-unique run manifest), re-hashing the staged
@@ -217,7 +217,7 @@ Scan(ctx, url, outputDir, cookiesFile, opts) (manifest.Manifest, error)
 Scan*Resolved(ctx, url, outputDir, cookiesFile, opts) (resolve.Source, error)
 ```
 
-The resolved path preserves raw platform metadata (`json.RawMessage`) for downstream archive and collection use. `provenance scan --json` emits the `resolve.Source` format.
+The resolved path preserves raw platform metadata (`json.RawMessage`) for downstream archive and collection use. `tansu scan --json` emits the `resolve.Source` format.
 
 | Extractor | Engine | Output | Auth |
 |-----------|--------|--------|------|
@@ -272,12 +272,12 @@ Rate limiting: 1 req/s, burst 2.
 ## Persistence Model
 
 CLI-local state (sessions, watches, history, collections) uses JSON files with
-atomic writes. `provenance serve --data-dir /data` (the Docker image sets
-`PROVENANCE_DATA_DIR=/data`) lays out a single durable volume:
+atomic writes. `tansu serve --data-dir /data` (the Docker image sets
+`TANSU_DATA_DIR=/data`) lays out a single durable volume:
 
 ```
 /data/
-  downloads/                 captures + .provenance/{runs,items} manifests
+  downloads/                 captures + .tansu/{runs,items} manifests
   vault/                     content-addressed blobs + immutable revisions
   config/                    web-token, config.json, slskd settings
   state/
@@ -289,25 +289,25 @@ atomic writes. `provenance serve --data-dir /data` (the Docker image sets
 ```
 
 Without `--data-dir`, downloads/vault default to the current directory and
-config/state follow XDG (`$XDG_CONFIG_HOME/provenance`,
-`$XDG_CACHE_HOME/provenance`) unless `PROVENANCE_*` overrides are set. All
+config/state follow XDG (`$XDG_CONFIG_HOME/tansu`,
+`$XDG_CACHE_HOME/tansu`) unless `TANSU_*` overrides are set. All
 writes go through atomic temp-file + rename, and cross-process state changes
-use advisory sidecar locks. PostgreSQL remains optional (`PROVENANCE_DATABASE_URL`)
+use advisory sidecar locks. PostgreSQL remains optional (`TANSU_DATABASE_URL`)
 for full-text search and revision indexing; the filesystem vault is
 self-contained and restorable without it. The archive vault's catalog can additionally live in PostgreSQL
-(`PROVENANCE_DATABASE_URL`, see `internal/catalog`); the filesystem vault
+(`TANSU_DATABASE_URL`, see `internal/catalog`); the filesystem vault
 (blobs + revision manifests) needs no database.
 
 | Data | Default Path | Env Override |
 |------|-------------|-------------|
-| Sessions | `~/.cache/provenance/sessions/{name}.json` | `PROVENANCE_SESSION_DIR` |
-| Watch subscriptions | `~/.cache/provenance/watch.json` | `PROVENANCE_WATCH_FILE` |
-| Run history | `~/.cache/provenance/history.json` | `PROVENANCE_HISTORY_FILE` |
-| Collections | `~/.cache/provenance/collections.json` | `PROVENANCE_COLLECTION_FILE` |
-| URL archives | `{output}/_provenance_cache/archive.txt` | (per output directory) |
-| Link caches | `{output}/_provenance_cache/{host}__{hash}.txt` | (per output directory) |
-| Capture manifests | `{output}/.provenance/runs/{timestamp}.json` | (per output directory, opt-in via `--record`) |
-| Capture items | `{output}/.provenance/items/{id}.json` | (per output directory, opt-in via `--record`) |
+| Sessions | `~/.cache/tansu/sessions/{name}.json` | `TANSU_SESSION_DIR` |
+| Watch subscriptions | `~/.cache/tansu/watch.json` | `TANSU_WATCH_FILE` |
+| Run history | `~/.cache/tansu/history.json` | `TANSU_HISTORY_FILE` |
+| Collections | `~/.cache/tansu/collections.json` | `TANSU_COLLECTION_FILE` |
+| URL archives | `{output}/_tansu_cache/archive.txt` | (per output directory) |
+| Link caches | `{output}/_tansu_cache/{host}__{hash}.txt` | (per output directory) |
+| Capture manifests | `{output}/.tansu/runs/{timestamp}.json` | (per output directory, opt-in via `--record`) |
+| Capture items | `{output}/.tansu/items/{id}.json` | (per output directory, opt-in via `--record`) |
 | Vault blobs | `{vault}/blobs/sha256/ab/abcdef...` | (content-addressed, deduplicated) |
 | Vault revisions | `{vault}/revisions/{id}/` | (immutable, `id` = SHA-256 of manifest) |
 | Vault collections | `{vault}/collections.json` | (archive collection definitions) |
@@ -321,7 +321,7 @@ The archive vault is an opt-in durable preservation layer. Files are stored by S
 - **Documents**  -  searchable text (captions, post body, page content)
 - **Relations**  -  links between entities (`contains`, `attached_to`, `reply_to`, etc.)
 
-Archiving consumes existing capture manifests (`.provenance/`), verifies SHA-256 integrity, copies files to the blob store, and writes revision records. Grab and collect output folders are never modified.
+Archiving consumes existing capture manifests (`.tansu/`), verifies SHA-256 integrity, copies files to the blob store, and writes revision records. Grab and collect output folders are never modified.
 
 Sessions use **optimistic concurrency control**:
 - Each save increments `Version`.
@@ -345,7 +345,7 @@ Lines without a prefix are treated as `ok:` for backward compatibility. The `--n
 ### Torrent state
 
 ```
-<staging>/.provenance/torrent/
+<staging>/.tansu/torrent/
   <infohash>.torrent                 ← persisted metainfo (0600)
   bt-<infohash>.job.json             ← job record: selection, attestation, three states
   queue/entries/<entryID>.json       ← intent, recorded phase, priorities, job pointer
@@ -363,11 +363,11 @@ rules, and `status` never infers liveness from a timestamp or a leftover lock.
 ### Soulseek state
 
 ```
-$XDG_CONFIG_HOME/provenance/slskd-settings.json  ← connection profile (0600), env-overridable
-<job root>/.provenance/slskd/
+$XDG_CONFIG_HOME/tansu/slskd-settings.json  ← connection profile (0600), env-overridable
+<job root>/.tansu/slskd/
   jobs/<jobID>.json                ← durable job record (0600): items, states, capture pointers
   store.lock                       ← read-modify-write lock across processes
-<share root>/.provenance/slskd/
+<share root>/.tansu/slskd/
   shares/<ruleID>.json             ← share rule (0600): source, alias, counts, sync time
   shares.lock                      ← share-store lock
 <curated share root>/              ← hardlink-only materialisation, mounted read-only into slskd
@@ -377,7 +377,7 @@ The job root is normally the mapped download mount. Job records are the
 authoritative history of a Soulseek download: they outlive slskd's transfer
 retention and a `flags.volatile` restart, so recovery reconciles against both
 slskd and the filesystem instead of trusting either alone. Captures themselves
-use the standard `.provenance/items` + `.provenance/runs` layout under the
+use the standard `.tansu/items` + `.tansu/runs` layout under the
 import root, with a job-unique run-manifest name so two jobs finishing in the
 same second cannot overwrite one capture.
 
@@ -401,7 +401,7 @@ Pool.SubmitWithHooks(job, onSuccess, onFinalFailure)
 
 ### Download dispatch concurrency
 
-- **Individual URLs** (CLI `provenance grab <URL>`): dispatched **sequentially**. Each URL's extractor (Twitter/Reddit) uses its own worker pool internally for parallel media downloads.
+- **Individual URLs** (CLI `tansu grab <URL>`): dispatched **sequentially**. Each URL's extractor (Twitter/Reddit) uses its own worker pool internally for parallel media downloads.
 - **Batch files** (`--batch`): dispatched via `dispatcher.BatchDispatch`, which classifies URLs:
   - Patreon/Generic URLs → `downloadVideoLinks()` using a worker pool
   - Twitter/Reddit/Instagram URLs → sequential `dispatcher.Dispatch()` (their extractors handle parallelism internally)
@@ -503,7 +503,7 @@ The data volume is small (tens of sessions, hundreds of URLs each). JSON files a
 
 ### Why uTLS fingerprinting?
 
-Go's standard `crypto/tls` sends a distinctive ClientHello that some CDNs (Cloudflare, Akamai) use to block automated clients. The uTLS transport mimics Chrome's handshake, allowing provenance to download from sites that would otherwise return 403s.
+Go's standard `crypto/tls` sends a distinctive ClientHello that some CDNs (Cloudflare, Akamai) use to block automated clients. The uTLS transport mimics Chrome's handshake, allowing tansu to download from sites that would otherwise return 403s.
 
 ### Why per-domain rate limits?
 
@@ -514,13 +514,13 @@ Twitter imposes aggressive rate limits on guest tokens (~150 requests/15min). Re
 ## Package Reference
 
 ### `engine`
-Public importable facade ([pkg.go.dev](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine)). Exposes `Config`, `ResolveRequest`, `DownloadRequest`, source/item/artifact/result DTOs, structured `Event`/`EventSink`, and typed `*Error` kinds through `Engine.Resolve`/`Engine.Download`, plus the Torrent, Vault, Encode, Soulseek, and read-only Subscriptions facades. It wraps `internal/app`/`internal/dispatcher` and is safe for concurrent use with no package globals. The facade never exposes `internal/*` types, raw yt-dlp arguments, or output templates. Details, examples, and the external-consumer check live in [`ENGINE.md`](ENGINE.md).
+Public importable facade ([pkg.go.dev](https://pkg.go.dev/github.com/sk3y04/tansu/engine)). Exposes `Config`, `ResolveRequest`, `DownloadRequest`, source/item/artifact/result DTOs, structured `Event`/`EventSink`, and typed `*Error` kinds through `Engine.Resolve`/`Engine.Download`, plus the Torrent, Vault, Encode, Soulseek, and read-only Subscriptions facades. It wraps `internal/app`/`internal/dispatcher` and is safe for concurrent use with no package globals. The facade never exposes `internal/*` types, raw yt-dlp arguments, or output templates. Details, examples, and the external-consumer check live in [`ENGINE.md`](ENGINE.md).
 
 ### `config`
 `Config` struct with all user-configurable download options. JSON-serializable for session/watch/history persistence.
 
 ### `encode`
-Hardware-accelerated AV1 transcode. `Options` holds every `provenance encode` flag as a dedicated struct (kept separate from `config.Config` since the encoder has no download/session semantics). Resolves a hardware backend (Intel QuickSync `av1_qsv`, AMD AMF `av1_amf`, NVIDIA NVENC `av1_nvenc`, or `auto` probing `ffmpeg -encoders`), translates a canonical QSV `global_quality` scale (1..51) onto each backend's native flag (AMF `cq_quality`, NVENC `crf`), builds the ffmpeg invocation (Matroska container, audio/subtitle + metadata copy, per-device GOP/lookahead/b-frame flags), and fans the batch out over one `worker.Pool` per device. `Discover` probes available codecs, maps `--preset` per backend, auto-detects vendor-matched render nodes, and detects per-file fps via ffprobe. Outputs land in place by default; `--remove-original` deletes a source only after its encode succeeds **and** the output is verified non-empty. Narration is transport-neutral via `Options.Events`.
+Hardware-accelerated AV1 transcode. `Options` holds every `tansu encode` flag as a dedicated struct (kept separate from `config.Config` since the encoder has no download/session semantics). Resolves a hardware backend (Intel QuickSync `av1_qsv`, AMD AMF `av1_amf`, NVIDIA NVENC `av1_nvenc`, or `auto` probing `ffmpeg -encoders`), translates a canonical QSV `global_quality` scale (1..51) onto each backend's native flag (AMF `cq_quality`, NVENC `crf`), builds the ffmpeg invocation (Matroska container, audio/subtitle + metadata copy, per-device GOP/lookahead/b-frame flags), and fans the batch out over one `worker.Pool` per device. `Discover` probes available codecs, maps `--preset` per backend, auto-detects vendor-matched render nodes, and detects per-file fps via ffprobe. Outputs land in place by default; `--remove-original` deletes a source only after its encode succeeds **and** the output is verified non-empty. Narration is transport-neutral via `Options.Events`.
 
 ### `dispatcher`
 URL classification, routing, batch dispatch, browser fallback orchestration, URL archives, link cache persistence, and the `Options`/`Reporter` types that glue the system together.
@@ -541,7 +541,7 @@ Recurring watch subscription persistence. Runs record `last_run_at`, `last_run_d
 Download history persistence (last 25 runs), shared by CLI grab, watch runs, and collection sync.
 
 ### `manifest`
-Scan result types (`Manifest`, `Item`, `Summary`), filter options, size/CSV parsing, human-readable display. Used internally for discovery, filtering, and TUI display. Also provides `CaptureManifest` and `CaptureItem` types for post-download provenance records with SHA-256 verification, plus `.provenance/` filesystem I/O.
+Scan result types (`Manifest`, `Item`, `Summary`), filter options, size/CSV parsing, human-readable display. Used internally for discovery, filtering, and TUI display. Also provides `CaptureManifest` and `CaptureItem` types for post-download tansu records with SHA-256 verification, plus `.tansu/` filesystem I/O.
 
 ### `resolve`
 Shared result types (`Source`, `Item`, `MediaAsset`, `TextContent`) that all extractors map into via per-platform adapter functions (`YtdlpInfoToSource`, `TwTweetToItem`, `RdPostToItem`, `IgPostToItem`). Used by `scan --json` to emit platform-normalized JSON with preserved raw metadata. Standardized error types (`Error`, `ErrorCategory`). This is the type layer future collection and archive workflows will consume.
@@ -556,7 +556,7 @@ SHA-256 content-addressed filesystem storage. Files stored as `blobs/sha256/<fir
 Persistence for archive collections. `Backend` interface implemented by the PostgreSQL (`PgStore`) adapter; JSON file helpers (`LoadCollections`, `SaveCollections`) serve the filesystem vault. The PostgreSQL adapter provides transactional revision inserts and GIN-indexed `tsvector` full-text search via `plainto_tsquery`/`ts_rank`/`ts_headline`. Schema managed by embedded SQL migration. Global store set via `SetStore()` and accessed via `Store()`.
 
 ### `citation`
-Stable archive citations with multi-format output. `Reference` struct with `Markdown()`, `Plain()`, `ToJSON()` formatters, `FromEntity()` constructor. URI format: `provenance://<collection>@<revision>#<entity>`. Includes title, author, URL, capture date, and SHA-256 in formatted output.
+Stable archive citations with multi-format output. `Reference` struct with `Markdown()`, `Plain()`, `ToJSON()` formatters, `FromEntity()` constructor. URI format: `tansu://<collection>@<revision>#<entity>`. Includes title, author, URL, capture date, and SHA-256 in formatted output.
 
 ### `collection`
 Named source subscriptions with incremental sync: seen-ID dedup, per-collection options, sync results, and optional capture recording for the vault.
@@ -589,7 +589,7 @@ Bounds and normalizes event `Detail`, strips cookie/authorization/bearer/token/s
 Operation-scoped output tracking: records what existed before an operation and reports only files it created, excluding bookkeeping directories and `.part` partials; `IsolatedWorkspace` gives concurrent jobs separate subdirectories.
 
 ### `capability`
-Side-effect-free probe for yt-dlp, ffmpeg, ffprobe, and Chrome (including go-ytdlp's versioned cache binaries). Never installs tools or mutates the filesystem; backs `engine.Capabilities` and `provenance doctor`.
+Side-effect-free probe for yt-dlp, ffmpeg, ffprobe, and Chrome (including go-ytdlp's versioned cache binaries). Never installs tools or mutates the filesystem; backs `engine.Capabilities` and `tansu doctor`.
 
 ### `doctor`
 Read-only prerequisite checks (tools, cookies file, cache dir, archive database) with a plain-table report and non-zero exit on required-check failure.

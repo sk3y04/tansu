@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/redact"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/redact"
 )
 
 // eventProgress adapts an event.Sink to downloader.ProgressReporter so the

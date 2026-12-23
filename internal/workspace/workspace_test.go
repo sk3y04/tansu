@@ -18,10 +18,10 @@ func TestCreatedReportsOnlyFilesCreatedByTheOperation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.Root, "new.txt"), []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(w.Root, "_provenance_cache"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(w.Root, "_tansu_cache"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(w.Root, "_provenance_cache", "archive.txt"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(w.Root, "_tansu_cache", "archive.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(w.Root, "partial.mp4.part"), []byte("x"), 0o644); err != nil {

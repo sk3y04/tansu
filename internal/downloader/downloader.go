@@ -20,10 +20,10 @@ import (
 
 	"github.com/schollz/progressbar/v3"
 
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/ratelimit"
 )
 
-const userAgent = "provenance/1.0"
+const userAgent = "tansu/1.0"
 
 // ProgressReporter receives per-file lifecycle events. It is intentionally
 // tiny so the TUI (or any other observer) can render live per-file progress

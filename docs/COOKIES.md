@@ -1,6 +1,6 @@
 # Cookies & Authentication
 
-How authentication works across provenance's extractors.
+How authentication works across tansu's extractors.
 
 ## Two cookie mechanisms
 
@@ -27,10 +27,10 @@ The recommended method. Export a `cookies.txt` file from your browser, then pass
 ### Usage
 
 ```bash
-provenance grab --cookies cookies.txt https://x.com/<user>
-provenance grab --cookies cookies.txt https://www.reddit.com/user/<user>
-provenance grab --cookies cookies.txt https://www.instagram.com/<user>/
-provenance grab --cookies cookies.txt https://www.patreon.com/posts/...
+tansu grab --cookies cookies.txt https://x.com/<user>
+tansu grab --cookies cookies.txt https://www.reddit.com/user/<user>
+tansu grab --cookies cookies.txt https://www.instagram.com/<user>/
+tansu grab --cookies cookies.txt https://www.patreon.com/posts/...
 ```
 
 ### How each extractor uses the file
@@ -97,8 +97,8 @@ The `loadNetscapeCookies()` function in `internal/extractor/browser.go` is share
 yt-dlp has built-in support for reading cookies directly from browser profile databases. This eliminates the need to manually export `cookies.txt`.
 
 ```bash
-provenance grab --cookies-from-browser chrome https://www.patreon.com/posts/...
-provenance grab --cookies-from-browser firefox https://www.youtube.com/watch?v=...
+tansu grab --cookies-from-browser chrome https://www.patreon.com/posts/...
+tansu grab --cookies-from-browser firefox https://www.youtube.com/watch?v=...
 ```
 
 ### Supported browsers

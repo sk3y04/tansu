@@ -7,12 +7,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	ievent "github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/render"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	ievent "github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/render"
 )
 
 // cliUnlimitedItems maps the CLI's unbounded default (no --limit) onto the

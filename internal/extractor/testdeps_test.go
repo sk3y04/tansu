@@ -3,7 +3,7 @@ package extractor
 import (
 	"net/http"
 
-	"github.com/sk3y04/provenance-engine/internal/redact"
+	"github.com/sk3y04/tansu/internal/redact"
 )
 
 // testDeps builds an engine-owned Deps for tests so no test depends on

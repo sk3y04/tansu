@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 func stagingRoot(t *testing.T, files map[string]string) (*Ingestor, string, string) {
 	t.Helper()
 	mount := t.TempDir()
-	dest := filepath.Join(mount, "provenance", "prov-0123456789abcdef")
+	dest := filepath.Join(mount, "tansu", "prov-0123456789abcdef")
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func completedJob(t *testing.T, dest string, items ...Item) Job {
 		SearchText:        "beethoven",
 		SearchID:          "s1",
 		BatchID:           "b1",
-		DestinationSubdir: "provenance/prov-0123456789abcdef",
+		DestinationSubdir: "tansu/prov-0123456789abcdef",
 		Status:            JobCompletedPendingImport,
 		Items:             items,
 	}
@@ -97,11 +97,11 @@ func TestIngestHappyPath(t *testing.T) {
 	if len(cm.Items) != 1 {
 		t.Fatalf("%d items", len(cm.Items))
 	}
-	if cm.Items[0].DownloadedPath != "provenance/prov-0123456789abcdef/track.flac" {
+	if cm.Items[0].DownloadedPath != "tansu/prov-0123456789abcdef/track.flac" {
 		t.Fatalf("downloaded_path = %q (must be relative to the capture root)", cm.Items[0].DownloadedPath)
 	}
 	if !strings.Contains(string(cm.Items[0].RawMetadata), `"source": "soulseek"`) {
-		t.Fatalf("raw metadata lacks the soulseek provenance: %s", cm.Items[0].RawMetadata)
+		t.Fatalf("raw metadata lacks the soulseek tansu: %s", cm.Items[0].RawMetadata)
 	}
 	if !strings.Contains(string(cm.Items[0].RawMetadata), `"peer_username": "peer1"`) {
 		t.Fatalf("raw metadata lacks the peer: %s", cm.Items[0].RawMetadata)

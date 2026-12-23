@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/diagnose"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/history"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
+	"github.com/sk3y04/tansu/internal/diagnose"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/history"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/resolve"
 )
 
 // Download dispatches one or more URLs for downloading. When batchPath is
@@ -67,9 +67,9 @@ func Download(ctx context.Context, urls []string, batchPath string, opts dispatc
 					Kind: event.KindItemDone, URL: u, Err: err,
 				})
 			} else {
-				fmt.Fprintf(os.Stderr, "[provenance] %s: %v\n", u, err)
+				fmt.Fprintf(os.Stderr, "[tansu] %s: %v\n", u, err)
 				if hint := diagnose.Hint(err); hint != "" {
-					fmt.Fprintf(os.Stderr, "[provenance] hint: %s\n", hint)
+					fmt.Fprintf(os.Stderr, "[tansu] hint: %s\n", hint)
 				}
 			}
 			if firstErr == nil {

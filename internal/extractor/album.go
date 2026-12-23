@@ -17,12 +17,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/resolve"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
 // Resolution chain:
@@ -283,7 +283,7 @@ func DownloadAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts
 		failMu.Lock()
 		failed[id] = err.Error()
 		failMu.Unlock()
-		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("album download failed: %s", id), "[provenance] album download failed: %s: %v\n", id, err)
+		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("album download failed: %s", id), "[tansu] album download failed: %s: %v\n", id, err)
 	}
 
 	for _, it := range items {

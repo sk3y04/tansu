@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/resolve"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
 const (
@@ -1860,7 +1860,7 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 		failMu.Lock()
 		failed[id] = err.Error()
 		failMu.Unlock()
-		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("instagram download failed: %s", id), "[provenance] instagram download failed: %s: %v\n", id, err)
+		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("instagram download failed: %s", id), "[tansu] instagram download failed: %s: %v\n", id, err)
 	}
 
 	for _, p := range posts {
@@ -1876,7 +1876,7 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 				pool.SubmitWithHooks(func() error {
 					return writeFile(postDest, postContent)
 				}, func() {
-					narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] instagram post saved: %s\n", postDest)
+					narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] instagram post saved: %s\n", postDest)
 				}, func(err error) {
 					recordFailure("post:"+p.Code, err)
 				})

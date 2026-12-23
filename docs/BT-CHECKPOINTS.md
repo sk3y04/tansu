@@ -29,8 +29,8 @@ internal/transfer/bittorrent/discovery_test.go     new: the gate for this ticket
 internal/transfer/bittorrent/bittorrent.go         Config.Discovery replaces DisablePeerDiscovery; clientConfig split out;
                                                    New validates first; admitSpec applied on all three source paths
 internal/transfer/bittorrent/inspect.go            InspectConfig.Discovery; same policy for magnet inspection
-cmd/provenance/torrent.go                          persistent --discovery flag; validation before work; mode in the fetch banner
-cmd/provenance/torrent_test.go                     flag inheritance, invalid value, no staging root created
+cmd/tansu/torrent.go                          persistent --discovery flag; validation before work; mode in the fetch banner
+cmd/tansu/torrent_test.go                     flag inheritance, invalid value, no staging root created
 docs/TORRENT.md                                    "Discovery profiles" section + limits/out-of-scope/tests/follow-ups
 docs/CLI.md                                        flag table, "Discovery profiles" subsection, corrected v2 claims
 internal/transfer/bittorrent/*_test.go             mechanical rename of the old test-only switch to DiscoveryDirect
@@ -64,13 +64,13 @@ tests were migrated to `Discovery: DiscoveryDirect` with no behaviour change.
 | `make test` (`go test -race ./…`) | every package `ok` / cached-ok |
 | `make vet` | clean |
 | `make lint` (`golangci-lint run ./…`) | `0 issues.` |
-| `gofmt -l ./internal/transfer/bittorrent/ cmd/provenance/` | empty |
+| `gofmt -l ./internal/transfer/bittorrent/ cmd/tansu/` | empty |
 | `git diff --check` | clean |
 | `go build ./…` + `make build` | binary built (`0.8.0-52-g34d9860-dirty`) |
 
-CLI smoke (real binary, no network): `provenance torrent inspect --discovery
+CLI smoke (real binary, no network): `tansu torrent inspect --discovery
 direct internal/transfer/bittorrent/testdata/hybrid-torrenttools.torrent` listed
-the three fixture files and both hashes with no client; `provenance torrent fetch
+the three fixture files and both hashes with no client; `tansu torrent fetch
 --discovery swarm … -o /tmp/never-made` failed with `--discovery: unsupported
 discovery profile: "swarm" (want "public" or "direct")` and `/tmp/never-made` did
 not exist afterwards.
@@ -78,9 +78,9 @@ not exist afterwards.
 ### User-visible example
 
 ```
-$ provenance torrent fetch ./release.torrent --select "release/track.flac" \
+$ tansu torrent fetch ./release.torrent --select "release/track.flac" \
     --discovery direct --peer 192.0.2.10:51413 -o ./downloads/release
-[provenance] fetching release.torrent (discovery direct)
+[tansu] fetching release.torrent (discovery direct)
 ```
 
 ### Verified vs inferred
@@ -100,7 +100,7 @@ Verified by execution (in `discovery_test.go`):
 - a magnet's `x.pe` is not dialled in direct mode (metadata times out), while the
   same magnet resolves when the peer is passed with `--peer`;
 - resume state written by a direct run carries no announce list, while a public
-  run keeps it (both read back from `.provenance/torrent/<hash>.torrent`);
+  run keeps it (both read back from `.tansu/torrent/<hash>.torrent`);
 - invalid profiles fail before the staging root, lock and client exist.
 
 Inferred, not executed here:
@@ -109,7 +109,7 @@ Inferred, not executed here:
   mapping (no DHT server is constructed when `NoDHT`; `ut_pex` is not advertised
   and inbound PEX is dropped) plus the runtime absence of the UDP socket those
   branches need. A wire-level PEX test would need a peer that speaks `ut_pex`.
-- **Local service discovery.** Provenance never sets
+- **Local service discovery.** Tansu never sets
   `ClientConfig.LocalServiceDiscovery`, so BEP 14 is off in both profiles; this is
   a config assertion, not a runtime one (no multicast listener is involved).
 - **Name resolution.** A direct run still resolves the names in `--peer` through
@@ -134,7 +134,7 @@ no real peer-wire interoperability is implied by this ticket (that is BT-02).
 ### Next eligible ticket
 
 **BT-02** (cross-client reference lab). Prerequisite check first: this box's
-docker registry pulls are blocked (see the `provenance-product` notes), so pinned
+docker registry pulls are blocked (see the `tansu-product` notes), so pinned
 Transmission/qBittorrent/libtorrent images may not be obtainable; a locally
 installed pinned client or a source build would be the fallback. If BT-02's
 tooling cannot be obtained without a registry pull, **BT-03** (private tracker
@@ -166,7 +166,7 @@ No `go.mod`/`go.sum` change.
 
 ### What the lab is
 
-An opt-in harness (`PROVENANCE_TEST_BITTORRENT_CROSSCLIENT=1`) that runs pinned
+An opt-in harness (`TANSU_TEST_BITTORRENT_CROSSCLIENT=1`) that runs pinned
 qBittorrent v5.3.0 / libtorrent 2.1.2.0 in a container — image pinned by digest,
 never pulled — on a dedicated bridge with masquerading disabled (measured: the
 container cannot reach the internet; host↔container works), `--dns 127.0.0.1`,
@@ -176,7 +176,7 @@ DHT/PEX/LSD/uTP/UPnP off, no trackers anywhere, disposable data.
 
 - **Row 1, 3/3 runs**: qBittorrent seeds a ragged four-file v1 torrent
   (`a.bin` 5000, `empty.bin` 0, `b.bin` 40000, `c.bin` 9000 at 16 KiB pieces, so
-  files share edge pieces); Provenance fetches two files with
+  files share edge pieces); Tansu fetches two files with
   `--discovery direct --peer`, matches both SHA-256 digests, captures neither
   neighbour, writes one capture manifest, then restarts with **no peers** and
   reconciles the same capture key with `BytesRead == 0`. Encoder, peer-wire and
@@ -193,7 +193,7 @@ DHT/PEX/LSD/uTP/UPnP off, no trackers anywhere, disposable data.
 
 ### Not verified (explicit)
 
-- **Direction 3** (Provenance seeds → qBittorrent downloads over a magnet `x.pe`
+- **Direction 3** (Tansu seeds → qBittorrent downloads over a magnet `x.pe`
   hint): blocked. On the host network namespace qBittorrent's second start exits
   with `LocalPeer: failed to connect to server.` before the WebUI binds. The
   scenario exists but is skipped with that evidence.
@@ -240,7 +240,7 @@ internal/transfer/bittorrent/bittorrent.go         ErrPrivateTorrentPolicy, chec
 internal/transfer/bittorrent/inspect.go            reports private=1
 internal/transfer/bittorrent/private_tracker_test.go  new: policy mapping, refusal, inspect, blocked scenarios
 internal/transfer/bittorrent/discovery_test.go     tracker added to the profile table
-cmd/provenance/torrent.go                          flag help + human "private=1" note
+cmd/tansu/torrent.go                          flag help + human "private=1" note
 docs/TORRENT.md                                    profile table, BEP 27 audit, credential rules, tests table
 docs/CLI.md                                        tracker profile and the refusal example
 ```
@@ -251,7 +251,7 @@ The library gates **all three** discovery channels for `private=1`:
 `torrent.go dhtAnnouncer` (re-checked every loop, so it also covers metadata
 that arrives later via magnet), `pexconn.go pexConnState.Init`, and
 `client.go TorrentInfohashesAndPort` / `OnLPDAnnouncement`. It does **not** gate
-webseeds, magnet metainfo sources, or inbound connections. Provenance closes the
+webseeds, magnet metainfo sources, or inbound connections. Tansu closes the
 first two by policy and disables webseeds in every profile; inbound connections
 are expected for a tracker-only swarm.
 
@@ -267,7 +267,7 @@ are expected for a tracker-only swarm.
   (`TestPrivateTorrentIsRefusedUnderPublicPolicy`).
 - `torrent inspect` reports `private` for a private fixture and not for a plain
   one (`TestInspectReportsPrivateFlag`).
-- `go test ./internal/transfer/bittorrent/ ./cmd/provenance/ -count=1` → ok;
+- `go test ./internal/transfer/bittorrent/ ./cmd/tansu/ -count=1` → ok;
   `make lint` → 0 issues; `go vet ./...` → clean; gofmt clean.
 - All three tracker-profile scenarios pass (`-count=2` on the private fetch).
 - `make test` (`go test -race ./...`, whole repository) on the committed
@@ -294,7 +294,7 @@ log, and transfers use an explicit peer.
 ### Next eligible ticket
 
 **BT-02** (cross-client reference lab). Prerequisite check first: this box's
-docker registry pulls are blocked (see the `provenance-product` notes), so pinned
+docker registry pulls are blocked (see the `tansu-product` notes), so pinned
 Transmission/qBittorrent/libtorrent images may not be obtainable; a locally
 installed pinned client or a source build would be the fallback. If BT-02's
 tooling cannot be obtained without a registry pull, **BT-03** (private tracker
@@ -326,7 +326,7 @@ No `go.mod`/`go.sum` change.
 
 ### What the lab is
 
-An opt-in harness (`PROVENANCE_TEST_BITTORRENT_CROSSCLIENT=1`) that runs pinned
+An opt-in harness (`TANSU_TEST_BITTORRENT_CROSSCLIENT=1`) that runs pinned
 qBittorrent v5.3.0 / libtorrent 2.1.2.0 in a container — image pinned by digest,
 never pulled — on a dedicated bridge with masquerading disabled (measured: the
 container cannot reach the internet; host↔container works), `--dns 127.0.0.1`,
@@ -336,7 +336,7 @@ DHT/PEX/LSD/uTP/UPnP off, no trackers anywhere, disposable data.
 
 - **Row 1, 3/3 runs**: qBittorrent seeds a ragged four-file v1 torrent
   (`a.bin` 5000, `empty.bin` 0, `b.bin` 40000, `c.bin` 9000 at 16 KiB pieces, so
-  files share edge pieces); Provenance fetches two files with
+  files share edge pieces); Tansu fetches two files with
   `--discovery direct --peer`, matches both SHA-256 digests, captures neither
   neighbour, writes one capture manifest, then restarts with **no peers** and
   reconciles the same capture key with `BytesRead == 0`. Encoder, peer-wire and
@@ -353,7 +353,7 @@ DHT/PEX/LSD/uTP/UPnP off, no trackers anywhere, disposable data.
 
 ### Not verified (explicit)
 
-- **Direction 3** (Provenance seeds → qBittorrent downloads over a magnet `x.pe`
+- **Direction 3** (Tansu seeds → qBittorrent downloads over a magnet `x.pe`
   hint): blocked. On the host network namespace qBittorrent's second start exits
   with `LocalPeer: failed to connect to server.` before the WebUI binds. The
   scenario exists but is skipped with that evidence.
@@ -400,7 +400,7 @@ internal/transfer/bittorrent/bittorrent.go         ErrPrivateTorrentPolicy, chec
 internal/transfer/bittorrent/inspect.go            reports private=1
 internal/transfer/bittorrent/private_tracker_test.go  new: policy mapping, refusal, inspect, blocked scenarios
 internal/transfer/bittorrent/discovery_test.go     tracker added to the profile table
-cmd/provenance/torrent.go                          flag help + human "private=1" note
+cmd/tansu/torrent.go                          flag help + human "private=1" note
 docs/TORRENT.md                                    profile table, BEP 27 audit, credential rules, tests table
 docs/CLI.md                                        tracker profile and the refusal example
 ```
@@ -411,7 +411,7 @@ The library gates **all three** discovery channels for `private=1`:
 `torrent.go dhtAnnouncer` (re-checked every loop, so it also covers metadata
 that arrives later via magnet), `pexconn.go pexConnState.Init`, and
 `client.go TorrentInfohashesAndPort` / `OnLPDAnnouncement`. It does **not** gate
-webseeds, magnet metainfo sources, or inbound connections. Provenance closes the
+webseeds, magnet metainfo sources, or inbound connections. Tansu closes the
 first two by policy and disables webseeds in every profile; inbound connections
 are expected for a tracker-only swarm.
 
@@ -427,7 +427,7 @@ are expected for a tracker-only swarm.
   (`TestPrivateTorrentIsRefusedUnderPublicPolicy`).
 - `torrent inspect` reports `private` for a private fixture and not for a plain
   one (`TestInspectReportsPrivateFlag`).
-- `go test ./internal/transfer/bittorrent/ ./cmd/provenance/ -count=1` → ok
+- `go test ./internal/transfer/bittorrent/ ./cmd/tansu/ -count=1` → ok
   (40.716s / 0.033s); `make lint` → 0 issues; `go vet ./...` → clean; gofmt clean.
 
 ### Blocked, with the exact symptom
@@ -471,7 +471,7 @@ migration of existing jobs, the queue, an index, scheduler, RPC and TUI.
 - `internal/transfer/bittorrent/bittorrent.go` — `Session.isolated`,
   `Session.workspaceID`, `Session.ownStorage`; `Fetch` split into parse +
   `fetchSource`; a `case "metainfo"` source in `open()`; the reserved
-  `.provenance` payload-name refusal; `Close` now closes workspace storage
+  `.tansu` payload-name refusal; `Close` now closes workspace storage
   between the client and the lock.
 - `docs/findings-storage-isolation.md` — survey retained, shipped layout,
   ownership, reader story, conflict policy, evidence added.
@@ -484,7 +484,7 @@ migration of existing jobs, the queue, an index, scheduler, RPC and TUI.
   Both are settable independently: `storage.NewFileOpts(NewFileClientOpts{
   ClientBaseDir, PieceCompletion})` plus `NewDefaultPieceCompletionForDir(dir)`
   (sqlite, bolt under `nosqlite`), so `DataDir` can stay the workspace while the
-  database lives in `.provenance/completion`. A caller-provided
+  database lives in `.tansu/completion`. A caller-provided
   `DefaultStorage` is **not** closed by the library — the session closes it.
 - **When identity is known:** a local `.torrent` at parse time; a magnet only
   after a metadata exchange. Hence `OpenIsolated` resolves a magnet metadata-only
@@ -500,8 +500,8 @@ migration of existing jobs, the queue, an index, scheduler, RPC and TUI.
 ### Layout shipped (real, from the test log)
 
 ```
-<root>/.provenance/torrent/jobs/bt-9af1d6c1…/
-  .provenance/
+<root>/.tansu/torrent/jobs/bt-9af1d6c1…/
+  .tansu/
     completion/.torrent.db                     12288 bytes
     items/9af1d6c1…_fixture_a.bin.json           723 bytes
     runs/2026-11-19T014306Z.json                1558 bytes
@@ -532,7 +532,7 @@ cores):
 - `go test … -run 'TestIsolated|TestFetchCapturesOnlySelectedFiles|TestInterruptedFetchResumesAndReusesVerifiedBytes|TestStagingRootIsExclusiveOwner|TestSecondSessionOnSameRootIsBusy|TestReadJobStatus|TestSharedPieceCorruptionIsRepairedNotCaptured|TestDirectMagnetFailsBoundedWithoutContactingTracker|TestTrackerPolicy' -count=3` → `ok 25.045s`
 - `make test` (repo-wide, `-race`) → all packages ok, `internal/transfer/bittorrent 58.210s`
 - `go vet ./...` clean, `gofmt -l ./cmd ./internal` empty, `make lint` → `0 issues`, `git diff --check` clean
-- CLI: no surface change in this PR (no new flags, no new commands), so no CLI smoke; `cmd/provenance` tests pass under `make test`.
+- CLI: no surface change in this PR (no new flags, no new commands), so no CLI smoke; `cmd/tansu` tests pass under `make test`.
 
 ### Not verified (explicit)
 
@@ -567,7 +567,7 @@ workspace entry point and should follow BT-06.
 
 **Starting SHA** `d371367` (tree clean). **Ending SHA** `111c587`.
 
-Scope shipped: `provenance torrent recheck JOB_ID --output ROOT [--json]`, a
+Scope shipped: `tansu torrent recheck JOB_ID --output ROOT [--json]`, a
 read-only integrity check of one job's selected working files against the digests
 recorded at capture time. Not shipped, by decision: piece-level re-verification,
 `.part` inspection, auto-repair, a repair command for isolated workspaces, queue
@@ -584,7 +584,7 @@ and vault checks.
   same validated lookup.
 - `internal/transfer/bittorrent/bittorrent.go` — `jobLockPath` extracted so a
   fetch and a recheck contend on the same lock key.
-- `cmd/provenance/torrent.go` — the `recheck` subcommand, JSON and human
+- `cmd/tansu/torrent.go` — the `recheck` subcommand, JSON and human
   rendering, nonzero exit for any non-verified outcome.
 - `docs/TORRENT.md` — "Offline recheck" section.
 
@@ -628,7 +628,7 @@ Gates on `111c587` (Linux 6.18.63-gentoo-dist-bin, x86_64, Go 1.27.3, 32 cores):
 
 - `go test ./internal/transfer/bittorrent/ -run 'TestRecheck' -count=1` → ok
 - `go test ./internal/transfer/bittorrent/ -run 'TestRecheck|TestFetchCapturesOnlySelectedFiles|TestInterruptedFetchResumesAndReusesVerifiedBytes|TestStagingRootIsExclusiveOwner|TestSecondSessionOnSameRootIsBusy|TestReadJobStatus|TestSharedPieceCorruptionIsRepairedNotCaptured|TestDirectMagnetFailsBoundedWithoutContactingTracker|TestTrackerPolicy|TestIsolated' -count=3` → `ok 28.329s`
-- `go test ./internal/transfer/bittorrent/ ./cmd/provenance/ -count=1` → `ok 44.126s`, `ok 0.039s`
+- `go test ./internal/transfer/bittorrent/ ./cmd/tansu/ -count=1` → `ok 44.126s`, `ok 0.039s`
 - `make test` (repo-wide, `-race`) → all ok
 - `go vet ./...` clean, `gofmt -l ./cmd ./internal` empty, `golangci-lint run ./...` → `0 issues`, `git diff --check` clean
 - CLI smoke (`bt06-smoke`, synthetic job root with a 102400-byte payload):
@@ -649,7 +649,7 @@ Gates on `111c587` (Linux 6.18.63-gentoo-dist-bin, x86_64, Go 1.27.3, 32 cores):
   no attestation, and hashing it would imply a progress claim this code cannot
   back.
 - **Repair CLI for isolated workspaces.** Repair is demonstrated through
-  `FetchIsolated`; there is no `provenance torrent` command that resumes a
+  `FetchIsolated`; there is no `tansu torrent` command that resumes a
   runner-managed workspace yet (BT-07).
 - **ENOSPC, storage-error redesign, vault verification.** Untouched, as scoped.
 - **Hostile filesystem races.** Path containment is checked lexically, then with
@@ -684,7 +684,7 @@ seeding after completion, destructive removal, a cancel command, legacy migratio
   `AdoptCapture` (+ `manifestCovers`), sanitized magnets.
 - `internal/transfer/bittorrent/bittorrent.go` — a `resume` source case that fails
   loudly when the persisted metainfo is missing instead of dialling.
-- `cmd/provenance/torrent.go` — the `queue` command group.
+- `cmd/tansu/torrent.go` — the `queue` command group.
 - `internal/torrentqueue/queue_test.go` (764) + `integration_test.go` (495) — the
   acceptance suites.
 - `docs/TORRENT.md` — "Durable queue" section.
@@ -693,7 +693,7 @@ seeding after completion, destructive removal, a cancel command, legacy migratio
 
 ```json
 {
-  "format": "provenance/torrent-queue-entry+1",
+  "format": "tansu/torrent-queue-entry+1",
   "id": "queued-000001-c627a1e8",        // own id: survives an unresolved identity
   "seq": 1,                               // deterministic queue order
   "desired": "paused",                    // user intent, survives restarts
@@ -703,9 +703,9 @@ seeding after completion, destructive removal, a cancel command, legacy migratio
   "discovery": "direct",
   "selection": ["fixture/a.bin"],         // immutable capture intent
   "job_id": "bt-cccc…",                   // attached only after validation
-  "workspace": ".provenance/torrent/jobs/bt-cccc…",
+  "workspace": ".tansu/torrent/jobs/bt-cccc…",
   "unresolved": false,
-  "capture": { "key": "…", "manifest": ".provenance/runs/….json" },
+  "capture": { "key": "…", "manifest": ".tansu/runs/….json" },
   "attempts": 1,
   "last_error": "…", "note": "…", "not_before": "…"
 }
@@ -779,7 +779,7 @@ Real backend on a loopback seeder (DHT/PEX/trackers/web seeds/uTP/IPv6 off):
 Gates on `dbb4f3e` (Linux 6.18.63-gentoo-dist-bin, x86_64, Go 1.27.3, 32 cores):
 
 - `go test ./internal/torrentqueue/ -count=3` → `ok 23.196s`
-- `go test ./internal/transfer/bittorrent/ ./cmd/provenance/ -count=1` → `ok 44.019s`, `ok 0.034s`
+- `go test ./internal/transfer/bittorrent/ ./cmd/tansu/ -count=1` → `ok 44.019s`, `ok 0.034s`
 - `go test ./internal/torrentqueue/ -run 'TestQueueReal|TestQueueAdopts|TestQueueConflicting|TestQueueBusy' -count=1` → pass
 - `make test` (repo-wide, `-race`) → exit 0, all packages ok,
   `internal/torrentqueue 25.369s` (the two SIGKILL tests run inside it)
@@ -833,7 +833,7 @@ eligibility, remote control, TUI, destructive removal.
   re-exec child runner.
 - `internal/torrentqueue/integration_test.go` — two same-name concurrent transfers,
   one-workspace race, peak-concurrency wrapper.
-- `cmd/provenance/torrent.go` — `--max-active` (default 1, explicit zero and
+- `cmd/tansu/torrent.go` — `--max-active` (default 1, explicit zero and
   negatives refused by the flag).
 - `docs/TORRENT.md` — "Concurrency (`--max-active`)".
 
@@ -1042,7 +1042,7 @@ Commits: `42b7e96` (stopping barrier), `f82575a` (sampler race).
 Linux 6.18.63-gentoo-dist-bin, x86_64, Go 1.27.3, 32 cores:
 
 - `go test ./internal/torrentqueue/ -count=2` → `ok 72.087s`
-- `go test ./internal/transfer/bittorrent/ ./cmd/provenance/ -count=1` → `ok 44.164s`, `ok 0.036s`
+- `go test ./internal/transfer/bittorrent/ ./cmd/tansu/ -count=1` → `ok 44.164s`, `ok 0.036s`
 - `go test ./internal/torrentqueue/ -race -run '<pause tests>' -count=5` → ok 2.201s
 - `go vet ./...` clean, `gofmt -l ./cmd ./internal` empty, `golangci-lint run ./...` → `0 issues`, `git diff --check` clean
 - `make test` (repo-wide, `-race`) → exit 0, all packages ok, `internal/torrentqueue 37.449s`
@@ -1114,7 +1114,7 @@ cited above, not something this slice adds.
 Linux 6.18.63-gentoo-dist-bin, x86_64, Go 1.27.3, 32 cores:
 
 - `go test ./internal/torrentqueue/ -count=1` → `ok 46.350s`
-- `go test ./internal/transfer/bittorrent/ ./cmd/provenance/ -count=1` → `ok 44.965s`, `ok 0.038s`
+- `go test ./internal/transfer/bittorrent/ ./cmd/tansu/ -count=1` → `ok 44.965s`, `ok 0.038s`
 - `go vet ./...` clean, `gofmt -l ./cmd ./internal` empty, `golangci-lint run ./...` → `0 issues`, `git diff --check` clean
 - `make test` (repo-wide, `-race`) → exit 0, all packages ok,
   `internal/torrentqueue 48.278s`, `internal/transfer/bittorrent 61.447s`
@@ -1380,7 +1380,7 @@ rewritten. This is the reviewed alternative to "clear the DB and hope".
 
 ### Filesystem threat model
 
-The workspace lock (`.provenance/torrent/staging.lock`) coordinates Provenance writers:
+The workspace lock (`.tansu/torrent/staging.lock`) coordinates Tansu writers:
 one fetch, recheck or seed session at a time. It does not defend against an external
 process editing the payload; that is caught by the next verification pass, which now
 always hashes every piece.
@@ -1390,7 +1390,7 @@ always hashes every piece.
 - No queue integration, seed intent, slots, CLI, RPC, selective seeding or dependency
   change.
 - Verification is not a defence against a file swapped *between* verification and a
-  later read; the lock covers Provenance writers only.
+  later read; the lock covers Tansu writers only.
 - The pin's per-torrent upload flag is still not a hard gate; this slice avoids relying
   on it rather than fixing it, because nothing listens before `Serve`.
 - No claim that a second `Serve` call on one session is handled: it starts a client
@@ -1559,10 +1559,10 @@ change.
 
 | path | outcome |
 |------|---------|
-| `.provenance/torrent/queue/entries/<id>.json` | deleted (the commit point) |
-| `.provenance/torrent/queue/restricted/<id>.json` | deleted after the entry, if present |
-| workspace `.provenance/torrent/jobs/<jobID>/…` | untouched - payload, completion DB, metainfo, `staging.lock` |
-| `.provenance/items/<id>.json`, `.provenance/runs/<ts>.json` | untouched |
+| `.tansu/torrent/queue/entries/<id>.json` | deleted (the commit point) |
+| `.tansu/torrent/queue/restricted/<id>.json` | deleted after the entry, if present |
+| workspace `.tansu/torrent/jobs/<jobID>/…` | untouched - payload, completion DB, metainfo, `staging.lock` |
+| `.tansu/items/<id>.json`, `.tansu/runs/<ts>.json` | untouched |
 | archive/vault artifacts | untouched |
 | another entry's records | untouched |
 
@@ -1640,7 +1640,7 @@ capture intent.
 
 ### Pinned backend mapping
 
-| Provenance | pinned `anacrolix/torrent v1.62.0` |
+| Tansu | pinned `anacrolix/torrent v1.62.0` |
 |------------|-----------------------------------|
 | `normal` (or absent) | `at.PiecePriorityNormal`, set by the existing `File.Download()` |
 | `high` | `at.PiecePriorityHigh`, set immediately after |
@@ -1695,13 +1695,13 @@ event stream, TUI or TCP listener.
 
 ### What shipped
 
-`provenance torrent queue live [--json]` asks the runner that owns the queue root for
-one snapshot. Contract: `LiveFormat = "provenance/torrent-queue-live+1"` with
+`tansu torrent queue live [--json]` asks the runner that owns the queue root for
+one snapshot. Contract: `LiveFormat = "tansu/torrent-queue-live+1"` with
 `root`, `pid`, `started_at`, `download_slots{used,max}`, `seed_slots{used,max}` and
 `attempts[]` of `{entry_id, kind: download|seed, phase, stopping, uploaded_bytes?}`.
 
 - Transport: a Unix socket in a private temp directory, named by a small index file
-  under `.provenance/torrent/queue/`. The index is not a liveness claim: the client
+  under `.tansu/torrent/queue/`. The index is not a liveness claim: the client
   must connect, send `{"op":"snapshot"}` and receive a valid snapshot, so a leftover
   index or socket after a crash is reported as
   `no foreground runner is reachable for this queue root`.
@@ -2416,12 +2416,12 @@ from a directory it had just written. The in-package matrix shows that once the 
 file and the served directory are guaranteed to describe the same identity, every case
 completes. One CLI fixture (`GA.torrent`, 64 KiB, 16 KiB pieces) still failed in the
 rerun while a larger one on the same seeder setup succeeded, so the remaining difference is in the
-fixture/peer harness, not in Provenance's queue code — and I did **not** find the exact
+fixture/peer harness, not in Tansu's queue code — and I did **not** find the exact
 mechanism, so no claim is made beyond "not reproducible with matched identities".
 
 **First divergent event recorded**: in the failing CLI case the run reached
 `running (bt-…)` and then failed at metadata, with no workspace directory created
-(`.provenance/torrent/jobs/` empty), i.e. the failure happens before payload admission
+(`.tansu/torrent/jobs/` empty), i.e. the failure happens before payload admission
 and before any completion database exists — consistent with a metadata exchange that
 never completed, which the in-package cases never attempt because the identity is
 already known from the torrent file.
@@ -2627,7 +2627,7 @@ same shapes as before.
    intent is enabled. The test first waits for a snapshot that shows A serving, seed
    slots 1/1, **no download attempt at all** and `downloads.used == 0`, i.e. the pool is
    idle rather than momentarily quiet. Only then does a separate process run
-   `provenance torrent queue start <B>` (the real binary, built once per test binary).
+   `tansu torrent queue start <B>` (the real binary, built once per test binary).
    The claim is accepted only if the live `pid` is unchanged and B's download attempt is
    `running`; the overlap assertion then requires both pools at 1/1 with exactly two
    attempts and prints them:
@@ -3260,7 +3260,7 @@ already present on this baseline and are not reimplemented here.
   reconciliation, cancel intent watcher, import summaries, race-close inside
   result mutations.
 - `internal/torrentqueue/admit.go` — import target passes through admission.
-- `cmd/provenance/torrent.go` — `queue cancel`, `queue import`,
+- `cmd/tansu/torrent.go` — `queue cancel`, `queue import`,
   `queue add --vault/--collection`, import lines in `queue list`, run summary.
 - `internal/tui/torrentqueue.go` — `x` cancel, `i` import, import column/help.
 - `internal/tui/torrentadd.go`, tests — admission signature.
@@ -3289,10 +3289,10 @@ published capture. A capture that completes while a cancel is racing is kept.
 | same, `-race -count=1` | `ok 1.103s` |
 | `go test ./internal/tui -run TestQueueAction -count=1` | pass (cancel included) |
 | `go test -race ./internal/tui -run TestQueueAction` | `ok 1.257s` |
-| `go test -race ./cmd/provenance` | `ok 3.288s` |
+| `go test -race ./cmd/tansu` | `ok 3.288s` |
 | `go test ./... -count=1` | every package ok except the pre-existing `TestQueuePerJobPeerLimitIsObserved`; both jobs completed but its 20 ms sampler observed no peers (the same failure occurred at the starting SHA) |
 | `go vet ./...` | clean |
-| `golangci-lint run ./internal/torrentqueue/... ./internal/tui/... ./cmd/provenance/...` | `0 issues` |
+| `golangci-lint run ./internal/torrentqueue/... ./internal/tui/... ./cmd/tansu/...` | `0 issues` |
 | `gofmt -l cmd internal` | empty |
 | `git diff --check` | clean |
 
@@ -3360,7 +3360,7 @@ added.
   safe invalid-DSN detail, optional `ToolVersionTimeout`.
 - `internal/doctor/doctor_test.go` — version redaction, bounded timeout, DSN
   password absence.
-- `cmd/provenance/main.go` — `archive verify [--json]`.
+- `cmd/tansu/main.go` — `archive verify [--json]`.
 - `docs/CLI.md`, `CHANGELOG`.
 
 ### Vault verification contract
@@ -3412,10 +3412,10 @@ download -> artifact on disk -> capture item -> run manifest
 | `go test ./internal/collection -count=3` | pass |
 | `go test ./internal/doctor -count=3` | pass |
 | `go test -race ./internal/archive ./internal/citation ./internal/collection ./internal/doctor` | all ok |
-| `go test ./internal/archive ./internal/citation ./internal/collection ./internal/doctor ./cmd/provenance -count=3` | all ok |
+| `go test ./internal/archive ./internal/citation ./internal/collection ./internal/doctor ./cmd/tansu -count=3` | all ok |
 | `go test ./... -count=1` | every package ok except the two pre-existing torrentqueue flakes (`TestQueueRealSameWorkspaceRace`, `TestQueuePerJobPeerLimitIsObserved`); neither touches this change and both failed at earlier baselines |
 | `go vet ./...` | clean |
-| `golangci-lint run ./internal/archive/... ./internal/citation/... ./internal/collection/... ./internal/doctor/... ./cmd/provenance/...` | `0 issues` |
+| `golangci-lint run ./internal/archive/... ./internal/citation/... ./internal/collection/... ./internal/doctor/... ./cmd/tansu/...` | `0 issues` |
 | `gofmt -l cmd internal` | empty |
 | `git diff --check` | clean |
 
@@ -3454,7 +3454,7 @@ network test was moved into the default suite.
 
 **Starting SHA** `ec5451f` (tree clean). **Ending SHA** `eb13be2`.
 
-Scope shipped: 4A only. Every extracted PDF passage carries a Provenance-owned
+Scope shipped: 4A only. Every extracted PDF passage carries a Tansu-owned
 locator (artifact SHA-256, zero-based physical page index, optional printed
 label, optional normalized top-left rectangles). The PDF is immutable; optional
 Docling JSON is stored as a separate content-addressed derivation. Page-pinned
@@ -3477,7 +3477,7 @@ are deliberately not in this commit; `docs/RESEARCH.md` records that boundary.
   rectangles, printed labels.
 - `internal/importers/importers_test.go` — printed labels differing from
   physical pages, re-index acceptance, offline PDF resolution, derivation blob.
-- `cmd/provenance/main.go` — `archive import-pdf --docling/--docling-timeout/
+- `cmd/tansu/main.go` — `archive import-pdf --docling/--docling-timeout/
   --docling-version`, `vault cite --page`, filesystem-first citations,
   `vault --vault`.
 - `docs/RESEARCH.md` (new), `docs/CLI.md`, `CHANGELOG`.
@@ -3492,7 +3492,7 @@ rectangles[]         normalized fractions of page width/height, [0,1]
 coordinate_origin    "top-left"
 ```
 
-The citation URI is still `provenance://<collection>@<revision>#<entity>`.
+The citation URI is still `tansu://<collection>@<revision>#<entity>`.
 Passage/chunk ids are not part of it. `vault cite --page N` finds the document
 whose locator has that physical index and emits the locator alongside the URI.
 
@@ -3501,11 +3501,11 @@ whose locator has that physical index and emits the locator alongside the URI.
 | Command | Result |
 |---|---|
 | `go test ./internal/importers -run TestImportPDF -count=1` | fallback and Docling page-pinning tests pass |
-| `go test ./internal/archive ./internal/citation ./internal/importers ./cmd/provenance -count=1` | all ok |
-| `go test -race ./internal/archive ./internal/citation ./internal/importers ./cmd/provenance` | all ok |
+| `go test ./internal/archive ./internal/citation ./internal/importers ./cmd/tansu -count=1` | all ok |
+| `go test -race ./internal/archive ./internal/citation ./internal/importers ./cmd/tansu` | all ok |
 | `go test ./... -count=1` | every package ok except the pre-existing `TestQueuePerJobPeerLimitIsObserved` sampler flake; no new failures |
 | `go vet ./...` | clean |
-| `golangci-lint run ./internal/archive/... ./internal/citation/... ./internal/importers/... ./cmd/provenance/...` | `0 issues` |
+| `golangci-lint run ./internal/archive/... ./internal/citation/... ./internal/importers/... ./cmd/tansu/...` | `0 issues` |
 | `gofmt -l cmd internal` | empty |
 
 CLI smoke with a fake local Docling executable: `archive import-pdf` recorded
@@ -3551,8 +3551,8 @@ carried from BT-14.
 Scope shipped: `vault export REVISION_ID --format bibtex|csl-json` over a
 filesystem revision. `Entity.Identifiers` is available for explicit `doi`,
 `arxiv` or other provider identifiers; nothing infers them from a URL. Each
-BibTeX record carries a `note = {Pinned evidence: provenance://…}` and each CSL
-JSON item carries `provenance` plus `archive_sha256`. The citation key/id is the
+BibTeX record carries a `note = {Pinned evidence: tansu://…}` and each CSL
+JSON item carries `tansu` plus `archive_sha256`. The citation key/id is the
 entity id, never a passage/chunk id.
 
 Not shipped: DOI/arXiv intake, a work/version model, Crossref
@@ -3563,13 +3563,13 @@ correction/retraction observations, preprint/publication linking.
 | Command | Result |
 |---|---|
 | `go test ./internal/citation -run TestBibTeX -count=1` | pass |
-| `go test ./internal/citation ./cmd/provenance -count=1` | pass |
-| `go test -race ./internal/citation ./cmd/provenance` | pass |
+| `go test ./internal/citation ./cmd/tansu -count=1` | pass |
+| `go test -race ./internal/citation ./cmd/tansu` | pass |
 | `go vet ./...`, `golangci-lint run …`, `gofmt -l cmd internal` | clean |
 
 CLI smoke against the PR-4A vault: BibTeX printed the entity key, title, year,
 URL and pinned evidence note; CSL JSON printed an article item with `DOI`/
-`arXiv` absent (no identifiers), `archive_sha256` and the pinned `provenance`
+`arXiv` absent (no identifiers), `archive_sha256` and the pinned `tansu`
 URI. No chunk id appeared in either.
 
 ### Next

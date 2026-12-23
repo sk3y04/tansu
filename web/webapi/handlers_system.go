@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // handleHealthz is the lightweight public liveness probe used by Docker and

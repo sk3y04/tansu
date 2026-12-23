@@ -108,7 +108,7 @@ func TestHybridInteropMetainfo(t *testing.T) {
 //
 // This is a generator/interoperability limitation, not an adapter defect: the
 // payload on disk is exactly what the recipe says, and the failure happens in
-// pure library verification before Provenance is involved. Until a generator
+// pure library verification before Tansu is involved. Until a generator
 // that emits pad-aligned hybrid metainfo is available, fetch-level independent
 // interoperability stays unproven and padded hybrids are not claimed as tested.
 func TestHybridInteropGeneratorLimitation(t *testing.T) {

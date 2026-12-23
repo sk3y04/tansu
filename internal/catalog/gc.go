@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 // GarbageCollect removes blobs not referenced by any revision manifest. When

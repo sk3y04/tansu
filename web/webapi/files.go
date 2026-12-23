@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // The file browser's domain logic (opaque ids, path containment, extension

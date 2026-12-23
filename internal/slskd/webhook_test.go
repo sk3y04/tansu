@@ -159,7 +159,7 @@ func TestWebhookDedupeCacheIsBounded(t *testing.T) {
 // TestWebhookConfigSnippetKeepsSecretsOutOfTheURL proves the documented slskd
 // configuration sends the secret as a header.
 func TestWebhookConfigSnippetKeepsSecretsOutOfTheURL(t *testing.T) {
-	snippet := WebhookConfigSnippet("http://provenance:8080/api/integrations/slskd/webhook", "top-secret")
+	snippet := WebhookConfigSnippet("http://tansu:8080/api/integrations/slskd/webhook", "top-secret")
 	if strings.Contains(snippet, "top-secret") && strings.Contains(snippet, "url:") &&
 		strings.Contains(strings.SplitN(snippet, "\n", 3)[1], "top-secret") {
 		t.Fatal("secret appears in the webhook URL")

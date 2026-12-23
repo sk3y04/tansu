@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/encode"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/encode"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 func patch(s *Server, path, body string) *httptest.ResponseRecorder {

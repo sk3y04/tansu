@@ -41,8 +41,8 @@ func TestRunHookCommandFailure(t *testing.T) {
 
 func TestRunHookCommandSeesRunEnv(t *testing.T) {
 	out, err := runHookCommand(context.Background(),
-		platformCommand(t, "echo $PROVENANCE_URL", "echo %PROVENANCE_URL%"),
-		"PROVENANCE_URL=https://example.invalid/x")
+		platformCommand(t, "echo $TANSU_URL", "echo %TANSU_URL%"),
+		"TANSU_URL=https://example.invalid/x")
 	if err != nil {
 		t.Fatalf("hook failed: %v", err)
 	}

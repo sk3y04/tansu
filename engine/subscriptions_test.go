@@ -31,7 +31,7 @@ func TestCollectionsAndWatchesReadTheCLIStores(t *testing.T) {
 	}
 	collectionPath := filepath.Join(dir, "collections.json")
 	writeJSON(t, collectionPath, collections)
-	t.Setenv("PROVENANCE_COLLECTION_FILE", collectionPath)
+	t.Setenv("TANSU_COLLECTION_FILE", collectionPath)
 
 	watches := map[string]any{
 		"subscriptions": map[string]any{
@@ -46,7 +46,7 @@ func TestCollectionsAndWatchesReadTheCLIStores(t *testing.T) {
 	}
 	watchPath := filepath.Join(dir, "watch.json")
 	writeJSON(t, watchPath, watches)
-	t.Setenv("PROVENANCE_WATCH_FILE", watchPath)
+	t.Setenv("TANSU_WATCH_FILE", watchPath)
 
 	got, err := Collections(context.Background())
 	if err != nil {
@@ -85,8 +85,8 @@ func TestCollectionsAndWatchesReadTheCLIStores(t *testing.T) {
 }
 
 func TestSubscriptionsAreEmptyWithoutStores(t *testing.T) {
-	t.Setenv("PROVENANCE_COLLECTION_FILE", filepath.Join(t.TempDir(), "none.json"))
-	t.Setenv("PROVENANCE_WATCH_FILE", filepath.Join(t.TempDir(), "none.json"))
+	t.Setenv("TANSU_COLLECTION_FILE", filepath.Join(t.TempDir(), "none.json"))
+	t.Setenv("TANSU_WATCH_FILE", filepath.Join(t.TempDir(), "none.json"))
 
 	collections, err := Collections(context.Background())
 	if err != nil {

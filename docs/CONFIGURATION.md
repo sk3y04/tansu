@@ -34,8 +34,8 @@ This struct is serialized as JSON in session files, watch subscriptions, and his
 
 ## Flag defaults file
 
-The CLI keeps operator defaults in a JSON file: `$XDG_CONFIG_HOME/provenance/config.json`
-(fallback `~/.config/provenance/config.json`), overridable per run with `--config`. Keys are
+The CLI keeps operator defaults in a JSON file: `$XDG_CONFIG_HOME/tansu/config.json`
+(fallback `~/.config/tansu/config.json`), overridable per run with `--config`. Keys are
 long flag names, values are the strings the flag would take:
 
 ```json
@@ -43,7 +43,7 @@ long flag names, values are the strings the flag would take:
   "output": "~/Downloads",
   "quality": "720",
   "concurrency": "8",
-  "on-success": "notify-send 'provenance' 'download finished'"
+  "on-success": "notify-send 'tansu' 'download finished'"
 }
 ```
 
@@ -150,9 +150,9 @@ When true, yt-dlp extracts audio only (`-x --audio-format mp3 --audio-quality 0`
 
 Disables both URL archives and yt-dlp's `--download-archive`. Without archives, every URL is re-attempted on every run (no skipping of previously successful downloads).
 
-**URL archive**: `<output>/_provenance_cache/archive.txt` - tracks `ok:<url>` and `perm-fail:<url>` entries.
+**URL archive**: `<output>/_tansu_cache/archive.txt` - tracks `ok:<url>` and `perm-fail:<url>` entries.
 
-**yt-dlp archive**: `<output>/_provenance_cache/ytdlp_archive.txt` - passed as `--download-archive` to yt-dlp.
+**yt-dlp archive**: `<output>/_tansu_cache/ytdlp_archive.txt` - passed as `--download-archive` to yt-dlp.
 
 ### `Filter` (manifest.FilterOptions)
 
@@ -293,7 +293,7 @@ Applied at two levels:
 | Default | (empty — auto-detected) |
 | Env var | `CHROME_PATH` |
 
-Path to the Chrome/Chromium executable for the browser fallback path and `import web`. When empty, the `CHROME_PATH` environment variable wins; if that is also unset, candidates are probed on `PATH` (`google-chrome-stable`, `chromium`, `brave-browser`, `microsoft-edge`, …). `provenance doctor` reports which binary was found.
+Path to the Chrome/Chromium executable for the browser fallback path and `import web`. When empty, the `CHROME_PATH` environment variable wins; if that is also unset, candidates are probed on `PATH` (`google-chrome-stable`, `chromium`, `brave-browser`, `microsoft-edge`, …). `tansu doctor` reports which binary was found.
 
 ### `ProxyURL`
 
@@ -344,8 +344,8 @@ Attempts per dispatched URL. Transient, rate-limited and uncategorized failures 
 | Env var | none |
 
 A shell command run after each successfully dispatched URL (`sh -c` on unix, `cmd /C` on
-windows), bounded by a 60s timeout. The environment carries `PROVENANCE_URL`,
-`PROVENANCE_OUTPUT_DIR` and `PROVENANCE_SITE` on top of the process environment. Never runs for
+windows), bounded by a 60s timeout. The environment carries `TANSU_URL`,
+`TANSU_OUTPUT_DIR` and `TANSU_SITE` on top of the process environment. Never runs for
 `--dry-run`; a failing or timing-out hook prints a warning and leaves the run's outcome intact.
 Persisted in sessions, watches and collections, so scheduled syncs keep their hook.
 
@@ -357,11 +357,11 @@ Persisted in sessions, watches and collections, so scheduled syncs keep their ho
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `PROVENANCE_SESSION_DIR` | `~/.cache/provenance/sessions/` | Custom directory for session JSON files |
-| `PROVENANCE_WATCH_FILE` | `~/.cache/provenance/watch.json` | Custom path for watch subscriptions JSON |
-| `PROVENANCE_HISTORY_FILE` | `~/.cache/provenance/history.json` | Custom path for history JSON |
-| `PROVENANCE_COLLECTION_FILE` | `~/.cache/provenance/collections.json` | Custom path for collection definitions JSON |
-| `PROVENANCE_DATABASE_URL` |  -  | PostgreSQL connection string for vault/search (`postgres://user:pass@localhost/dbname`) |
+| `TANSU_SESSION_DIR` | `~/.cache/tansu/sessions/` | Custom directory for session JSON files |
+| `TANSU_WATCH_FILE` | `~/.cache/tansu/watch.json` | Custom path for watch subscriptions JSON |
+| `TANSU_HISTORY_FILE` | `~/.cache/tansu/history.json` | Custom path for history JSON |
+| `TANSU_COLLECTION_FILE` | `~/.cache/tansu/collections.json` | Custom path for collection definitions JSON |
+| `TANSU_DATABASE_URL` |  -  | PostgreSQL connection string for vault/search (`postgres://user:pass@localhost/dbname`) |
 
 ### Twitter/X API
 
@@ -385,26 +385,26 @@ Query IDs are normally auto-refreshed from X.com's web client JS. These env vars
 
 ---
 
-## Server (`provenance serve`) configuration
+## Server (`tansu serve`) configuration
 
 `serve` runs the always-on Web UI + runner. It shares the download flags above
 and adds:
 
 | Flag | Env | Default | Notes |
 |------|-----|---------|-------|
-| `--host` | `PROVENANCE_HOST` (or `PROVENANCE_WEB_HOST`) | `127.0.0.1` | Docker uses `0.0.0.0` |
-| `--port` | `PROVENANCE_PORT` (or `PROVENANCE_WEB_PORT`) | `8791` | |
-| `--web-listen` | `PROVENANCE_WEB_LISTEN` | | Full `host:port` override; wins over `--host/--port` |
-| `--data-dir` | `PROVENANCE_DATA_DIR` | | Base dir: `downloads/`, `vault/`, `config/`, `state/`, `cache/`. When set and `--output`/`--vault` are unset, they default under this dir; `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` also default here |
-| `--state-dir` | `PROVENANCE_STATE_DIR` | `<data-dir>/state` or XDG cache | `PROVENANCE_SESSION_DIR`, `PROVENANCE_HISTORY_FILE`, `PROVENANCE_WATCH_FILE`, `PROVENANCE_COLLECTION_FILE` default here unless already set |
-| `--web-token` | `PROVENANCE_WEB_TOKEN` | generated + persisted | Shared bearer token for `/api/v1/...`; `/healthz` and `/api/v1/health` are public |
+| `--host` | `TANSU_HOST` (or `TANSU_WEB_HOST`) | `127.0.0.1` | Docker uses `0.0.0.0` |
+| `--port` | `TANSU_PORT` (or `TANSU_WEB_PORT`) | `8791` | |
+| `--web-listen` | `TANSU_WEB_LISTEN` | | Full `host:port` override; wins over `--host/--port` |
+| `--data-dir` | `TANSU_DATA_DIR` | | Base dir: `downloads/`, `vault/`, `config/`, `state/`, `cache/`. When set and `--output`/`--vault` are unset, they default under this dir; `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` also default here |
+| `--state-dir` | `TANSU_STATE_DIR` | `<data-dir>/state` or XDG cache | `TANSU_SESSION_DIR`, `TANSU_HISTORY_FILE`, `TANSU_WATCH_FILE`, `TANSU_COLLECTION_FILE` default here unless already set |
+| `--web-token` | `TANSU_WEB_TOKEN` | generated + persisted | Shared bearer token for `/api/v1/...`; `/healthz` and `/api/v1/health` are public |
 | `--output` | | `<data-dir>/downloads` or `./downloads` | |
-| `--vault` | | `<data-dir>/vault` or `./provenance-vault` | |
+| `--vault` | | `<data-dir>/vault` or `./tansu-vault` | |
 | `--collection` | | `default` | Vault collection for archive tasks |
 | `--cookies` | | `<data-dir>/cookies.txt` if present | Cookie jar path |
-| `PROVENANCE_DATABASE_URL` | | | Optional PostgreSQL for FTS/search |
+| `TANSU_DATABASE_URL` | | | Optional PostgreSQL for FTS/search |
 
-The Docker image sets `PROVENANCE_DATA_DIR=/data`; compose mounts separate
+The Docker image sets `TANSU_DATA_DIR=/data`; compose mounts separate
 volumes for downloads, vault, config, state, and tool cache. `serve` handles
 `SIGINT`/`SIGTERM` by draining HTTP, cancelling in-flight jobs, stopping the
 torrent queue runner, and releasing the runner lock.

@@ -82,8 +82,8 @@ func TestSoulseekEnqueuePinsTheDestinationAndRecordsTheJob(t *testing.T) {
 	if options["externalId"] != job.ID {
 		t.Fatalf("externalId = %v, want the job id %q", options["externalId"], job.ID)
 	}
-	if options["destination"] != "provenance/"+job.ID {
-		t.Fatalf("destination = %v, want provenance/<job id>", options["destination"])
+	if options["destination"] != "tansu/"+job.ID {
+		t.Fatalf("destination = %v, want tansu/<job id>", options["destination"])
 	}
 	if fake.gotBody["username"] != "peer" {
 		t.Fatalf("username = %v", fake.gotBody["username"])

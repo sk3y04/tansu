@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
 var (
@@ -24,11 +24,11 @@ func soulseekSharesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "shares",
 		Short: "Opt collections in and out of the curated share root",
-		Long: `Manage what Provenance exposes through slskd's share scanner.
+		Long: `Manage what Tansu exposes through slskd's share scanner.
 
 Files are materialised as same-filesystem HARD LINKS into an isolated share root
 (no bytes are copied, no symlinks are ever created) after a pre-share preview
-that excludes secrets and dotfiles. slskd only ever rescans; Provenance never
+that excludes secrets and dotfiles. slskd only ever rescans; Tansu never
 writes slskd's configuration over HTTP.`,
 	}
 	cmd.AddCommand(
@@ -97,7 +97,7 @@ func sharesPreviewCmd() *cobra.Command {
 			for _, s := range p.Sample {
 				fmt.Printf("  excluded %s\n", s)
 			}
-			fmt.Println("nothing has been linked yet; run `provenance soulseek shares add` to confirm")
+			fmt.Println("nothing has been linked yet; run `tansu soulseek shares add` to confirm")
 			return nil
 		},
 	}
@@ -328,7 +328,7 @@ func shareManager() (*slskd.ShareManager, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(settings.CuratedShareRoot) == "" {
-		return nil, errors.New("no curated share root is configured; run `provenance soulseek settings set --curated-share-root <path>`")
+		return nil, errors.New("no curated share root is configured; run `tansu soulseek settings set --curated-share-root <path>`")
 	}
 	stateRoot, err := slskdStateRoot(settings)
 	if err != nil {

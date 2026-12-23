@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 const torrentDefaultCollection = "torrent"

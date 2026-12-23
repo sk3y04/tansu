@@ -17,7 +17,7 @@ All references below are `path:line` against the Phase 0 baseline commit
 ## 1. Current dependency / call-path map
 
 ```text
-cmd/provenance/main.go (cobra)
+cmd/tansu/main.go (cobra)
 ├── grab/download  main.go:217 downloadCmd
 │     RunE → buildOptions(main.go:1496) → app.Download             internal/app/app.go:21
 │           └── dispatcher.NewCountsReporter                       dispatcher.go:63
@@ -89,7 +89,7 @@ write to a file, not the terminal.
 
 ### 2.2 `os.Exit`, `log.Fatal`, `panic`, process-global mutation
 
-- `cmd/provenance/main.go:192` — the only `os.Exit(1)` in non-test code.
+- `cmd/tansu/main.go:192` — the only `os.Exit(1)` in non-test code.
 - No `log.Fatal` and no control-flow `panic(` found in non-test `cmd/`/`internal/`.
 - **Process-global stream mutation**: `internal/tui/runner.go:310`
   `redirectStdStreams` reassigns `os.Stdout`/`os.Stderr` (`:329-330`,
@@ -116,15 +116,15 @@ write to a file, not the terminal.
 
 - Default output dir `"downloads"`: `dispatcher.go:451,702`,
   `extractor/ytdlp.go:140,228,494`.
-- Cache/archive layout: `dispatcher.go:465` `_provenance_cache`,
+- Cache/archive layout: `dispatcher.go:465` `_tansu_cache`,
   `:469` `archive.txt`, `:474` `ytdlp_archive.txt`, `:700` `writeLinkCache`.
 - Per-file resume suffix `dest + ".part"`: `downloader.go:171`.
-- Capture manifests under `<outputDir>/.provenance/`:
-  `manifest/provenance.go:22` (`RunPath`), `collection/sync.go:250`,
+- Capture manifests under `<outputDir>/.tansu/`:
+  `manifest/tansu.go:22` (`RunPath`), `collection/sync.go:250`,
   `archive/ingest.go:232`, `main.go:1109`.
 - Sidecar metadata dir `_metadata`: `extractor/ytdlp.go:219-230`.
-- Temp dirs: `importers/web.go:75` `os.MkdirTemp("", "provenance-web-")`,
-  `importers/git.go:38` `os.MkdirTemp("", "provenance-git-")`.
+- Temp dirs: `importers/web.go:75` `os.MkdirTemp("", "tansu-web-")`,
+  `importers/git.go:38` `os.MkdirTemp("", "tansu-git-")`.
 - Persistence defaults via `os.UserCacheDir`: `session/store.go:436`,
   `history/store.go:239`, `watch/store.go:197`, `collection/store.go:191`;
   TUI config `XDG_CONFIG_HOME`: `tui/config.go:403`.
@@ -190,8 +190,8 @@ Lost or fabricated contexts:
   (`extractor/reddit.go`).
 - Instagram: `INSTAGRAM_APP_ID` and exported cookies (`extractor/instagram.go`).
 - Chrome path `CHROME_PATH` (`extractor/browser.go:57`, `importers/web.go:229`).
-- PostgreSQL DSN `PROVENANCE_DATABASE_URL` (`main.go:1156,1178`).
-- Persistence path overrides `PROVENANCE_SESSION_DIR`/`_WATCH_FILE`/
+- PostgreSQL DSN `TANSU_DATABASE_URL` (`main.go:1156,1178`).
+- Persistence path overrides `TANSU_SESSION_DIR`/`_WATCH_FILE`/
   `_HISTORY_FILE`/`_COLLECTION_FILE`.
 
 Cookies are currently never logged, but extractor diagnostics print
@@ -205,7 +205,7 @@ Cookies are currently never logged, but extractor diagnostics print
 - `dispatcher.Counts` atomic counters (`dispatcher.go:51`).
 - `downloader.ProgressReporter` (`downloader.go:34-38`): `OnStart/OnProgress/OnDone`.
   Implemented by `tui.fileReporter` (`tui/runner.go:292`).
-- yt-dlp progress protocol: marker `PROVENANCE_YTDLP_PROGRESS:`
+- yt-dlp progress protocol: marker `TANSU_YTDLP_PROGRESS:`
   (`ytdlp.go:65`), parsed by `ytdlpProgressWriter` (`:240-363`).
 - `encode.reporter` (`encode/run.go:268`) — stderr-only, no interface.
 
@@ -246,12 +246,12 @@ Rationale from the actual layout:
 
 - The module root currently holds no Go package; all code is under `cmd/` and
   `internal/`. Introducing a root package would make the module import path
-  itself a library and collide conceptually with `cmd/provenance`.
+  itself a library and collide conceptually with `cmd/tansu`.
 - Every implementation package already lives under `internal/`, so an `engine/`
   facade can wrap them without forcing any implementation to move during
   Phases 3–5.
 - Phase 6's "external import test" is cleaner with an explicit
-  `github.com/sk3y04/provenance-engine/engine` import path, and `go doc` output
+  `github.com/sk3y04/tansu/engine` import path, and `go doc` output
   reads naturally.
 
 This decision is **not implemented** in Phase 1; it is confirmed in the Phase 1
@@ -265,7 +265,7 @@ First release supports **Resolve and Download only** (per the phase plan).
 Archive/vault/encode/imports stay CLI-local until a private consumer needs them.
 
 ```go
-package engine // github.com/sk3y04/provenance-engine/engine
+package engine // github.com/sk3y04/tansu/engine
 
 type Engine struct{ /* unexported deps; no package globals */ }
 
@@ -285,7 +285,7 @@ Design rules:
 - All public signatures use only `engine` types and standard library types.
 - Implementation wraps existing `internal/extractor`, `internal/dispatcher`,
   `internal/downloader`, `internal/resolve` — nothing is copied.
-- `cmd/provenance` and `internal/tui` become adapters (Phase 5).
+- `cmd/tansu` and `internal/tui` become adapters (Phase 5).
 
 ### 4.1 Request / result / artifact contracts
 
@@ -447,7 +447,7 @@ engine-owned scratch until the private worker uploads then deletes it.
 ## 5. Adapter boundaries
 
 ```text
-cmd/provenance (CLI)  ─┐
+cmd/tansu (CLI)  ─┐
 internal/tui (TUI)    ─┼─> engine.Engine ──> internal/dispatcher ──> internal/extractor
 future private worker ─┘        │                     │                    │
                                 │                     └── internal/downloader, ratelimit, worker
@@ -492,7 +492,7 @@ Ordered so each step is independently testable and behavior-preserving.
 7. **`engine/` (new public package)** — `Config`, requests, DTOs, `Event`,
    `EventSink`, `Engine.Resolve`, `Engine.Download`; wrappers over
    `internal/dispatcher`. Compile-time external-consumer example.
-8. **`cmd/provenance/main.go`** — map flags to `engine` requests; implement the
+8. **`cmd/tansu/main.go`** — map flags to `engine` requests; implement the
    CLI `EventSink`; delete direct `dispatcher.PrintSummary` use.
 9. **`internal/tui`** — adapt `teaReporter`/`fileReporter`; remove
    `redirectStdStreams`.
@@ -509,18 +509,18 @@ No file is moved between packages in Phases 3–5 except creating `engine/` and
 ### Compatibility
 
 - **Terminal output is de facto API.** CLI users and scripts may scrape
-  `[provenance]`-prefixed stderr lines; moving them behind an adapter must
+  `[tansu]`-prefixed stderr lines; moving them behind an adapter must
   preserve text and stream. `PrintSummary` (`dispatcher.go:101`) format is a
   compatibility surface.
-- **yt-dlp progress protocol** `PROVENANCE_YTDLP_PROGRESS:` (`ytdlp.go:65`) and
+- **yt-dlp progress protocol** `TANSU_YTDLP_PROGRESS:` (`ytdlp.go:65`) and
   the TUI's stripping of it (`tui/runner.go:345`) must remain consistent.
 - **`scan --json`** emits `resolve.Source` (`resolve.go`); changing exported
   JSON field names breaks scripts.
 - **Exit codes**: `0` success / `1` error (`main.go:187-193`); Phase 5 must map
   typed errors to the same codes by default.
 - **Persistence formats/paths**: sessions (`session/store.go`), history, watch,
-  collections, `_provenance_cache/archive.txt`, `.part` resume files, and
-  `.provenance/` capture manifests must not change.
+  collections, `_tansu_cache/archive.txt`, `.part` resume files, and
+  `.tansu/` capture manifests must not change.
 - **Auto-install** `PersistentPreRunE` (`main.go:171-182`,
   `shouldSkipAutoInstall :196`) runs before every command and calls
   `extractor.EnsureInstalled` — the engine will need an equivalent explicit
@@ -610,7 +610,7 @@ Download/Resolve path. The public `engine/` facade is still Phase 4.
   `engineerr`-categorized failures (`UnsupportedSource`, `AuthRequired`,
   `RateLimited`, `Permanent`, `ExternalTool`, `Canceled`).
 - `dispatcher.Dispatch` / `Scan` / `ScanResolved` (generic/yt-dlp branch) and
-  `browserFallback`: emit events when a sink is set, legacy `[provenance]` output
+  `browserFallback`: emit events when a sink is set, legacy `[tansu]` output
   byte-for-byte when it is nil.
 - `app.Download`: emits `ItemDone` failure events and an `EventSummary` (from the
   same `Counts`), and returns a `Validation` error for empty input, instead of
@@ -640,7 +640,7 @@ Download/Resolve path. The public `engine/` facade is still Phase 4.
 ### Verified
 
 - `go vet ./...`, `go test -race ./...`, `golangci-lint run ./...`, and
-  `go build -o provenance ./cmd/provenance` all pass.
+  `go build -o tansu ./cmd/tansu` all pass.
 - New tests: `internal/engineerr`, `internal/event`, `internal/render`,
   `internal/dispatcher/events_test.go`, `internal/extractor/events_test.go`,
   `internal/app/app_test.go` (asserts no stderr with a sink and legacy stderr
@@ -666,7 +666,7 @@ copied.
   `internal/event.Notifier`; a nil public sink becomes a discarding sink so the
   wrapped paths never fall back to terminal output.
 - Artifact discovery: every regular file under `Config.WorkDir`, excluding
-  `_provenance_cache`/`.provenance` and `.part` files, with absolute path,
+  `_tansu_cache`/`.tansu` and `.part` files, with absolute path,
   size, MIME type, and SHA-256.
 - Boundary defenses: request/URL/scheme/filter validation, `MaxItems` clamping,
   per-call `Timeout`, pre-flight cancellation checks, and conversion of
@@ -703,7 +703,7 @@ copied.
 ### Verified
 
 - `go test -race ./engine/`, `go vet ./engine/`, and
-  `golangci-lint run ./...` pass; `go build ./cmd/provenance` still succeeds.
+  `golangci-lint run ./...` pass; `go build ./cmd/tansu` still succeeds.
 - `cd engine/externaltest && go build ./...` compiles against the facade with
   only exported identifiers.
 
@@ -717,7 +717,7 @@ facade API was not changed.
 
 ### Added
 
-- `cmd/provenance/engine_adapter.go` — the CLI adapter:
+- `cmd/tansu/engine_adapter.go` — the CLI adapter:
   - `facadeGrabCompatible` decides whether an invocation can run through the
     facade without behavior change.
   - `engineConfigFromOptions` / `engineFilterFromOptions` map the parsed cobra
@@ -732,13 +732,13 @@ facade API was not changed.
     suppressing the per-call `EventSummary` so the caller can emit one legacy
     summary at the end.
   - `exitCode` documents the engine-error → exit-code mapping.
-- `cmd/provenance/engine_adapter_test.go` — flag mapping, facade-compatibility
+- `cmd/tansu/engine_adapter_test.go` — flag mapping, facade-compatibility
   decisions, event-sink rendering, and exit-code regression tests. No test
   contacts a live service.
 
 ### Wired
 
-- `cmd/provenance/main.go` `grab`: when `facadeGrabCompatible` is true the
+- `cmd/tansu/main.go` `grab`: when `facadeGrabCompatible` is true the
   command calls `runGrabViaFacade`; otherwise it keeps the legacy
   `app.Download` path. `main` now exits via `exitCode(err)`.
 - The same `Engine.Download` a future private worker imports is therefore
@@ -776,11 +776,11 @@ These are the only remaining direct Resolve/Download bypasses.
 
 ### Verified
 
-- `gofmt -l cmd/provenance` clean; `go vet ./...`; `golangci-lint run ./...`
-  (0 issues); `go test ./...` and `go test -race ./cmd/provenance/` pass;
-  `go build ./cmd/provenance/` and `make engine-example` succeed.
-- Smoke: `provenance grab "https://"` exercises the facade path (typed
-  validation error, exit 1); `provenance grab` with no args preserves the
+- `gofmt -l cmd/tansu` clean; `go vet ./...`; `golangci-lint run ./...`
+  (0 issues); `go test ./...` and `go test -race ./cmd/tansu/` pass;
+  `go build ./cmd/tansu/` and `make engine-example` succeed.
+- Smoke: `tansu grab "https://"` exercises the facade path (typed
+  validation error, exit 1); `tansu grab` with no args preserves the
   legacy validation message.
 ---
 
@@ -884,5 +884,5 @@ caller context, and capture-failure narration is event-driven.
 ### Verified
 
 `gofmt -l .`, `go vet ./...`, `go test ./...`, `go test -race ./...`,
-`golangci-lint run ./...`, `go build ./cmd/provenance`, and
+`golangci-lint run ./...`, `go build ./cmd/tansu`, and
 `make engine-example` all pass. No test contacts a live social platform.

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
 )
 
 // Engine is the slice of the public engine facade the application service
@@ -104,7 +104,7 @@ func NewService(cfg ServiceConfig) *Service {
 	}
 	vaultRoot := strings.TrimSpace(cfg.VaultRoot)
 	if vaultRoot == "" {
-		vaultRoot = "./provenance-vault"
+		vaultRoot = "./tansu-vault"
 	}
 	if abs, err := filepath.Abs(vaultRoot); err == nil {
 		vaultRoot = abs
@@ -147,7 +147,7 @@ func NewService(cfg ServiceConfig) *Service {
 		cfg.Logger.Warn("torrent queue store unavailable", "err", err)
 	}
 
-	soulseekRoot := filepath.Join(captureRoot, ".provenance", "soulseek")
+	soulseekRoot := filepath.Join(captureRoot, ".tansu", "soulseek")
 	s.soulseekJobsRoot = filepath.Join(soulseekRoot, "jobs")
 	s.soulseekSharesRoot = filepath.Join(soulseekRoot, "shares")
 	s.ssearchInflight = map[string]*soulseekSearchCall{}

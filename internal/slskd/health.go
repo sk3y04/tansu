@@ -101,7 +101,7 @@ func CheckHealth(ctx context.Context, c *Client, paths HealthPaths) Health {
 		h.Warnings = append(h.Warnings, Warning{
 			Code: "#1905",
 			Message: "slskd refused /api/v0/options with 403; on 0.26.1-0.26.2 a readwrite API key cannot read options. " +
-				"Provenance continues without option diagnostics; use an administrator key to enable them.",
+				"Tansu continues without option diagnostics; use an administrator key to enable them.",
 		})
 	case IsAuthError(optErr):
 		return h.fail(HealthAuthOrConfig, optErr)
@@ -147,7 +147,7 @@ func (h *Health) applyVersionWarnings(v Version, raw string) {
 		h.Warnings = append(h.Warnings, Warning{
 			Code: "#1891",
 			Message: fmt.Sprintf("slskd %s can crash during a 180-second enqueue timeout (unhandled ObjectDisposedException, exit 134); "+
-				"pin 0.26.0 or wait for a release carrying #1921. Provenance recovers the instance as %s if it disappears.", raw, HealthUnreachable),
+				"pin 0.26.0 or wait for a release carrying #1921. Tansu recovers the instance as %s if it disappears.", raw, HealthUnreachable),
 		})
 	}
 }
@@ -157,14 +157,14 @@ func (h *Health) applyOptionWarnings(opts *Options) {
 		h.Warnings = append(h.Warnings, Warning{
 			Code: "remote-configuration",
 			Message: "slskd has remote_configuration enabled: configuration can be read and changed over HTTP, and secrets appear in plaintext in GET /api/v0/options. " +
-				"Provenance never writes slskd configuration; consider disabling it.",
+				"Tansu never writes slskd configuration; consider disabling it.",
 		})
 	}
 	if opts.Flags.NoShareScan && len(opts.Shares.Directories) > 0 {
 		h.Warnings = append(h.Warnings, Warning{
 			Code: "#1663",
 			Message: "slskd has flags.no_share_scan set while share directories are configured: the share index stays empty until a manual rescan. " +
-				"Provenance warns when active share rules return zero files; set no_share_scan: false for automatic scans.",
+				"Tansu warns when active share rules return zero files; set no_share_scan: false for automatic scans.",
 		})
 	}
 	mode := strings.ToLower(strings.TrimSpace(opts.Shares.Cache.StorageMode))
@@ -233,7 +233,7 @@ func checkPaths(paths HealthPaths) []string {
 // CheckSettingsHealth is the convenience path used by the CLI: it validates the
 // profile first, then probes.
 func CheckSettingsHealth(ctx context.Context, s Settings) Health {
-	paths := HealthPaths{DownloadsMount: s.ProvenanceDownloadsMount, ShareRoot: s.CuratedShareRoot}
+	paths := HealthPaths{DownloadsMount: s.TansuDownloadsMount, ShareRoot: s.CuratedShareRoot}
 	if !s.Enabled {
 		return Health{
 			State:       HealthAuthOrConfig,

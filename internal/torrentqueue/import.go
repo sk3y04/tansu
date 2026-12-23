@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 var (
@@ -172,7 +172,7 @@ func importCommittedCapture(entry Entry, root string) (*archive.Revision, error)
 			URL:       sanitizedSource(entry),
 			Reference: entry.JobID,
 		},
-		Tool:        "provenance-torrent",
+		Tool:        "tansu-torrent",
 		ToolVersion: version.Version,
 	}, cm)
 	if err != nil {
@@ -199,7 +199,7 @@ func importCommittedCapture(entry Entry, root string) (*archive.Revision, error)
 		// authoritative, so a failed PG write is reported but does not fail the
 		// import. The handoff runs without a caller context, hence Background.
 		if err := catalog.Store().UpsertCollection(context.Background(), col); err != nil {
-			fmt.Fprintf(os.Stderr, "[provenance] warning: PG collection write failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "[tansu] warning: PG collection write failed: %v\n", err)
 		}
 	}
 	return rev, nil
@@ -248,7 +248,7 @@ func entryWorkspace(root, rel string) (string, error) {
 	if filepath.IsAbs(rel) {
 		return "", errors.New("workspace reference is absolute")
 	}
-	jobsRoot := filepath.Join(root, filepath.FromSlash(".provenance/torrent/jobs"))
+	jobsRoot := filepath.Join(root, filepath.FromSlash(".tansu/torrent/jobs"))
 	ws := filepath.Join(root, filepath.FromSlash(rel))
 	if !within(jobsRoot, ws) || ws == jobsRoot {
 		return "", errors.New("workspace reference is outside the job workspaces")
@@ -290,7 +290,7 @@ func confinedJoin(root, rel string) (string, error) {
 
 // regularFileWithin rejects a symlink or non-regular file, then resolves the
 // final path and requires it to stay inside root. The workspace lock prevents
-// another Provenance writer; this check is about the bytes themselves.
+// another Tansu writer; this check is about the bytes themselves.
 func regularFileWithin(root, full string) error {
 	fi, err := os.Lstat(full)
 	if err != nil {

@@ -79,7 +79,7 @@ func TestDefaultFlagConfigPathRespectsXDG(t *testing.T) {
 	xdg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 	got := DefaultFlagConfigPath()
-	want := filepath.Join(xdg, "provenance", FlagConfigFileName)
+	want := filepath.Join(xdg, "tansu", FlagConfigFileName)
 	if got != want {
 		t.Fatalf("DefaultFlagConfigPath = %q, want %q", got, want)
 	}

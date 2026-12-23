@@ -32,7 +32,7 @@ type EnqueueRequest struct {
 	// Alternates are ranked fallback candidates, kept with the job so "try
 	// another source" needs no new search.
 	Alternates []Candidate
-	// DestinationSubdir overrides the pinned "provenance/<jobID>" default.
+	// DestinationSubdir overrides the pinned "tansu/<jobID>" default.
 	DestinationSubdir string
 }
 
@@ -134,7 +134,7 @@ func (r *Reconciler) Enqueue(ctx context.Context, req EnqueueRequest) (*EnqueueR
 		}
 		job.DestinationSubdir = req.DestinationSubdir
 	} else {
-		job.DestinationSubdir = "provenance/" + jobID
+		job.DestinationSubdir = "tansu/" + jobID
 	}
 	items := make([]Item, 0, len(req.Files))
 	batchFiles := make([]EnqueueBatchItem, 0, len(req.Files))
@@ -550,7 +550,7 @@ func (r *Reconciler) QueuePosition(ctx context.Context, jobID string) (map[strin
 	return out, nil
 }
 
-// ClearCompleted removes completed download records from slskd. Provenance job
+// ClearCompleted removes completed download records from slskd. Tansu job
 // history is untouched.
 func (r *Reconciler) ClearCompleted(ctx context.Context) error {
 	r.invalidateSnapshot()

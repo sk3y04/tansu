@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // A downloaded folder can carry a hand-edited manifest; only the directory it
@@ -209,7 +209,7 @@ func TestWriteRevisionIsAtomic(t *testing.T) {
 // the rest from callers that need to cite or verify them.
 func TestIngestFromOutputReturnsEveryRevision(t *testing.T) {
 	output := t.TempDir()
-	runs := filepath.Join(output, ".provenance", "runs")
+	runs := filepath.Join(output, ".tansu", "runs")
 	if err := os.MkdirAll(runs, 0o750); err != nil {
 		t.Fatalf("mkdir runs: %v", err)
 	}

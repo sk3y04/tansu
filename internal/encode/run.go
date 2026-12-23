@@ -11,12 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
-// Options holds every flag for `provenance encode`, populated directly from
-// cobra flags in cmd/provenance/main.go.
+// Options holds every flag for `tansu encode`, populated directly from
+// cobra flags in cmd/tansu/main.go.
 //
 // These live in a dedicated struct rather than on config.Config on purpose:
 // config.Config is the serializable download configuration shared by the
@@ -220,7 +220,7 @@ func Run(ctx context.Context, opts Options, runner CommandRunner) (Result, error
 				if opts.RemoveOriginal && !opts.DryRun {
 					if rmErr := os.Remove(job.Input); rmErr != nil {
 						narrate(reporter.ctx, os.Stderr, kindEncodeWarn, event.ReasonInfo, filepath.Base(job.Input), "", rmErr,
-							"[provenance] warning: could not remove original %s: %v", job.Input, rmErr)
+							"[tansu] warning: could not remove original %s: %v", job.Input, rmErr)
 					}
 				}
 				reporter.incSucceeded()
@@ -286,7 +286,7 @@ func defaultExts() []string {
 	return []string{"mp4", "mkv", "mov", "avi", "ts", "webm"}
 }
 
-// reporter counts encode outcomes and narrates the [provenance] lines. It is
+// reporter counts encode outcomes and narrates the [tansu] lines. It is
 // safe for concurrent use because pool hooks run in worker goroutines;
 // terminal writes are serialized by narrateMu in emit.go. ctx carries the
 // operation's event sink (set in Run), which decides whether each line becomes
@@ -326,21 +326,21 @@ func (r *reporter) fail(job Job, runErr error) {
 	r.mu.Unlock()
 
 	narrate(r.ctx, os.Stderr, kindEncodeItem, event.ReasonItemFailed, filepath.Base(job.Input), "", runErr,
-		"[provenance] %s: FAILED %s -> %v", job.Device, filepath.Base(job.Input), runErr)
+		"[tansu] %s: FAILED %s -> %v", job.Device, filepath.Base(job.Input), runErr)
 }
 
 func (r *reporter) printHeader(count int, codec string, quality int, preset string, gopSeconds float64, suffix string, devices []string, dryRun bool) {
 	narrate(r.ctx, os.Stderr, kindEncodeStart, event.ReasonStart, "", "", nil,
-		"[provenance] encode: %d input(s), %d device worker(s): %s",
+		"[tansu] encode: %d input(s), %d device worker(s): %s",
 		count, len(devices), strings.Join(devices, ", "))
 	narrate(r.ctx, os.Stderr, kindEncodeInfo, event.ReasonInfo, "", "", nil,
-		"[provenance] encoder: %s | quality=%d | preset=%q | suffix=%q | gop=%gs | dry-run=%v",
+		"[tansu] encoder: %s | quality=%d | preset=%q | suffix=%q | gop=%gs | dry-run=%v",
 		codec, quality, preset, suffix, gopSeconds, dryRun)
 }
 
 func (r *reporter) printDone(device string, job Job, done int) {
 	narrate(r.ctx, os.Stderr, kindEncodeItem, event.ReasonItemOK, filepath.Base(job.Input), "", nil,
-		"[provenance] %s: done %d/%d  %s (fps=%.2f gop=%d)",
+		"[tansu] %s: done %d/%d  %s (fps=%.2f gop=%d)",
 		device, done, r.total, filepath.Base(job.Output), job.FPS, job.GOPInt)
 }
 

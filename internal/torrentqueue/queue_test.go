@@ -78,9 +78,9 @@ func successOutcome(req Request) Outcome {
 	return Outcome{
 		JobID:        job,
 		InfoHash:     strings.TrimPrefix(job, "bt-"),
-		Workspace:    ".provenance/torrent/jobs/" + job,
+		Workspace:    ".tansu/torrent/jobs/" + job,
 		CaptureKey:   "cap-" + job,
-		ManifestPath: ".provenance/runs/2026-11-19T010000Z.json",
+		ManifestPath: ".tansu/runs/2026-11-19T010000Z.json",
 	}
 }
 
@@ -135,7 +135,7 @@ func addEntry(t *testing.T, store *Store, jobID string, sel ...string) Entry {
 		Selection: sel,
 		JobID:     jobID,
 		InfoHash:  strings.TrimPrefix(jobID, "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + jobID,
+		Workspace: ".tansu/torrent/jobs/" + jobID,
 	})
 	if err != nil {
 		t.Fatalf("Add: %v", err)
@@ -461,7 +461,7 @@ func TestQueueReconcileInterruptedObservations(t *testing.T) {
 		}
 	}
 	fake := newFakeTransfer()
-	fake.adopted[adopted.JobID] = CaptureRef{Key: "adopted-key", Manifest: ".provenance/runs/2026-11-19T010000Z.json"}
+	fake.adopted[adopted.JobID] = CaptureRef{Key: "adopted-key", Manifest: ".tansu/runs/2026-11-19T010000Z.json"}
 	fake.behavior = func(_ context.Context, req Request) (Outcome, error) { return successOutcome(req), nil }
 
 	sum, err := NewRunner(store, fake, Options{PollInterval: 2 * time.Millisecond}).Run(context.Background())
@@ -734,9 +734,9 @@ func TestQueueUnresolvedEntrySurvivesRestart(t *testing.T) {
 		return Outcome{
 			JobID:        testJobID(15),
 			InfoHash:     strings.TrimPrefix(testJobID(15), "bt-"),
-			Workspace:    ".provenance/torrent/jobs/" + testJobID(15),
+			Workspace:    ".tansu/torrent/jobs/" + testJobID(15),
 			CaptureKey:   "cap-resolved",
-			ManifestPath: ".provenance/runs/2026-11-19T010000Z.json",
+			ManifestPath: ".tansu/runs/2026-11-19T010000Z.json",
 		}, nil
 	}
 	if _, err := NewRunner(store, fake, Options{PollInterval: 2 * time.Millisecond}).Run(context.Background()); err != nil {

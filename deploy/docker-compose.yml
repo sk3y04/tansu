@@ -1,50 +1,50 @@
-# Production example: always-on provenance Web UI + runner.
+# Production example: always-on tansu Web UI + runner.
 #
-#   cp .env.example .env    # optional: set PROVENANCE_WEB_TOKEN
+#   cp .env.example .env    # optional: set TANSU_WEB_TOKEN
 #   docker compose up -d --build
-#   docker exec -it provenance provenance tui
-#   docker exec -it provenance provenance status <session>
+#   docker exec -it tansu tansu tui
+#   docker exec -it tansu tansu status <session>
 #
 # PUID/PGID: the image defaults to UID/GID 10001. Set PUID/PGID in .env to
 # your host user (`id -u` / `id -g`) BEFORE the first build so the image user
 # and named-volume ownership match; for bind mounts, `chown -R PUID:PGID` the
 # host directories instead. The process runs as that non-root UID/GID.
 
-name: provenance
+name: tansu
 
 services:
-  provenance:
-    image: ghcr.io/sk3y04/provenance-engine:latest
-    container_name: provenance
+  tansu:
+    image: ghcr.io/sk3y04/tansu:latest
+    container_name: tansu
     build:
       context: ..
       dockerfile: Dockerfile
       args:
-        VERSION: ${PROVENANCE_VERSION:-dev}
-        COMMIT: ${PROVENANCE_COMMIT:-unknown}
-        BUILD_DATE: ${PROVENANCE_BUILD_DATE:-unknown}
+        VERSION: ${TANSU_VERSION:-dev}
+        COMMIT: ${TANSU_COMMIT:-unknown}
+        BUILD_DATE: ${TANSU_BUILD_DATE:-unknown}
         UID: ${PUID:-10001}
         GID: ${PGID:-10001}
-    # The image ENTRYPOINT is `provenance`; CMD is `serve --host 0.0.0.0`.
+    # The image ENTRYPOINT is `tansu`; CMD is `serve --host 0.0.0.0`.
     command: ["serve", "--host", "0.0.0.0", "--port", "8791"]
     ports:
-      - "${PROVENANCE_PORT:-8791}:8791"
+      - "${TANSU_PORT:-8791}:8791"
     environment:
-      PROVENANCE_DATA_DIR: /data
-      PROVENANCE_WEB_TOKEN: ${PROVENANCE_WEB_TOKEN:-}
-      PROVENANCE_DATABASE_URL: ${PROVENANCE_DATABASE_URL:-}
+      TANSU_DATA_DIR: /data
+      TANSU_WEB_TOKEN: ${TANSU_WEB_TOKEN:-}
+      TANSU_DATABASE_URL: ${TANSU_DATABASE_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
       # Downloads and capture manifests.
-      - provenance-downloads:/data/downloads
+      - tansu-downloads:/data/downloads
       # Content-addressed vault + revisions.
-      - provenance-vault:/data/vault
+      - tansu-vault:/data/vault
       # generated web-token, config.json, slskd settings.
-      - provenance-config:/data/config
+      - tansu-config:/data/config
       # sessions, history, watches, collections, runner lock.
-      - provenance-state:/data/state
-      # yt-dlp/ffmpeg tool cache (PROVENANCE_DATA_DIR puts XDG_CACHE_HOME here).
-      - provenance-cache:/data/cache
+      - tansu-state:/data/state
+      # yt-dlp/ffmpeg tool cache (TANSU_DATA_DIR puts XDG_CACHE_HOME here).
+      - tansu-cache:/data/cache
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8791/healthz"]
       interval: 30s
@@ -64,12 +64,12 @@ services:
     profiles: ["postgres"]
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-provenance}
-      POSTGRES_DB: provenance
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tansu}
+      POSTGRES_DB: tansu
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d provenance"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tansu"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -100,10 +100,10 @@ services:
     restart: unless-stopped
 
 volumes:
-  provenance-downloads:
-  provenance-vault:
-  provenance-config:
-  provenance-state:
-  provenance-cache:
+  tansu-downloads:
+  tansu-vault:
+  tansu-config:
+  tansu-state:
+  tansu-cache:
   postgres-data:
   slskd-data:

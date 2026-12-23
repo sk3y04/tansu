@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 // SeedSession is the slice of a verified seed session the queue needs.

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
-// Provenance talks to an external, unmodified slskd. It never stores Soulseek
+// Tansu talks to an external, unmodified slskd. It never stores Soulseek
 // credentials of its own: the login, listen port, quotas and share list stay in
 // slskd, and the only secret here is the slskd API key that an operator put in
 // the connection profile.
@@ -82,7 +82,7 @@ func LoadSoulseekProfile(path string) (SoulseekProfile, error) {
 		InsecureSkipVerify: settings.InsecureSkipVerify,
 		Enabled:            settings.Enabled,
 		SlskdDownloadsRoot: settings.SlskdDownloadsRoot,
-		DownloadsMount:     settings.ProvenanceDownloadsMount,
+		DownloadsMount:     settings.TansuDownloadsMount,
 		PostImportCleanup:  settings.PostImportCleanup,
 	}, nil
 }

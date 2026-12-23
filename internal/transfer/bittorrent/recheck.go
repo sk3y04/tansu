@@ -27,7 +27,7 @@ package bittorrent
 // fetch takes - without building a session and without touching resume state. A
 // live owner answers ErrStagingBusy instead of producing a report that could
 // certify bytes mid-write. Sidecar effect, stated plainly: the lock file
-// `<root>/.provenance/torrent/staging.lock` is opened (created if somehow absent,
+// `<root>/.tansu/torrent/staging.lock` is opened (created if somehow absent,
 // zero bytes) and locked for the duration.
 
 import (
@@ -43,12 +43,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/filelock"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/filelock"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // RecheckFormat identifies the JSON report, so a reader can refuse a newer one.
-const RecheckFormat = "provenance-torrent-recheck-1"
+const RecheckFormat = "tansu-torrent-recheck-1"
 
 // RecheckStatus is the outcome for one selected file.
 type RecheckStatus string

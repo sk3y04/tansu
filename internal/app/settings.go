@@ -72,7 +72,7 @@ func (s *Service) SettingsView() SettingsDTO {
 		OutputLayout:          cfg.OutputLayout,
 		AutoInstall:           false,
 		CookiesFile:           cookiesFileHandle(cfg.CookiesFile),
-		DatabaseURLConfigured: strings.TrimSpace(os.Getenv("PROVENANCE_DATABASE_URL")) != "",
+		DatabaseURLConfigured: strings.TrimSpace(os.Getenv("TANSU_DATABASE_URL")) != "",
 	}
 	if dto.Quality == "" {
 		dto.Quality = "best"

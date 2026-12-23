@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/tansu/engine"
 )
 
 // ResolveRequestDTO is the resolve preview payload.

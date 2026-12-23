@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // IngestOptions configures how a capture manifest is archived into a vault.
@@ -326,7 +326,7 @@ func IngestFromOutput(_ context.Context, outputDir string, opts IngestOptions) (
 		return nil, 0, fmt.Errorf("list runs: %w", err)
 	}
 	if len(runs) == 0 {
-		return nil, 0, fmt.Errorf("no capture manifests found in %s/.provenance/runs/", outputDir)
+		return nil, 0, fmt.Errorf("no capture manifests found in %s/.tansu/runs/", outputDir)
 	}
 
 	totalItems := 0

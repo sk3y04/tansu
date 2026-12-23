@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // BackupManifest is the first thing a restore should read: it is stored as the
@@ -36,10 +36,10 @@ type BackupManifest struct {
 }
 
 // BackupManifestName is the manifest entry inside the archive.
-const BackupManifestName = "_provenance-backup.json"
+const BackupManifestName = "_tansu-backup.json"
 
 // BackupFormatVersion identifies the manifest schema.
-const BackupFormatVersion = "provenance/vault-backup+1"
+const BackupFormatVersion = "tansu/vault-backup+1"
 
 // BackupStats reports what was archived.
 type BackupStats struct {

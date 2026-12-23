@@ -23,11 +23,11 @@ func writeDedupFixture(t *testing.T, files map[string]string) string {
 
 func TestScanDuplicateGroups(t *testing.T) {
 	root := writeDedupFixture(t, map[string]string{
-		"original/a.bin":        "same-bytes",
-		"copy-of/a.bin":         "same-bytes",
-		"copy-of/other.bin":     "same-bytes",
-		"unique/b.bin":          "different",
-		".provenance/meta.json": `{"ignored":true}`,
+		"original/a.bin":    "same-bytes",
+		"copy-of/a.bin":     "same-bytes",
+		"copy-of/other.bin": "same-bytes",
+		"unique/b.bin":      "different",
+		".tansu/meta.json":  `{"ignored":true}`,
 	})
 	groups, wasted, err := scanDuplicateGroups(root)
 	if err != nil {
@@ -54,18 +54,18 @@ func TestScanDuplicateGroups(t *testing.T) {
 	}
 }
 
-func TestScanDuplicateGroupsSkipsProvenance(t *testing.T) {
+func TestScanDuplicateGroupsSkipsTansu(t *testing.T) {
 	root := writeDedupFixture(t, map[string]string{
-		".provenance/a.json": "same",
-		".provenance/b.json": "same",
-		"only/c.bin":         "unique",
+		".tansu/a.json": "same",
+		".tansu/b.json": "same",
+		"only/c.bin":    "unique",
 	})
 	groups, _, err := scanDuplicateGroups(root)
 	if err != nil {
 		t.Fatalf("scanDuplicateGroups: %v", err)
 	}
 	if len(groups) != 0 {
-		t.Fatalf("groups = %+v, want none: .provenance must be skipped", groups)
+		t.Fatalf("groups = %+v, want none: .tansu must be skipped", groups)
 	}
 }
 

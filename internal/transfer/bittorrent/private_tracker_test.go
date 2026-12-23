@@ -4,7 +4,7 @@ package bittorrent
 //
 // The pinned library already gates DHT, PEX and local discovery for a torrent
 // whose info dictionary sets private=1 (see docs/TORRENT.md for the exact
-// paths). These tests cover the half the library cannot decide: what Provenance
+// paths). These tests cover the half the library cannot decide: what Tansu
 // is willing to do, expressed as a policy the caller chooses, plus the
 // credential-handling that goes with a private swarm's tracker URLs.
 

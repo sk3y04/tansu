@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 func sha256Hex(data []byte) string {
@@ -59,7 +59,7 @@ func writeCommittedCapture(t *testing.T, store *Store, jobID string, files map[s
 		Site:         "bittorrent",
 		DownloadedAt: time.Now().UTC(),
 		OutputDir:    ws,
-		Tool:         "provenance",
+		Tool:         "tansu",
 		ToolVersion:  "test",
 		CaptureKey:   "cap-" + jobID,
 		Items:        items,
@@ -239,7 +239,7 @@ func TestQueueRunnerImportsAfterCaptureAndKeepsCaptureOnImportFailure(t *testing
 			Site:         "bittorrent",
 			DownloadedAt: time.Now().UTC(),
 			OutputDir:    ws,
-			Tool:         "provenance",
+			Tool:         "tansu",
 			ToolVersion:  "test",
 			CaptureKey:   out.CaptureKey,
 			Items: []manifest.CaptureItem{{
@@ -354,7 +354,7 @@ func TestQueueImportTargetConflictAndAcquisition(t *testing.T) {
 		Selection: []string{"fixture/a.bin"},
 		JobID:     job,
 		InfoHash:  strings.TrimPrefix(job, "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + job,
+		Workspace: ".tansu/torrent/jobs/" + job,
 		Import:    &ImportTarget{VaultRoot: t.TempDir(), Collection: "one"},
 	})
 	if err != nil {
@@ -370,7 +370,7 @@ func TestQueueImportTargetConflictAndAcquisition(t *testing.T) {
 		Selection: []string{"fixture/a.bin"},
 		JobID:     job,
 		InfoHash:  strings.TrimPrefix(job, "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + job,
+		Workspace: ".tansu/torrent/jobs/" + job,
 		Import:    &ImportTarget{VaultRoot: t.TempDir(), Collection: "two"},
 	}); !errors.Is(err, ErrImportTargetConflict) {
 		t.Fatalf("different target = %v, want ErrImportTargetConflict", err)
@@ -386,7 +386,7 @@ func TestQueueImportTargetConflictAndAcquisition(t *testing.T) {
 		Selection: []string{"fixture/b.bin"},
 		JobID:     other,
 		InfoHash:  strings.TrimPrefix(other, "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + other,
+		Workspace: ".tansu/torrent/jobs/" + other,
 	})
 	if err != nil {
 		t.Fatalf("add plain: %v", err)
@@ -402,7 +402,7 @@ func TestQueueImportTargetConflictAndAcquisition(t *testing.T) {
 		Selection: []string{"fixture/b.bin"},
 		JobID:     other,
 		InfoHash:  strings.TrimPrefix(other, "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + other,
+		Workspace: ".tansu/torrent/jobs/" + other,
 		Import:    &ImportTarget{VaultRoot: vault, Collection: "late"},
 	})
 	if err != nil || !dup {

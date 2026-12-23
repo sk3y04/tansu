@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // TestCheckSettingsHealthSurvivesAnInvalidProfile guards a nil-client panic: the
@@ -160,7 +160,7 @@ func TestSearchStopKeepsFinalResponses(t *testing.T) {
 // at the same path.
 func TestIngestKeepsFilesWithTheSameBasenameApart(t *testing.T) {
 	mount := t.TempDir()
-	dest := filepath.Join(mount, "provenance", "prov-0123456789abcdef")
+	dest := filepath.Join(mount, "tansu", "prov-0123456789abcdef")
 	for _, sub := range []string{"AlbumA", "AlbumB"} {
 		if err := os.MkdirAll(filepath.Join(dest, sub), 0o755); err != nil {
 			t.Fatal(err)
@@ -172,7 +172,7 @@ func TestIngestKeepsFilesWithTheSameBasenameApart(t *testing.T) {
 	ing := &Ingestor{Mount: mount}
 	job := Job{
 		ID: "prov-0123456789abcdef", Peer: "peer1", SearchText: "q",
-		DestinationSubdir: "provenance/prov-0123456789abcdef",
+		DestinationSubdir: "tansu/prov-0123456789abcdef",
 		Status:            JobCompletedPendingImport,
 		Items: []Item{
 			{RemoteFilename: `music\AlbumA\track.flac`, Size: 10},
@@ -394,7 +394,7 @@ func TestIngestTwoJobsInOneSecondKeepBothCaptures(t *testing.T) {
 	ing := &Ingestor{Mount: mount, Now: func() time.Time { return fixed }}
 
 	for _, id := range []string{"prov-1111111111111111", "prov-2222222222222222"} {
-		dest := filepath.Join(mount, "provenance", id)
+		dest := filepath.Join(mount, "tansu", id)
 		if err := os.MkdirAll(dest, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -402,7 +402,7 @@ func TestIngestTwoJobsInOneSecondKeepBothCaptures(t *testing.T) {
 			t.Fatal(err)
 		}
 		job := Job{
-			ID: id, Peer: "peer1", DestinationSubdir: "provenance/" + id,
+			ID: id, Peer: "peer1", DestinationSubdir: "tansu/" + id,
 			Status: JobCompletedPendingImport,
 			Items:  []Item{{RemoteFilename: `music\track.flac`, Size: 10}},
 		}

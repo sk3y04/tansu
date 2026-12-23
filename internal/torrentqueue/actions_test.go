@@ -119,7 +119,7 @@ func TestQueueSeedIntentParity(t *testing.T) {
 	done := actionEntry(t, store, PhaseCompleted, DesiredRun)
 	if _, uerr := store.Update(done.ID, func(e *Entry) error {
 		e.Capture = &CaptureRef{Key: "capture-fixture"}
-		e.Workspace = ".provenance/torrent/jobs/bt-fixture"
+		e.Workspace = ".tansu/torrent/jobs/bt-fixture"
 		return nil
 	}); uerr != nil {
 		t.Fatalf("seed capture: %v", uerr)
@@ -166,7 +166,7 @@ func TestQueueSeedIntentDoesNotStartRunner(t *testing.T) {
 	done := actionEntry(t, store, PhaseCompleted, DesiredRun)
 	if _, uerr := store.Update(done.ID, func(e *Entry) error {
 		e.Capture = &CaptureRef{Key: "k"}
-		e.Workspace = ".provenance/torrent/jobs/bt-fixture"
+		e.Workspace = ".tansu/torrent/jobs/bt-fixture"
 		return nil
 	}); uerr != nil {
 		t.Fatalf("capture: %v", uerr)

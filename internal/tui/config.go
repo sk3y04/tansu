@@ -10,8 +10,8 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 // defaultConfig is the config used when no file exists on disk.
@@ -377,14 +377,14 @@ func (cs *configStore) lastScanURL() string {
 }
 
 // configPath returns the path to the TUI config file.
-// Uses $XDG_CONFIG_HOME/provenance/tui-config.json or falls back to
-// ~/.config/provenance/tui-config.json.
+// Uses $XDG_CONFIG_HOME/tansu/tui-config.json or falls back to
+// ~/.config/tansu/tui-config.json.
 func configPath() string {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "provenance", "tui-config.json")
+		return filepath.Join(xdg, "tansu", "tui-config.json")
 	}
 	if us, err := user.Current(); err == nil && us.HomeDir != "" {
-		return filepath.Join(us.HomeDir, ".config", "provenance", "tui-config.json")
+		return filepath.Join(us.HomeDir, ".config", "tansu", "tui-config.json")
 	}
 	return "tui-config.json"
 }

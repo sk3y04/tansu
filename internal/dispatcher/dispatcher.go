@@ -15,15 +15,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/resolve"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
 // Options bundles the serializable config with runtime-only fields.
@@ -266,7 +266,7 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 		func(attempt int, retryErr error, wait time.Duration) {
 			narratef(ctx, kindWarn, event.ReasonRetry, rawURL,
 				fmt.Sprintf("transient failure, retrying (%d/%d) after %s: %v", attempt, attempts, wait, retryErr),
-				"[provenance] transient failure, retrying (%d/%d) after %s: %v\n", attempt, attempts, wait, retryErr)
+				"[tansu] transient failure, retrying (%d/%d) after %s: %v\n", attempt, attempts, wait, retryErr)
 		})
 	return err
 }
@@ -408,7 +408,7 @@ func browserFallback(ctx context.Context, d *extractor.Deps, rawURL string, opts
 			Detail: "crawling the page (and any pagination) for video links",
 		})
 	} else {
-		narrateOut(ctx, kindInfo, event.ReasonBrowserCrawl, rawURL, "crawling the page (and any pagination) for video links", "[provenance] crawling the page (and any pagination) for video links...\n")
+		narrateOut(ctx, kindInfo, event.ReasonBrowserCrawl, rawURL, "crawling the page (and any pagination) for video links", "[tansu] crawling the page (and any pagination) for video links...\n")
 	}
 	links, scrapeErr := extractor.ScrapePlaylistVideoLinks(ctx, d, rawURL, opts.CookiesFile, opts.ChromePath, 30*time.Second, 500)
 	if scrapeErr == nil && len(links) > 0 {
@@ -419,11 +419,11 @@ func browserFallback(ctx context.Context, d *extractor.Deps, rawURL string, opts
 					Detail: fmt.Sprintf("saved %d link(s) to %s", len(links), cachePath),
 				})
 			} else {
-				narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] saved %d link(s) to %s\n", len(links), cachePath)
-				narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance]   (re-run later with: provenance grab --batch %q)\n", cachePath)
+				narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] saved %d link(s) to %s\n", len(links), cachePath)
+				narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu]   (re-run later with: tansu grab --batch %q)\n", cachePath)
 			}
 		} else if opts.Events == nil {
-			narratef(ctx, kindInfo, reasonInfo, "", "could not save link cache", "[provenance] WARNING: could not save link cache: %v\n", cerr)
+			narratef(ctx, kindInfo, reasonInfo, "", "could not save link cache", "[tansu] WARNING: could not save link cache: %v\n", cerr)
 		}
 		return downloadVideoLinks(ctx, d, links, opts)
 	}
@@ -434,10 +434,10 @@ func browserFallback(ctx context.Context, d *extractor.Deps, rawURL string, opts
 				Detail: "link scrape failed, falling back to media-URL sniffer",
 			})
 		} else {
-			narrateOut(ctx, kindInfo, reasonInfo, "", "link scrape failed, falling back to media-URL sniffer", "[provenance] link scrape failed: %v - falling back to media-URL sniffer\n", scrapeErr)
+			narrateOut(ctx, kindInfo, reasonInfo, "", "link scrape failed, falling back to media-URL sniffer", "[tansu] link scrape failed: %v - falling back to media-URL sniffer\n", scrapeErr)
 		}
 	} else if opts.Events == nil {
-		narrateOut(ctx, kindInfo, event.ReasonLinkScrapeFailed, rawURL, "no video links found on page - falling back to media-URL sniffer", "[provenance] no video links found on page - falling back to media-URL sniffer\n")
+		narrateOut(ctx, kindInfo, event.ReasonLinkScrapeFailed, rawURL, "no video links found on page - falling back to media-URL sniffer", "[tansu] no video links found on page - falling back to media-URL sniffer\n")
 	}
 
 	resolved, berr := extractor.SniffOrFallback(ctx, d, rawURL, opts.CookiesFile, opts.ChromePath)
@@ -451,7 +451,7 @@ func browserFallback(ctx context.Context, d *extractor.Deps, rawURL string, opts
 			Detail: resolved.MediaURL,
 		})
 	} else {
-		narrateOut(ctx, kindInfo, reasonInfo, "", "", "[provenance] sniffed media URL: %s\n", resolved.MediaURL)
+		narrateOut(ctx, kindInfo, reasonInfo, "", "", "[tansu] sniffed media URL: %s\n", resolved.MediaURL)
 	}
 	return extractor.RunYtdlp(ctx, d, resolved.MediaURL, ytOpts)
 }
@@ -633,7 +633,7 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 		outDir = "downloads"
 	}
 
-	// 1. provenance URL archive: skips URLs that already succeeded, across runs.
+	// 1. tansu URL archive: skips URLs that already succeeded, across runs.
 	//    Permanent failures are recorded for visibility but retried by default
 	//    on future runs (sites can restore removed files).
 	// 2. yt-dlp download archive: tells yt-dlp not to re-download a video ID
@@ -641,13 +641,13 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 	var grabArch *urlArchive
 	var ytdlpArchivePath string
 	if !opts.DryRun && !opts.NoArchive {
-		cacheDir := filepath.Join(outDir, "_provenance_cache")
+		cacheDir := filepath.Join(outDir, "_tansu_cache")
 		_ = os.MkdirAll(cacheDir, 0o755)
 
 		var err error
 		grabArch, err = openURLArchive(filepath.Join(cacheDir, "archive.txt"))
 		if err != nil {
-			narratef(ctx, kindInfo, reasonInfo, "", "could not open URL archive", "[provenance] WARNING: could not open URL archive: %v\n", err)
+			narratef(ctx, kindInfo, reasonInfo, "", "could not open URL archive", "[tansu] WARNING: could not open URL archive: %v\n", err)
 			grabArch = nil
 		}
 		ytdlpArchivePath = filepath.Join(cacheDir, "ytdlp_archive.txt")
@@ -661,7 +661,7 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 		var filtered []string
 		for _, l := range links {
 			if grabArch.hasSuccessful(l) {
-				narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] skip (already downloaded): %s\n", l)
+				narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] skip (already downloaded): %s\n", l)
 				if opts.Reporter != nil {
 					opts.Reporter.Skip(l, "already downloaded")
 				}
@@ -670,17 +670,17 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 			}
 		}
 		if skipped := before - len(filtered); skipped > 0 {
-			narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] skipped %d already-downloaded URL(s)\n", skipped)
+			narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] skipped %d already-downloaded URL(s)\n", skipped)
 		}
 		links = filtered
 	}
 
 	total := len(links)
 	if total == 0 {
-		narratef(ctx, kindInfo, event.ReasonNothing, "", "", "[provenance] nothing to download (all URLs already in archive)\n")
+		narratef(ctx, kindInfo, event.ReasonNothing, "", "", "[tansu] nothing to download (all URLs already in archive)\n")
 		return nil
 	}
-	narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] downloading %d item(s) with concurrency=%d\n", total, concurrency)
+	narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] downloading %d item(s) with concurrency=%d\n", total, concurrency)
 
 	ytOpts := batchYtOpts(d, opts, ytdlpArchivePath)
 
@@ -704,12 +704,12 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 			a := atomic.AddInt64(&attempt, 1)
 			if a == 1 {
 				n := started.Add(1)
-				narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] (%d/%d) starting: %s\n", n, total, link)
+				narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] (%d/%d) starting: %s\n", n, total, link)
 				if opts.Reporter != nil {
 					opts.Reporter.Start(link)
 				}
 			} else {
-				narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] retry %d/3 for %s\n", a, link)
+				narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] retry %d/3 for %s\n", a, link)
 			}
 
 			stderr, err := extractor.RunYtdlpCaptured(ctx, d, link, ytOpts)
@@ -722,7 +722,7 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 			return err
 		}, func() {
 			c := completed.Add(1)
-			narratef(ctx, kindInfo, reasonInfo, link, "", "[provenance] OK (%d/%d done, %d failed): %s\n",
+			narratef(ctx, kindInfo, reasonInfo, link, "", "[tansu] OK (%d/%d done, %d failed): %s\n",
 				c, total, failed.Load(), link)
 			if opts.Reporter != nil {
 				opts.Reporter.Success(link)
@@ -737,7 +737,7 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 				firstErr = err
 			}
 			errMu.Unlock()
-			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("FAILED %s", link), "[provenance] FAILED %s: %v\n", link, err)
+			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("FAILED %s", link), "[tansu] FAILED %s: %v\n", link, err)
 			if opts.Reporter != nil {
 				opts.Reporter.Failure(link, err)
 			}
@@ -748,7 +748,7 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 	}
 	pool.Wait()
 
-	narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] batch complete: %d/%d succeeded, %d failed\n",
+	narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] batch complete: %d/%d succeeded, %d failed\n",
 		completed.Load(), total, failed.Load())
 	return firstErr
 }
@@ -827,7 +827,7 @@ func BatchDispatch(ctx context.Context, path string, opts Options) error {
 	if len(urls) == 0 {
 		return fmt.Errorf("batch file %q contained no URLs", path)
 	}
-	narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] batch: %d URL(s) loaded from %s\n", len(urls), path)
+	narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] batch: %d URL(s) loaded from %s\n", len(urls), path)
 
 	fast, slow := splitBatchURLs(urls)
 
@@ -839,7 +839,7 @@ func BatchDispatch(ctx context.Context, path string, opts Options) error {
 	}
 	for _, u := range slow {
 		if err := Dispatch(ctx, u, opts); err != nil {
-			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("failed: %s", u), "[provenance] %s: %v\n", u, err)
+			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("failed: %s", u), "[tansu] %s: %v\n", u, err)
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -889,14 +889,14 @@ func isPermanentYtdlpFailure(err error, stderr string) bool {
 }
 
 // writeLinkCache persists a discovered link list under
-// `<outDir>/_provenance_cache/<host>__<short-hash>.txt` so the user can reuse it
-// later via `provenance download --batch <file>`. Returns the absolute path of the
+// `<outDir>/_tansu_cache/<host>__<short-hash>.txt` so the user can reuse it
+// later via `tansu download --batch <file>`. Returns the absolute path of the
 // written file.
 func writeLinkCache(outDir, sourceURL string, links []string) (string, error) {
 	if outDir == "" {
 		outDir = "downloads"
 	}
-	dir := filepath.Join(outDir, "_provenance_cache")
+	dir := filepath.Join(outDir, "_tansu_cache")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -918,7 +918,7 @@ func writeLinkCache(outDir, sourceURL string, links []string) (string, error) {
 	name := fmt.Sprintf("%s__%x.txt", host, sum[:4])
 	full := filepath.Join(dir, name)
 
-	header := fmt.Sprintf("# provenance link cache\n# source: %s\n# count:  %d\n", sourceURL, len(links))
+	header := fmt.Sprintf("# tansu link cache\n# source: %s\n# count:  %d\n", sourceURL, len(links))
 	body := strings.Join(links, "\n") + "\n"
 	if err := os.WriteFile(full, []byte(header+body), 0o644); err != nil {
 		return "", err

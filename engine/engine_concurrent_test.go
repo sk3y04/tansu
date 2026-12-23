@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/tansu/engine"
 )
 
 // TestCapabilitiesConcurrentWithResolve gates the documented concurrent-use

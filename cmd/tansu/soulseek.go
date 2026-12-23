@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
 var (
@@ -32,12 +32,12 @@ func soulseekCmd() *cobra.Command {
 		Short: "Search, download and share through an external slskd instance",
 		Long: `Integrate Soulseek through an external, unmodified slskd >= 0.26.0.
 
-Provenance never stores Soulseek credentials and never writes slskd
+Tansu never stores Soulseek credentials and never writes slskd
 configuration: the Soulseek login, listen port, upload quotas and share list
-stay in slskd, while Provenance keeps only a connection profile, durable
-download jobs and the provenance records of what was imported.`,
+stay in slskd, while Tansu keeps only a connection profile, durable
+download jobs and the tansu records of what was imported.`,
 	}
-	cmd.PersistentFlags().StringVar(&flagSlskdSettings, "settings", "", "path to the slskd settings file (default: $XDG_CONFIG_HOME/provenance/slskd-settings.json)")
+	cmd.PersistentFlags().StringVar(&flagSlskdSettings, "settings", "", "path to the slskd settings file (default: $XDG_CONFIG_HOME/tansu/slskd-settings.json)")
 	cmd.AddCommand(soulseekSettingsCmd())
 	cmd.AddCommand(soulseekHealthCmd())
 	cmd.AddCommand(soulseekTestCmd())
@@ -114,7 +114,7 @@ func soulseekSettingsCmd() *cobra.Command {
 				update.SlskdDownloadsRoot = flagSlskdDownloads
 			}
 			if changed("downloads-mount") {
-				update.ProvenanceDownloadsMount = flagSlskdMount
+				update.TansuDownloadsMount = flagSlskdMount
 			}
 			if changed("curated-share-root") {
 				update.CuratedShareRoot = flagSlskdShareRoot
@@ -137,7 +137,7 @@ func soulseekSettingsCmd() *cobra.Command {
 			// Accept the masked value back without erasing the stored secret.
 			update = update.KeepSecrets(stored)
 			// Validate the effective profile: a headless deployment supplies the
-			// key through PROVENANCE_SLSKD_API_KEY and must be able to enable the
+			// key through TANSU_SLSKD_API_KEY and must be able to enable the
 			// integration without writing a secret to disk.
 			if err := update.WithEnv().Validate(); err != nil {
 				return err
@@ -156,7 +156,7 @@ func soulseekSettingsCmd() *cobra.Command {
 	set.Flags().StringVar(&flagSlskdAPIKey, "api-key", "", "API key sent as X-API-Key (masked on read)")
 	set.Flags().StringVar(&flagSlskdWebhook, "webhook-secret", "", "shared secret for inbound webhooks (masked on read)")
 	set.Flags().StringVar(&flagSlskdDownloads, "slskd-downloads-root", "", "download root as slskd sees it, e.g. /downloads")
-	set.Flags().StringVar(&flagSlskdMount, "downloads-mount", "", "the same directory as Provenance sees it")
+	set.Flags().StringVar(&flagSlskdMount, "downloads-mount", "", "the same directory as Tansu sees it")
 	set.Flags().StringVar(&flagSlskdShareRoot, "curated-share-root", "", "isolated share staging root mounted read-only into slskd")
 	set.Flags().BoolVar(&flagSlskdEnable, "enable", false, "enable the integration")
 	set.Flags().BoolVar(&flagSlskdDisable, "disable", false, "disable the integration")
@@ -242,7 +242,7 @@ func slskdClient(ctx context.Context) (*slskd.Client, slskd.Settings, error) {
 		return nil, slskd.Settings{}, err
 	}
 	if !s.Enabled {
-		return nil, s, errors.New("the slskd integration is disabled; run `provenance soulseek settings set --enable`")
+		return nil, s, errors.New("the slskd integration is disabled; run `tansu soulseek settings set --enable`")
 	}
 	if err := s.ValidateConnection(); err != nil {
 		return nil, s, err

@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/encode"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/encode"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // Paths are the caller's. The engine reads a directory or a file it is given and

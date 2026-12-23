@@ -9,13 +9,13 @@
 ## Build
 
 ```bash
-go build -o provenance ./cmd/provenance
+go build -o tansu ./cmd/tansu
 ```
 
 To install globally:
 
 ```bash
-go install ./cmd/provenance
+go install ./cmd/tansu
 ```
 
 ## Test
@@ -26,13 +26,13 @@ make test        # go test -race -count=1 ./...
 
 The suite is hermetic by default: HTTP tests use `httptest` servers, binaries
 (ffmpeg, yt-dlp, Chrome) are probed and skipped when absent, and the
-PostgreSQL catalog tests skip unless `PROVENANCE_TEST_PG_URL` points at a
+PostgreSQL catalog tests skip unless `TANSU_TEST_PG_URL` points at a
 disposable database:
 
 ```bash
 docker run --rm -d -e POSTGRES_PASSWORD=test -e POSTGRES_DB=provit \
   -p 127.0.0.1::5432 --name prov-pg-it postgres:18-alpine
-PROVENANCE_TEST_PG_URL="postgres://postgres:test@127.0.0.1:$(docker port prov-pg-it 5432 | cut -d: -f2)/provit?sslmode=disable" \
+TANSU_TEST_PG_URL="postgres://postgres:test@127.0.0.1:$(docker port prov-pg-it 5432 | cut -d: -f2)/provit?sslmode=disable" \
   go test ./internal/catalog/ -run TestPg -v
 ```
 
@@ -46,7 +46,7 @@ Every package carries its tests beside the code (`foo_test.go` /
 `foo_internal_test.go` for unexported helpers). The heaviest suites are
 `internal/torrentqueue` and `internal/transfer/bittorrent` (loopback seeders,
 real clients, interrupt/resume labs); `engine/` pins the public facade contract
-including no-terminal behavior; `cmd/provenance/compat_baseline_test.go` locks
+including no-terminal behavior; `cmd/tansu/compat_baseline_test.go` locks
 exit codes, stream separation and `--json` shapes. `engine/externaltest` is a
 separate module that compile-verifies the facade for outside consumers
 (`make engine-example`).
@@ -64,7 +64,7 @@ the job summary.
 
 ### Package structure
 
-- `cmd/provenance/` - single `main` package, cobra CLI entry point
+- `cmd/tansu/` - single `main` package, cobra CLI entry point
 - `internal/` - all application packages (not importable from outside this module)
   - One concern per package
   - Package name = directory name

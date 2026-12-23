@@ -19,13 +19,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/app"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/app"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/filelock"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // defaultBodyLimit is the JSON body ceiling for every route except the ones
@@ -46,7 +46,7 @@ type Config struct {
 	SessionConfig config.Config
 	// VaultRoot is the durable vault (revisions, blobs, collections.json) that
 	// archive-url/archive-import ingest into and that verify/backup/collections
-	// read. Empty defaults to ./provenance-vault, matching the CLI.
+	// read. Empty defaults to ./tansu-vault, matching the CLI.
 	VaultRoot string
 	// Collection is the vault collection name archive tasks write into.
 	// Empty defaults to "default".
@@ -178,7 +178,7 @@ func (s *Server) acquireRunnerLock() {
 			s.runnerLockReason = "state directory unavailable; running without runner lock"
 			return
 		}
-		dir = filepath.Join(base, "provenance")
+		dir = filepath.Join(base, "tansu")
 	}
 	lockPath := filepath.Join(dir, "web", "jobs-runner.lock")
 	lk, err := filelock.TryAcquire(lockPath)
@@ -220,7 +220,7 @@ func (s *Server) defaultSubsystems() []SubsystemState {
 		out = append(out, SubsystemState{
 			Subsystem: "database",
 			State:     "degraded",
-			Reason:    "PROVENANCE_DATABASE_URL not set; vault search falls back to manifest scan",
+			Reason:    "TANSU_DATABASE_URL not set; vault search falls back to manifest scan",
 		})
 	}
 	return out
@@ -442,7 +442,7 @@ func (s *Server) mountAPIRoutes(r chi.Router) {
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Dist == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"name":    "provenance serve",
+			"name":    "tansu serve",
 			"version": version.Version,
 			"spa":     false,
 			"hint":    "No web/dist build embedded. Run `make web-build` (or `cd web && npm run build`) and rebuild to serve the SPA. The API is fully operational under /api/v1.",

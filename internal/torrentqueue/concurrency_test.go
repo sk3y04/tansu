@@ -140,7 +140,7 @@ func prepared(t *testing.T, store *Store, jobID string, sel ...string) Entry {
 		Selection: sel,
 		JobID:     jobID,
 		InfoHash:  strings.TrimPrefix(jobID, "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + jobID,
+		Workspace: ".tansu/torrent/jobs/" + jobID,
 	})
 	if err != nil {
 		t.Fatalf("add %s: %v", jobID, err)

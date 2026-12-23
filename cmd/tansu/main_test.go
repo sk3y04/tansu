@@ -25,7 +25,7 @@ func TestParseRepeatInterval(t *testing.T) {
 // cache), while operations that actually extract media must keep it.
 func TestShouldSkipAutoInstall(t *testing.T) {
 	// path is the command chain below the root, e.g. []string{"archive",
-	// "session"} builds `provenance archive session`.
+	// "session"} builds `tansu archive session`.
 	cases := []struct {
 		path []string
 		want bool
@@ -55,7 +55,7 @@ func TestShouldSkipAutoInstall(t *testing.T) {
 		{[]string{"serve"}, true},
 	}
 	for _, tc := range cases {
-		root := &cobra.Command{Use: "provenance"}
+		root := &cobra.Command{Use: "tansu"}
 		parent := root
 		var leaf *cobra.Command
 		for _, name := range tc.path {

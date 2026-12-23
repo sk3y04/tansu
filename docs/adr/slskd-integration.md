@@ -10,9 +10,9 @@
 
 ## 1. Why this ADR exists
 
-The execution spec (`hermes_autonomous_execution_spec_provenance_engine_slskd_integration.md`) was
+The execution spec (`hermes_autonomous_execution_spec_tansu_slskd_integration.md`) was
 written against an assumed deployment shape: a Go module with an HTTP server, router/handlers, a
-browser frontend under `web/`, an ORM with migrations, and a multi-role user model. **Provenance
+browser frontend under `web/`, an ORM with migrations, and a multi-role user model. **Tansu
 Engine is none of those things.** Every path, table and view in the spec therefore has to be
 re-mapped onto the code that actually exists before a line of product code is written. This ADR is
 that mapping, plus the contract facts the spike proved and the spec got wrong.
@@ -21,12 +21,12 @@ that mapping, plus the contract facts the spike proved and the spec got wrong.
 
 | Concern | Reality at `61f1cb3` |
 | --- | --- |
-| Shape | Single Go binary `provenance` (module `github.com/sk3y04/provenance-engine`), CI green at baseline |
-| User surfaces | Cobra CLI (`cmd/provenance/`) and a Bubble Tea TUI (`internal/tui/`) |
+| Shape | Single Go binary `tansu` (module `github.com/sk3y04/tansu`), CI green at baseline |
+| User surfaces | Cobra CLI (`cmd/tansu/`) and a Bubble Tea TUI (`internal/tui/`) |
 | HTTP server | **None.** No router, no handlers, no SSE/WebSocket push layer, no browser frontend |
-| Database | **None for local state.** Optional PostgreSQL (`internal/catalog`, `vault cite/diff`) gated on `PROVENANCE_DATABASE_URL` |
-| Durable local state | JSON records under `<root>/.provenance/...`, written with `internal/atomicfile`, read-modify-write serialised by `internal/filelock` (pattern: `internal/torrentqueue/store.go`) |
-| Settings | Per-run JSON config (`internal/config`), TUI settings at `$XDG_CONFIG_HOME/provenance/tui-config.json` (fallback `~/.config/provenance/`) |
+| Database | **None for local state.** Optional PostgreSQL (`internal/catalog`, `vault cite/diff`) gated on `TANSU_DATABASE_URL` |
+| Durable local state | JSON records under `<root>/.tansu/...`, written with `internal/atomicfile`, read-modify-write serialised by `internal/filelock` (pattern: `internal/torrentqueue/store.go`) |
+| Settings | Per-run JSON config (`internal/config`), TUI settings at `$XDG_CONFIG_HOME/tansu/tui-config.json` (fallback `~/.config/tansu/`) |
 | Capture/ingest | `internal/manifest` (`CaptureItem`, `CaptureManifest`, `WriteCaptureItem`, `RunPath`, `VerifyCaptureDir`) → `internal/archive.IngestCaptureManifest` into a `blobstore` vault |
 | Transport abstraction | `package engine` facade (`engine/`) is transport-agnostic and exposes only `Resolve`/`Download`; feature packages live under `internal/` |
 | Auth / roles | **None.** A local single-user tool; there is no user model, no admin role, no session auth |
@@ -48,32 +48,32 @@ Consequences that shape the whole design:
 | --- | --- |
 | `internal/slskd/client.go` | `internal/slskd/client.go` — typed HTTP client, `X-API-Key` only, `urlBase` joining, per-op timeouts, TLS policy |
 | `internal/slskd/health.go` | `internal/slskd/health.go` — 4-state enum + amber warnings, version floor |
-| Settings persistence + backend routes (`POST /slskd/test`, `GET /slskd/health`) | `internal/slskd/settings.go` (file store, masking, env override) + CLI `provenance soulseek settings|health|test` |
-| `slskd_download_jobs` / `slskd_download_items` tables | `internal/slskd/jobstore.go` — one JSON record per job under `<root>/.provenance/slskd/jobs/<externalID>.json` (`0600`, atomic rename, `filelock` on `store.lock`) |
+| Settings persistence + backend routes (`POST /slskd/test`, `GET /slskd/health`) | `internal/slskd/settings.go` (file store, masking, env override) + CLI `tansu soulseek settings|health|test` |
+| `slskd_download_jobs` / `slskd_download_items` tables | `internal/slskd/jobstore.go` — one JSON record per job under `<root>/.tansu/slskd/jobs/<externalID>.json` (`0600`, atomic rename, `filelock` on `store.lock`) |
 | `internal/slskd/search_coordinator.go` | `internal/slskd/search.go` — single-flight queue, ms timeout, wall-clock stop, settle-then-DELETE |
 | `internal/slskd/transfer_reconciler.go` | `internal/slskd/transfers.go` — batch enqueue, 255-byte pre-check, adaptive poll, terminal-state classification, snapshot cache |
 | `internal/slskd/ingestor.go` | `internal/slskd/ingest.go` — path mapping + containment, `_{ticks}` discovery, size verify, manifest handoff, `IMPORTED`/`IMPORT_FAILED` |
-| `internal/slskd/webhook_handler.go` + route `POST /api/integrations/slskd/webhook` | `internal/slskd/webhook.go` (handler + constant-time secret check + TTL dedupe) and CLI `provenance soulseek webhook-listen` as the optional listener (polling stays authoritative) |
+| `internal/slskd/webhook_handler.go` + route `POST /api/integrations/slskd/webhook` | `internal/slskd/webhook.go` (handler + constant-time secret check + TTL dedupe) and CLI `tansu soulseek webhook-listen` as the optional listener (polling stays authoritative) |
 | `internal/slskd/recovery.go` | `internal/slskd/recovery.go` — boot reconcile against `slskd` + on-disk staging |
-| `slskd_share_rules` table | `internal/slskd/sharerules.go` — JSON records under `<root>/.provenance/slskd/shares/` |
+| `slskd_share_rules` table | `internal/slskd/sharerules.go` — JSON records under `<root>/.tansu/slskd/shares/` |
 | `internal/slskd/share_manager.go` | `internal/slskd/shares.go` — preview, hardlink materialiser, scan control, paginated browse, zero-share guard |
 | `internal/slskd/uploads_service.go` | `internal/slskd/uploads.go` — list/dedupe/cancel/clear |
-| `SoulseekSearchView`, `Download Progress Drawer`, `Shares & Uploads` tab, `SoulseekStatusBanner`, `PeerBrowseView` (M5) | CLI verbs under `provenance soulseek ...` for every workflow, plus TUI views (see §8 for what is shipped vs planned) |
+| `SoulseekSearchView`, `Download Progress Drawer`, `Shares & Uploads` tab, `SoulseekStatusBanner`, `PeerBrowseView` (M5) | CLI verbs under `tansu soulseek ...` for every workflow, plus TUI views (see §8 for what is shipped vs planned) |
 | `deploy/docker-compose.soulseek*.yml` (M6) | `deploy/` at repo root (this repo has no `deploy/` today; M6 creates it) |
-| DB lineage / `ingested_asset_id` | `manifest.CaptureItem` + `archive.Revision` ID — the repo's existing provenance record, no new lineage store |
+| DB lineage / `ingested_asset_id` | `manifest.CaptureItem` + `archive.Revision` ID — the repo's existing tansu record, no new lineage store |
 
 ## 4. Ownership & persistence boundary (adapted)
 
 | State | Owner | Persisted here? | Rule in this repo |
 | --- | --- | --- | --- |
-| Soulseek login, listen port, quotas, blacklist | `slskd` | No | Never duplicated; Provenance stores only a connection profile |
-| Connection profile (`baseUrl`, `urlBase`, `apiKey`, `webhookSecret`, path maps, TLS) | Provenance | Yes — `$XDG_CONFIG_HOME/provenance/slskd-settings.json` `0600` | Masked on read; `PROVENANCE_SLSKD_*` env overrides win; never logged |
+| Soulseek login, listen port, quotas, blacklist | `slskd` | No | Never duplicated; Tansu stores only a connection profile |
+| Connection profile (`baseUrl`, `urlBase`, `apiKey`, `webhookSecret`, path maps, TLS) | Tansu | Yes — `$XDG_CONFIG_HOME/tansu/slskd-settings.json` `0600` | Masked on read; `TANSU_SLSKD_*` env overrides win; never logged |
 | Active/recent search responses | `slskd` | No — short in-process TTL cache | `DELETE` after the settle grace |
-| Download jobs | Provenance | Yes — JSON job records | Survives `slskd` retention expiry and `flags.volatile` restarts |
+| Download jobs | Tansu | Yes — JSON job records | Survives `slskd` retention expiry and `flags.volatile` restarts |
 | Live transfer progress | `slskd` | No — 2–3 s snapshot cache | Invalidated on every mutation |
-| Share opt-in rules | Provenance | Yes — JSON rule records | Tracks materialised collections and hardlink counts |
+| Share opt-in rules | Tansu | Yes — JSON rule records | Tracks materialised collections and hardlink counts |
 | Indexed share tree, active uploads | `slskd` | No | Fetched on demand, paginated in-process, never cloned into the job store |
-| Completed files | `slskd` → Provenance | Yes, post-ingest | Staging file preserved unless cleanup is explicitly enabled |
+| Completed files | `slskd` → Tansu | Yes, post-ingest | Staging file preserved unless cleanup is explicitly enabled |
 
 ## 5. Autonomous defaults, as applied
 
@@ -81,7 +81,7 @@ Consequences that shape the whole design:
 | --- | --- | --- |
 | Tenancy | **Single owner, single Soulseek identity.** One connection profile, one API key, one download root. | This binary is a single-user local tool with no roles; multiplexing identities is impossible by construction. |
 | `package engine` coupling | `package engine` stays untouched. The integration is a sibling feature package `internal/slskd`, and the CLI/TUI are adapters over it. | `engine` exposes only `Resolve`/`Download`; widening it for a peer-to-peer transport would be a facade change with no consumer. |
-| Secret storage | Settings file `0600` under `$XDG_CONFIG_HOME/provenance/`, with `PROVENANCE_SLSKD_API_KEY` / `_WEBHOOK_SECRET` env override. Masked (`apiKey: "****"` sentinel) on every read; the sentinel on write means "keep stored". | Repo has no keyring and no encryption-at-rest helper; inventing one is out of scope. Env override is the documented preference for headless use. |
+| Secret storage | Settings file `0600` under `$XDG_CONFIG_HOME/tansu/`, with `TANSU_SLSKD_API_KEY` / `_WEBHOOK_SECRET` env override. Masked (`apiKey: "****"` sentinel) on every read; the sentinel on write means "keep stored". | Repo has no keyring and no encryption-at-rest helper; inventing one is out of scope. Env override is the documented preference for headless use. |
 | `0.26.1` / `0.26.2` | Non-blocking amber warnings; hard block only `< 0.26.0`. | `#1891` (180 s enqueue crash) and `#1905` (`/options` `403`) are both survivable; verified `403` on `0.26.2` with a `readwrite` key. |
 | Post-import disposition | Import via the capture pipeline; **staging file preserved** unless `postImportCleanup` is enabled. Cleanup only after a verified revision. | Matches the repo rule that a fetch hands off to the manifest/archive path and never deletes on failure. |
 | Alternate-peer fallback | User-initiated (`--retry --another-source` / TUI action). | Same as spec. |
@@ -158,9 +158,9 @@ such wherever they appear.
 
 ## 8. Surface plan (what "UI" means here)
 
-- **M1:** `provenance soulseek settings show|set`, `provenance soulseek health`, `test`.
+- **M1:** `tansu soulseek settings show|set`, `tansu soulseek health`, `test`.
   Health output is the 4-state contract plus amber warnings.
-- **M2:** `provenance soulseek search <query>`, `download <searchID> --peer ...` / `--file ...`,
+- **M2:** `tansu soulseek search <query>`, `download <searchID> --peer ...` / `--file ...`,
   `jobs [--watch]`, `ingest` (runs automatically on reconcile).
 - **M3:** `cancel`, `retry [--another-source]`, `queue-position`, `clear-completed`,
   `webhook-listen`, boot recovery wired into `jobs --watch`.
@@ -173,7 +173,7 @@ such wherever they appear.
 ## 9. Risks / limits accepted
 
 - A single process is the only writer of the job store (enforced by `store.lock`); two concurrent
-  `provenance soulseek` processes will serialise, not merge.
+  `tansu soulseek` processes will serialise, not merge.
 - Search results are cached in memory only, so `download --search-id` requires the same process to
   resolve candidates; the CLI therefore stores the ranked candidates in the job record at enqueue
   time (candidates are not secrets, but peer names are still personal data, so the store is `0600`).

@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func applyFlagDefaults(cmd *cobra.Command, configPath string) ([]string, error) {
@@ -52,6 +52,6 @@ func applyFlagDefaults(cmd *cobra.Command, configPath string) ([]string, error) 
 
 func reportFlagConfigWarnings(warnings []string) {
 	for _, w := range warnings {
-		fmt.Fprintf(os.Stderr, "[provenance] warning: flag config: %s\n", w)
+		fmt.Fprintf(os.Stderr, "[tansu] warning: flag config: %s\n", w)
 	}
 }

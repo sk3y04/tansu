@@ -2,11 +2,11 @@ package bittorrent
 
 // Isolated workspaces (BT-05).
 //
-// A workspace is one runner-managed job's own provenance root: payload,
+// A workspace is one runner-managed job's own tansu root: payload,
 // completion database, exact metainfo, job record, lock, capture items and
 // published runs all live under
 //
-//	<root>/.provenance/torrent/jobs/<jobID>/
+//	<root>/.tansu/torrent/jobs/<jobID>/
 //
 // and nothing mutable is shared with the top level or with another job. The
 // session is rooted there (Session.staging == the workspace), so every path the
@@ -14,21 +14,21 @@ package bittorrent
 // checks — becomes job-scoped without a second path scheme:
 //
 //	<ws>/<torrent name>/<path>                  payload (library DataDir == ws)
-//	<ws>/.provenance/completion/.torrent.db     piece completion (library-owned)
-//	<ws>/.provenance/torrent/<jobID>.job.json   job record
-//	<ws>/.provenance/torrent/<hash>.torrent     exact metainfo, 0600
-//	<ws>/.provenance/torrent/staging.lock       workspace ownership
-//	<ws>/.provenance/items/<id>.json            capture items
-//	<ws>/.provenance/runs/<ts>.json             published run (the commit point)
+//	<ws>/.tansu/completion/.torrent.db     piece completion (library-owned)
+//	<ws>/.tansu/torrent/<jobID>.job.json   job record
+//	<ws>/.tansu/torrent/<hash>.torrent     exact metainfo, 0600
+//	<ws>/.tansu/torrent/staging.lock       workspace ownership
+//	<ws>/.tansu/items/<id>.json            capture items
+//	<ws>/.tansu/runs/<ts>.json             published run (the commit point)
 //
 // Legacy jobs are untouched: they keep <root>/<name>/…, <root>/.torrent.db and
-// <root>/.provenance/… . There is no migration, no fallback and no relayout of
+// <root>/.tansu/… . There is no migration, no fallback and no relayout of
 // existing state; the two layouts are addressable independently and a legacy job
 // with the same canonical identity is a conflict rather than a second job.
 //
 // Lock order: an isolated session takes exactly one lock, its workspace lock.
 // It does not take the top-level root's lock, because it never writes a
-// root-level file — it only reads <root>/.provenance/torrent/<jobID>.job.json to
+// root-level file — it only reads <root>/.tansu/torrent/<jobID>.job.json to
 // detect a legacy conflict, and that file is published by atomic rename. Nothing
 // takes both locks, so there is no order to document beyond "none".
 
@@ -47,18 +47,18 @@ import (
 
 const (
 	// workspaceJobsDir is where workspaces live, relative to the top-level root.
-	workspaceJobsDir = ".provenance/torrent/jobs"
+	workspaceJobsDir = ".tansu/torrent/jobs"
 
 	// workspaceSystemDir is the adapter's own namespace inside a workspace. A
 	// torrent whose top-level name is this cannot be laid out inside a
 	// workspace, because its payload directory would merge with the job's
 	// records.
-	workspaceSystemDir = ".provenance"
+	workspaceSystemDir = ".tansu"
 
 	// workspaceCompletionDir holds the job's piece-completion database. It is
 	// inside the adapter namespace rather than the payload root so a torrent
 	// named like the database cannot collide with it.
-	workspaceCompletionDir = ".provenance/completion"
+	workspaceCompletionDir = ".tansu/completion"
 )
 
 var (
@@ -233,7 +233,7 @@ func openWorkspace(root string, id Identity, cfg Config) (*Session, error) {
 	// The top-level layout must not be redirected either: a symlinked jobs
 	// directory would put every workspace somewhere else.
 	for _, rel := range []string{
-		filepath.ToSlash(filepath.Join(".provenance", "torrent", "jobs")),
+		filepath.ToSlash(filepath.Join(".tansu", "torrent", "jobs")),
 		filepath.ToSlash(filepath.Join(workspaceJobsDir, id.JobID())),
 	} {
 		if err := checkNoSymlink(root, rel); err != nil {
@@ -323,7 +323,7 @@ func resolveMetainfo(ctx context.Context, cfg Config, src source) (*metainfo.Met
 	if timeout <= 0 {
 		timeout = defaultMetadataTimeout
 	}
-	tmp, err := os.MkdirTemp("", "provenance-isolated-resolve-")
+	tmp, err := os.MkdirTemp("", "tansu-isolated-resolve-")
 	if err != nil {
 		return nil, Identity{}, fmt.Errorf("resolve metadata: %w", err)
 	}

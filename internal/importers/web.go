@@ -12,9 +12,9 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // ImportWeb captures pages from a site with a headless browser and writes a
@@ -35,7 +35,7 @@ func ImportWeb(ctx context.Context, vaultRoot, seedURL, scope string, maxPages i
 		return nil, fmt.Errorf("unsupported url scheme %q", u.Scheme)
 	}
 
-	rev := newRevision(seedURL, "provenance-import-web", "1.0")
+	rev := newRevision(seedURL, "tansu-import-web", "1.0")
 	bs := blobstore.New(vaultRoot)
 
 	if chromePath == "" {
@@ -74,7 +74,7 @@ func ImportWeb(ctx context.Context, vaultRoot, seedURL, scope string, maxPages i
 				return nil, ctx.Err()
 			}
 			narratef(ctx, event.KindWarning, event.ReasonWebScrapeFailed, currentURL, "capture failed",
-				"[provenance] capture failed for %s: %v\n", currentURL, err)
+				"[tansu] capture failed for %s: %v\n", currentURL, err)
 			rev.Entities = append(rev.Entities, archive.Entity{
 				ExternalID: currentURL,
 				URL:        currentURL,
@@ -85,7 +85,7 @@ func ImportWeb(ctx context.Context, vaultRoot, seedURL, scope string, maxPages i
 			continue
 		}
 
-		tmpDir, err := os.MkdirTemp("", "provenance-web-")
+		tmpDir, err := os.MkdirTemp("", "tansu-web-")
 		if err != nil {
 			continue
 		}

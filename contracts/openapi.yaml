@@ -1,14 +1,14 @@
 openapi: 3.1.0
 
 info:
-  title: Provenance Self-Hosted Web API
+  title: Tansu Self-Hosted Web API
   version: 1.0.0
   license:
     name: MIT
     identifier: MIT
   description: |
-    Contract for `provenance serve`: the self-hosted web transport of the
-    provenance engine. One static binary serves REST + SSE + the embedded SPA
+    Contract for `tansu serve`: the self-hosted web transport of the
+    tansu. One static binary serves REST + SSE + the embedded SPA
     on loopback by default. The server drives the engine in-process; it never
     shells out to the CLI.
 
@@ -36,8 +36,8 @@ info:
 servers:
   - url: http://127.0.0.1:8791
     description: >-
-      Default loopback bind. --host / PROVENANCE_HOST, --port /
-      PROVENANCE_PORT, or --web-listen / PROVENANCE_WEB_LISTEN override.
+      Default loopback bind. --host / TANSU_HOST, --port /
+      TANSU_PORT, or --web-listen / TANSU_WEB_LISTEN override.
       Docker Compose uses --host 0.0.0.0 and /healthz for health checks.
 
 security:
@@ -927,7 +927,7 @@ paths:
       responses:
         "200":
           description: |
-            The same shape `provenance torrent status --json` prints —
+            The same shape `tansu torrent status --json` prints —
             runner ownership, active/paused counts, aggregate progress.
           content:
             application/json:
@@ -1317,7 +1317,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Shared token (PROVENANCE_WEB_TOKEN / --web-token). Never echoed in responses, logs or the SPA bundle.
+      description: Shared token (TANSU_WEB_TOKEN / --web-token). Never echoed in responses, logs or the SPA bundle.
 
   parameters:
     JobId:
@@ -2049,7 +2049,7 @@ components:
       type: object
       required: [runner, active, paused]
       additionalProperties: true
-      description: Mirrors `provenance torrent status --json`; additive fields allowed.
+      description: Mirrors `tansu torrent status --json`; additive fields allowed.
       properties:
         runner:
           type: string
@@ -2295,7 +2295,7 @@ components:
         cookiesFile:
           type: string
           description: Opaque handle to the configured cookie file, not a raw path.
-        databaseUrlConfigured: {type: boolean, description: Whether PROVENANCE_DATABASE_URL is set (the URL itself is never returned).}
+        databaseUrlConfigured: {type: boolean, description: Whether TANSU_DATABASE_URL is set (the URL itself is never returned).}
 
     SettingsPatch:
       type: object

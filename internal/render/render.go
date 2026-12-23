@@ -9,8 +9,8 @@ import (
 	"io"
 	"sync"
 
-	"github.com/sk3y04/provenance-engine/internal/diagnose"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/diagnose"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // Sink writes event lines to w. It is safe for concurrent use.
@@ -33,23 +33,23 @@ func (s *Sink) Emit(_ context.Context, e event.Event) {
 	defer s.mu.Unlock()
 	switch e.Kind {
 	case event.KindStageChanged:
-		_, _ = fmt.Fprintf(s.w, "[provenance] %s: %s\n", e.Stage, e.URL)
+		_, _ = fmt.Fprintf(s.w, "[tansu] %s: %s\n", e.Stage, e.URL)
 	case event.KindWarning:
 		msg := e.Detail
 		if msg == "" {
 			msg = e.Reason
 		}
-		_, _ = fmt.Fprintf(s.w, "[provenance] WARNING: %s\n", msg)
+		_, _ = fmt.Fprintf(s.w, "[tansu] WARNING: %s\n", msg)
 	case event.KindRetry:
-		_, _ = fmt.Fprintf(s.w, "[provenance] retry %d for %s\n", e.Attempt, e.URL)
+		_, _ = fmt.Fprintf(s.w, "[tansu] retry %d for %s\n", e.Attempt, e.URL)
 	case event.KindItemDone:
 		if e.Err == nil {
-			_, _ = fmt.Fprintf(s.w, "[provenance] OK: %s\n", e.URL)
+			_, _ = fmt.Fprintf(s.w, "[tansu] OK: %s\n", e.URL)
 			return
 		}
-		_, _ = fmt.Fprintf(s.w, "[provenance] FAILED %s: %v\n", e.URL, e.Err)
+		_, _ = fmt.Fprintf(s.w, "[tansu] FAILED %s: %v\n", e.URL, e.Err)
 		if hint := diagnose.Hint(e.Err); hint != "" {
-			_, _ = fmt.Fprintf(s.w, "[provenance] hint: %s\n", hint)
+			_, _ = fmt.Fprintf(s.w, "[tansu] hint: %s\n", hint)
 		}
 	case event.KindInfo:
 		msg := e.Detail
@@ -59,7 +59,7 @@ func (s *Sink) Emit(_ context.Context, e event.Event) {
 		if msg == "" {
 			return
 		}
-		_, _ = fmt.Fprintf(s.w, "[provenance] %s\n", msg)
+		_, _ = fmt.Fprintf(s.w, "[tansu] %s\n", msg)
 	case event.KindSummary:
 		if e.Summary == nil {
 			return

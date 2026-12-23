@@ -20,8 +20,8 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 	"golang.org/x/time/rate"
 
-	"github.com/sk3y04/provenance-engine/internal/filelock"
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/filelock"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 type loopbackSeeder struct {
@@ -124,7 +124,7 @@ func enqueue(t *testing.T, store *Store, seed *loopbackSeeder, selection ...stri
 		Selection: selection,
 		JobID:     seed.jobID(),
 		InfoHash:  strings.TrimPrefix(seed.jobID(), "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + seed.jobID(),
+		Workspace: ".tansu/torrent/jobs/" + seed.jobID(),
 	})
 	if err != nil {
 		t.Fatalf("enqueue: %v", err)
@@ -147,7 +147,7 @@ func realAdapter() Adapter {
 
 func runManifestCount(t *testing.T, dir string) int {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(dir, ".provenance", "runs"))
+	entries, err := os.ReadDir(filepath.Join(dir, ".tansu", "runs"))
 	if err != nil {
 		return 0
 	}
@@ -183,7 +183,7 @@ func TestQueueRealInterruptAndResume(t *testing.T) {
 
 	// Interrupt once real bytes have landed: a .part in the workspace is the
 	// evidence that the transfer started, not a timer.
-	ws, werr := filepath.Join(root, ".provenance", "torrent", "jobs", seed.jobID()), error(nil)
+	ws, werr := filepath.Join(root, ".tansu", "torrent", "jobs", seed.jobID()), error(nil)
 	_ = werr
 	deadline := time.Now().Add(60 * time.Second)
 	for !findPart(t, ws) {
@@ -233,7 +233,7 @@ func TestQueueRealInterruptAndResume(t *testing.T) {
 	if final.Attempts != 2 {
 		t.Errorf("attempts = %d, want 2", final.Attempts)
 	}
-	if final.Workspace != ".provenance/torrent/jobs/"+seed.jobID() {
+	if final.Workspace != ".tansu/torrent/jobs/"+seed.jobID() {
 		t.Errorf("workspace = %q, want the canonical one", final.Workspace)
 	}
 	deployed := filepath.Join(root, filepath.FromSlash(final.Workspace))
@@ -269,7 +269,7 @@ func findPart(t *testing.T, ws string) bool {
 		if rerr != nil {
 			return nil
 		}
-		if strings.Contains(filepath.ToSlash(rel), ".provenance/") {
+		if strings.Contains(filepath.ToSlash(rel), ".tansu/") {
 			return nil
 		}
 		if info, ierr := d.Info(); ierr == nil && info.Size() > 0 {
@@ -300,7 +300,7 @@ func dumpTree(root string) string {
 
 func countCaptureItems(t *testing.T, dir string) int {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(dir, ".provenance", "items"))
+	entries, err := os.ReadDir(filepath.Join(dir, ".tansu", "items"))
 	if err != nil {
 		return 0
 	}
@@ -446,10 +446,10 @@ func TestQueueBusyWorkspaceBlocksThenRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(ws, ".provenance", "torrent"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(ws, ".tansu", "torrent"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	owner, err := filelock.TryAcquire(filepath.Join(ws, ".provenance", "torrent", "staging"))
+	owner, err := filelock.TryAcquire(filepath.Join(ws, ".tansu", "torrent", "staging"))
 	if err != nil {
 		t.Fatalf("take workspace lock: %v", err)
 	}
@@ -582,7 +582,7 @@ func TestQueueRealConcurrentSameName(t *testing.T) {
 		if string(payload) != string(tc.want) {
 			t.Errorf("%s payload does not match its fixture", tc.entry.ID)
 		}
-		db := filepath.Join(ws, ".provenance", "completion", ".torrent.db")
+		db := filepath.Join(ws, ".tansu", "completion", ".torrent.db")
 		if _, serr := os.Stat(db); serr != nil {
 			t.Errorf("%s has no completion database at %s", tc.entry.ID, db)
 		}
@@ -631,7 +631,7 @@ func TestQueueRealSameWorkspaceRace(t *testing.T) {
 		Peers: []string{seed.addr}, Discovery: "direct",
 		Selection: []string{"fixture/a.bin"}, JobID: seed.jobID(),
 		InfoHash:  strings.TrimPrefix(seed.jobID(), "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + seed.jobID(),
+		Workspace: ".tansu/torrent/jobs/" + seed.jobID(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -641,7 +641,7 @@ func TestQueueRealSameWorkspaceRace(t *testing.T) {
 		Peers: []string{seed.addr}, Discovery: "direct",
 		Selection: []string{"fixture/a.bin"}, JobID: seed.jobID(),
 		InfoHash:  strings.TrimPrefix(seed.jobID(), "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + seed.jobID(),
+		Workspace: ".tansu/torrent/jobs/" + seed.jobID(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -661,7 +661,7 @@ func TestQueueRealSameWorkspaceRace(t *testing.T) {
 		Peers: []string{seed.addr}, Discovery: "direct",
 		Selection: []string{"fixture/b.bin"}, JobID: seed.jobID(),
 		InfoHash:  strings.TrimPrefix(seed.jobID(), "bt-"),
-		Workspace: ".provenance/torrent/jobs/" + seed.jobID(),
+		Workspace: ".tansu/torrent/jobs/" + seed.jobID(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -749,7 +749,7 @@ func TestQueueRealSameWorkspaceRace(t *testing.T) {
 		t.Errorf("second drain claimed %v", sum.Ran)
 	}
 	// The job record keeps the winner's selection: the loser never overwrote it.
-	job, jerr := os.ReadFile(filepath.Join(ws, filepath.FromSlash(".provenance/torrent/"+seed.jobID()+".job.json")))
+	job, jerr := os.ReadFile(filepath.Join(ws, filepath.FromSlash(".tansu/torrent/"+seed.jobID()+".job.json")))
 	if jerr != nil {
 		t.Fatal(jerr)
 	}

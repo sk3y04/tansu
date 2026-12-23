@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 // ResolveLocator opens the immutable bytes a page/passage locator points at.

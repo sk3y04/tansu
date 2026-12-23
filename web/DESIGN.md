@@ -1,8 +1,8 @@
-# Provenance Engine Web UI Design System
+# Tansu Web UI Design System
 
 ## 1. Product Architecture & Character
 
-`provenance-engine` is a self-hosted media capture, archival, and verification workstation embedded in a single Go binary (`provenance serve`). Its interface is a **matte native-desktop workstation** modeled after utilitarian desktop tools (dense tables, crisp 1px hairlines, docked detail panes, collapsible inspector, keyboard command palette)—never a marketing site, SaaS dashboard, or decorative terminal.
+`tansu` is a self-hosted media capture, archival, and verification workstation embedded in a single Go binary (`tansu serve`). Its interface is a **matte native-desktop workstation** modeled after utilitarian desktop tools (dense tables, crisp 1px hairlines, docked detail panes, collapsible inspector, keyboard command palette)—never a marketing site, SaaS dashboard, or decorative terminal.
 
 Core principles:
 

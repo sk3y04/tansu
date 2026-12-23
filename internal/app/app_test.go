@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/history"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/history"
 )
 
 // isolateHistory points the history store at a per-test file so tests never
@@ -20,7 +20,7 @@ import (
 func isolateHistory(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "history.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", path)
+	t.Setenv("TANSU_HISTORY_FILE", path)
 	return path
 }
 
@@ -36,7 +36,7 @@ func TestDownloadLegacyPrintsToStderr(t *testing.T) {
 	stderr := captureStderr(t, func() {
 		_ = Download(context.Background(), []string{"http://[::1"}, "", dispatcher.Options{})
 	})
-	if !strings.Contains(stderr, "[provenance]") {
+	if !strings.Contains(stderr, "[tansu]") {
 		t.Fatalf("legacy stderr output missing: %q", stderr)
 	}
 }

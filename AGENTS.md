@@ -1,11 +1,11 @@
-# Agent Rules — Provenance Engine (Go)
+# Agent Rules — Tansu (Go)
 
 These rules are non-negotiable for every change in this repository.
 
 ## Go Style
 
 - Follow [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://github.com/golang/go/wiki/CodeReviewComments).
-- Format with `gofmt -s` and `goimports` (standard library, third-party, then local `github.com/sk3y04/provenance-engine` imports).
+- Format with `gofmt -s` and `goimports` (standard library, third-party, then local `github.com/sk3y04/tansu` imports).
 - Keep functions shallow: prefer early returns; remove `else` after `return`/`continue`.
 - Remove dead code, unused parameters, pointless wrappers, and unnecessary single-implementation interfaces when safe.
 - Preserve exported API compatibility unless a breaking change is explicitly requested.
@@ -22,6 +22,6 @@ These rules are non-negotiable for every change in this repository.
 ## Definition of Done
 
 - A task is not complete until `make check` passes with zero errors and zero warnings.
-- `make check` runs the formatting check, `go vet ./...`, `golangci-lint run`, and `go test -race ./...` across the workspace modules (`.`, `./cmd/provenance`, `./web`).
+- `make check` runs the formatting check, `go vet ./...`, `golangci-lint run`, and `go test -race ./...` across the workspace modules (`.`, `./cmd/tansu`, `./web`).
 - Do not weaken linters, exclude files, or introduce unjustified `//nolint` directives to make a change pass.
 - Run commands from the repository root; the repository uses `go.work` across its modules.

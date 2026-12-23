@@ -66,7 +66,7 @@ func TestSoulseekSettingsNeverPrintsSecrets(t *testing.T) {
 	}
 
 	// The file itself must hold the real values, 0600.
-	path := filepath.Join(dir, "provenance", "slskd-settings.json")
+	path := filepath.Join(dir, "tansu", "slskd-settings.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestSoulseekSettingsRoundTripKeepsMaskedSecret(t *testing.T) {
 	if _, err := runSoulseek(t, "settings", "set", "--url-base", "/slskd"); err != nil {
 		t.Fatalf("second set: %v", err)
 	}
-	path := filepath.Join(dir, "provenance", "slskd-settings.json")
+	path := filepath.Join(dir, "tansu", "slskd-settings.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

@@ -14,13 +14,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/watch"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/watch"
 )
 
 func writeTUIConfigFile(t *testing.T, xdg, body string) error {
 	t.Helper()
-	dir := filepath.Join(xdg, "provenance")
+	dir := filepath.Join(xdg, "tansu")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -28,9 +28,9 @@ func writeTUIConfigFile(t *testing.T, xdg, body string) error {
 }
 
 func TestEveryViewRendersFromDefaultModel(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
-	t.Setenv("PROVENANCE_WATCH_FILE", t.TempDir()+"/watch.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", t.TempDir()+"/history.json")
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_WATCH_FILE", t.TempDir()+"/watch.json")
+	t.Setenv("TANSU_HISTORY_FILE", t.TempDir()+"/history.json")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	cases := []struct {
@@ -104,9 +104,9 @@ func TestSubmitWatchAddInheritsSavedSettings(t *testing.T) {
 	}`); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
-	t.Setenv("PROVENANCE_WATCH_FILE", t.TempDir()+"/watch.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", t.TempDir()+"/history.json")
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_WATCH_FILE", t.TempDir()+"/watch.json")
+	t.Setenv("TANSU_HISTORY_FILE", t.TempDir()+"/history.json")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 
 	m := newModel(context.Background(), ratelimit.New())
@@ -133,9 +133,9 @@ func TestSubmitWatchAddInheritsSavedSettings(t *testing.T) {
 }
 
 func TestSubmitWatchAddRejectsBadInput(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
-	t.Setenv("PROVENANCE_WATCH_FILE", t.TempDir()+"/watch.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", t.TempDir()+"/history.json")
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_WATCH_FILE", t.TempDir()+"/watch.json")
+	t.Setenv("TANSU_HISTORY_FILE", t.TempDir()+"/history.json")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	m := newModel(context.Background(), ratelimit.New())

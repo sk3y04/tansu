@@ -115,15 +115,15 @@ func fetchWithTrace(ctx context.Context, t *testing.T, sess *Session, src string
 	}
 }
 
-// TestCrossClientQbtSeedsProvenanceFetches is direction A: the reference client
-// seeds, Provenance fetches a selection over the peer wire, verifies it, and
+// TestCrossClientQbtSeedsTansuFetches is direction A: the reference client
+// seeds, Tansu fetches a selection over the peer wire, verifies it, and
 // restarts from its own persisted state without a peer.
 //
 // It covers encoder interoperability (our metainfo is accepted by libtorrent),
 // peer wire interoperability (a real handshake, piece requests and uploads in
 // both directions of the connection) and selective storage interoperability
-// (Provenance takes two of four entries from a fully seeded torrent).
-func TestCrossClientQbtSeedsProvenanceFetches(t *testing.T) {
+// (Tansu takes two of four entries from a fully seeded torrent).
+func TestCrossClientQbtSeedsTansuFetches(t *testing.T) {
 	requireCrossClientLab(t)
 	l := newQbtLab(t)
 	l.prepare()
@@ -232,7 +232,7 @@ func TestCrossClientQbtSeedsProvenanceFetches(t *testing.T) {
 
 // TestCrossClientSelectiveSeedServesOurSelection is direction A with a
 // selectively-storing reference client: qBittorrent holds only one of the
-// fixture's files and skips the rest by priority. Provenance must be able to
+// fixture's files and skips the rest by priority. Tansu must be able to
 // fetch that one file, and must fail bounded — not publish — for a file the
 // peer does not have.
 func TestCrossClientSelectiveSeedServesOurSelection(t *testing.T) {
@@ -320,22 +320,22 @@ func TestCrossClientSelectiveSeedServesOurSelection(t *testing.T) {
 	}
 }
 
-// TestCrossClientProvenanceSeedsQbtDownloads is direction B: Provenance is the
+// TestCrossClientTansuSeedsQbtDownloads is direction B: Tansu is the
 // seeder and the reference client downloads, with no tracker involved — the
 // container is given the seeder's address as a BEP 9 peer hint (magnet x.pe),
 // which is the only address it can act on.
 //
-// The container runs on the host network for this direction only: Provenance's
+// The container runs on the host network for this direction only: Tansu's
 // direct profile binds its peer listener to loopback, so the container has to
 // share that loopback to reach it.
-func TestCrossClientProvenanceSeedsQbtDownloads(t *testing.T) {
+func TestCrossClientTansuSeedsQbtDownloads(t *testing.T) {
 	requireCrossClientLab(t)
 	t.Skip("blocked on the reference client's own local-peer IPC: on the host network namespace the " +
 		"second start exits with \"LocalPeer: failed to connect to server.\" before the WebUI binds, " +
 		"so the direction was never exercised. See docs/CROSSCLIENT.md.")
 	files, mi, torrentPath := labFixture(t)
 
-	// Stage the whole torrent so Provenance has something to seed: this is the
+	// Stage the whole torrent so Tansu has something to seed: this is the
 	// "verified payload already on disk" path, not a download.
 	staging := t.TempDir()
 	for rel, content := range files {
@@ -370,14 +370,14 @@ func TestCrossClientProvenanceSeedsQbtDownloads(t *testing.T) {
 	}()
 
 	// Wait until the seeder has verified its payload and is serving.
-	waitFor(t, "the provenance seeder to start", 60*time.Second, func() bool {
+	waitFor(t, "the tansu seeder to start", 60*time.Second, func() bool {
 		return jobSeedingReady(staging, strings.ToLower(mi.HashInfoBytes().HexString()))
 	})
 	port := sess.client.LocalPort()
 	if port == 0 {
 		t.Fatal("seeder has no listening port")
 	}
-	t.Logf("lab: provenance seeding on loopback port %d", port)
+	t.Logf("lab: tansu seeding on loopback port %d", port)
 
 	l := newQbtLabOpts(t, labOptions{hostNetwork: true})
 	l.prepare()
@@ -405,7 +405,7 @@ func TestCrossClientProvenanceSeedsQbtDownloads(t *testing.T) {
 		}
 	}
 
-	// The reference client finished; stop seeding and collect Provenance's own
+	// The reference client finished; stop seeding and collect Tansu's own
 	// capture of what it served. The stop is idempotent and also runs from a
 	// cleanup, so the seeder goroutine is finished before the temp dirs go away.
 	var stopOnce sync.Once

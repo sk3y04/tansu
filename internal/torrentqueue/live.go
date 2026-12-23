@@ -32,7 +32,7 @@ import (
 )
 
 // LiveFormat versions the snapshot contract.
-const LiveFormat = "provenance/torrent-queue-live+1"
+const LiveFormat = "tansu/torrent-queue-live+1"
 
 // ErrNoLiveRunner means no foreground runner answered for this root.
 var ErrNoLiveRunner = errors.New("no foreground runner is reachable for this queue root")
@@ -281,7 +281,7 @@ type liveServer struct {
 // startLiveServer publishes an endpoint under the queue directory. It must only be
 // called by the process that holds runner ownership.
 func startLiveServer(root string, state *liveState) (*liveServer, error) {
-	dir, err := os.MkdirTemp("", "provenance-live-")
+	dir, err := os.MkdirTemp("", "tansu-live-")
 	if err != nil {
 		return nil, fmt.Errorf("live endpoint directory: %w", err)
 	}

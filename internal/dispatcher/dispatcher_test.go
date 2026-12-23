@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
 func TestSiteString(t *testing.T) {

@@ -79,7 +79,7 @@ func probeCase(t *testing.T, upload int, size int) error {
 		Selection:  []string{"fixture/data.bin"},
 		JobID:      seed.jobID(),
 		InfoHash:   seed.jobID()[3:],
-		Workspace:  ".provenance/torrent/jobs/" + seed.jobID(),
+		Workspace:  ".tansu/torrent/jobs/" + seed.jobID(),
 		Unresolved: false,
 	})
 	if aerr != nil {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // saveGrabFlags snapshots the package-level grab flags and restores them after
@@ -209,11 +209,11 @@ func TestCLIEventSinkRendering(t *testing.T) {
 	s.Emit(ctx, engine.Event{Kind: engine.EventItemDone, URL: "u2", Err: errors.New("boom")})
 	s.Emit(ctx, engine.Event{Kind: engine.EventSummary, Summary: &engine.Counts{Discovered: 2, Succeeded: 1, Failed: 1}})
 
-	want := "[provenance] resolving: u1\n" +
-		"[provenance] WARNING: ffmpeg not found\n" +
-		"[provenance] retry 2 for u1\n" +
-		"[provenance] OK: u1\n" +
-		"[provenance] FAILED u2: boom\n"
+	want := "[tansu] resolving: u1\n" +
+		"[tansu] WARNING: ffmpeg not found\n" +
+		"[tansu] retry 2 for u1\n" +
+		"[tansu] OK: u1\n" +
+		"[tansu] FAILED u2: boom\n"
 	if got := buf.String(); got != want {
 		t.Fatalf("rendered output mismatch:\n got: %q\nwant: %q", got, want)
 	}

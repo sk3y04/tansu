@@ -3,7 +3,7 @@ package webapi
 import (
 	"net/http"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // Soulseek domain logic lives in internal/app; this file adapts HTTP and

@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func TestCollectionLifecycle(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "collections.json")
-	t.Setenv("PROVENANCE_COLLECTION_FILE", file)
+	t.Setenv("TANSU_COLLECTION_FILE", file)
 
 	if err := Add("test-col", "https://reddit.com/r/wallpapers", "reddit", config.Config{
 		OutputDir: "./downloads",
@@ -100,7 +100,7 @@ func TestCollectionLifecycle(t *testing.T) {
 
 func TestCollectionInvalidNames(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "collections.json")
-	t.Setenv("PROVENANCE_COLLECTION_FILE", file)
+	t.Setenv("TANSU_COLLECTION_FILE", file)
 
 	for _, name := range []string{"", ".", "..", "path/name", "bad\\name"} {
 		if err := Add(name, "https://example.com", "generic", config.Config{}); err == nil {
@@ -113,9 +113,9 @@ func TestCollectionInvalidNames(t *testing.T) {
 // record seen IDs into the same collection store. Without cross-process
 // locking the load-modify-save cycles overwrite each other and IDs vanish.
 func TestCrossProcessAddSeenNoLostUpdates(t *testing.T) {
-	if os.Getenv("PROVENANCE_TEST_HELPER") == "1" {
+	if os.Getenv("TANSU_TEST_HELPER") == "1" {
 		for i := 0; i < 20; i++ {
-			if err := AddSeen("shared", fmt.Sprintf("id-%s-%d", os.Getenv("PROVENANCE_TEST_CHILD"), i)); err != nil {
+			if err := AddSeen("shared", fmt.Sprintf("id-%s-%d", os.Getenv("TANSU_TEST_CHILD"), i)); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
@@ -124,7 +124,7 @@ func TestCrossProcessAddSeenNoLostUpdates(t *testing.T) {
 	}
 
 	file := filepath.Join(t.TempDir(), "collections.json")
-	t.Setenv("PROVENANCE_COLLECTION_FILE", file)
+	t.Setenv("TANSU_COLLECTION_FILE", file)
 	if err := Add("shared", "https://example.com/feed", "generic", config.Config{}); err != nil {
 		t.Fatal(err)
 	}
@@ -138,9 +138,9 @@ func TestCrossProcessAddSeenNoLostUpdates(t *testing.T) {
 			defer wg.Done()
 			cmd := exec.Command(os.Args[0], "-test.run=^TestCrossProcessAddSeenNoLostUpdates$")
 			cmd.Env = append(os.Environ(),
-				"PROVENANCE_TEST_HELPER=1",
-				fmt.Sprintf("PROVENANCE_TEST_CHILD=%d", c),
-				"PROVENANCE_COLLECTION_FILE="+file,
+				"TANSU_TEST_HELPER=1",
+				fmt.Sprintf("TANSU_TEST_CHILD=%d", c),
+				"TANSU_COLLECTION_FILE="+file,
 			)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				errs <- fmt.Errorf("child %d: %v\n%s", c, err, out)
@@ -164,7 +164,7 @@ func TestCrossProcessAddSeenNoLostUpdates(t *testing.T) {
 
 func TestCollectionUpsertPreservesSeenIDs(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "collections.json")
-	t.Setenv("PROVENANCE_COLLECTION_FILE", file)
+	t.Setenv("TANSU_COLLECTION_FILE", file)
 
 	cfg := config.Config{OutputDir: "downloads", Concurrency: 4}
 	if err := Add("upsert-test", "https://reddit.com/r/test", "reddit", cfg); err != nil {

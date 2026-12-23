@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/collection"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/collection"
 )
 
 func (m *model) loadCollectionsCmd() tea.Cmd {
@@ -180,7 +180,7 @@ func (m *model) viewCollections() string {
 	visible := m.visibleCollections()
 	if len(visible) == 0 {
 		if len(m.collections) == 0 {
-			b.WriteString(dim.Render("No collections. Use 'provenance collect add ...' first."))
+			b.WriteString(dim.Render("No collections. Use 'tansu collect add ...' first."))
 		} else {
 			b.WriteString(dim.Render("(no matches)"))
 		}

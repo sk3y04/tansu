@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 // liveQuery retries only the transient "not published yet" window. A runner that has
@@ -212,7 +212,7 @@ func TestLiveNoRunner(t *testing.T) {
 		t.Fatalf("no runner = %v, want ErrNoLiveRunner", err)
 	}
 	// A stale index naming a socket that does not exist is still "no runner".
-	idx := filepath.Join(root, ".provenance", "torrent", "queue", "live.json")
+	idx := filepath.Join(root, ".tansu", "torrent", "queue", "live.json")
 	if werr := os.WriteFile(idx, []byte(`{"format":"`+LiveFormat+`","pid":999999,"socket":"/tmp/does-not-exist.sock"}`), 0o600); werr != nil {
 		t.Fatalf("write stale index: %v", werr)
 	}
@@ -248,7 +248,7 @@ func TestLiveSlowReaderCannotBlockShutdown(t *testing.T) {
 	})
 	waitSeedPhase(t, store, entry.ID, SeedServing, 90*time.Second)
 
-	raw, rerr := os.ReadFile(filepath.Join(store.Root(), ".provenance", "torrent", "queue", "live.json"))
+	raw, rerr := os.ReadFile(filepath.Join(store.Root(), ".tansu", "torrent", "queue", "live.json"))
 	if rerr != nil {
 		t.Fatalf("read index: %v", rerr)
 	}

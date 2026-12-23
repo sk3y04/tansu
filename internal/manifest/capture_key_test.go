@@ -49,7 +49,7 @@ func TestCaptureManifestCaptureKeyRoundTrip(t *testing.T) {
 		t.Errorf("empty key was serialised: %s", raw)
 	}
 	var back CaptureManifest
-	if err := json.Unmarshal([]byte(`{"format":"provenance/capture+1","items":[]}`), &back); err != nil {
+	if err := json.Unmarshal([]byte(`{"format":"tansu/capture+1","items":[]}`), &back); err != nil {
 		t.Fatalf("a manifest without a key must still parse: %v", err)
 	}
 	if back.CaptureKey != "" {

@@ -21,12 +21,12 @@ When reporting, include:
 
 ## Scope and trust model
 
-`provenance` is a **single-user local tool**. It has no server mode, no user
+`tansu` is a **single-user local tool**. It has no server mode, no user
 accounts and no authentication surface of its own; the only listener is the
 Soulseek webhook receiver (`soulseek webhook-listen`), which binds `:8791` by
 default — all interfaces, so point `--addr` at loopback or a private network
 where it should answer. It rejects requests whose
-`X-Provenance-Webhook-Secret` header does not match the configured secret
+`X-Tansu-Webhook-Secret` header does not match the configured secret
 (const-time digest comparison), and an empty secret disables the handler
 entirely. The trust boundaries that matter are:
 

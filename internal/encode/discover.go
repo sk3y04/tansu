@@ -86,7 +86,7 @@ func pathIsInside(sub, dir string) bool {
 // override it to exercise the preflight without a real ffmpeg installation.
 var lookPath = exec.LookPath
 
-// FFmpeg is an external prerequisite (provenance never installs it), so the
+// FFmpeg is an external prerequisite (tansu never installs it), so the
 // returned errors carry user-facing, per-platform installation guidance.
 func resolveBinaries() (ffmpeg, ffprobe string, err error) {
 	ffmpeg, err = lookPath("ffmpeg")
@@ -101,7 +101,7 @@ func resolveBinaries() (ffmpeg, ffprobe string, err error) {
 }
 
 func ffmpegPrereqError() string {
-	return "FFmpeg is an external prerequisite for 'provenance encode' (provenance does not install it). Install it with your platform's package manager:\n" +
+	return "FFmpeg is an external prerequisite for 'tansu encode' (tansu does not install it). Install it with your platform's package manager:\n" +
 		"  Linux:   sudo apt install ffmpeg   (or dnf install ffmpeg / pacman -S ffmpeg)\n" +
 		"  macOS:   brew install ffmpeg\n" +
 		"  Windows: winget install Gyan.FFmpeg   (or choco install ffmpeg)"

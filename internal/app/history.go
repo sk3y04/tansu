@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/history"
+	"github.com/sk3y04/tansu/internal/history"
 )
 
 // HistoryRunDTO is one run summary in the history list.

@@ -79,7 +79,7 @@ func TestV2OnlyMagnet(t *testing.T) {
 	if n := manifestCount(t, staging); n != 0 {
 		t.Errorf("run manifests = %d, want 0", n)
 	}
-	entries, _ := os.ReadDir(filepath.Join(staging, ".provenance", "torrent"))
+	entries, _ := os.ReadDir(filepath.Join(staging, ".tansu", "torrent"))
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".job.json") {
 			t.Errorf("a job record was created for an unverifiable torrent: %s", e.Name())
@@ -122,7 +122,7 @@ func TestHybridMagnetEveryForm(t *testing.T) {
 	}
 	// A hybrid's metainfo does not need piece layers for resume, but the record
 	// must have gained the v2 identity the magnet did not carry.
-	persisted, err := metainfo.LoadFromFile(filepath.Join(staging, ".provenance", "torrent", wantV1+".torrent"))
+	persisted, err := metainfo.LoadFromFile(filepath.Join(staging, ".tansu", "torrent", wantV1+".torrent"))
 	if err != nil {
 		t.Fatalf("persisted metainfo: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestHybridMagnetEveryForm(t *testing.T) {
 	if n := manifestCount(t, staging); n != 1 {
 		t.Errorf("run manifests after every form = %d, want 1", n)
 	}
-	entries, _ := os.ReadDir(filepath.Join(staging, ".provenance", "torrent"))
+	entries, _ := os.ReadDir(filepath.Join(staging, ".tansu", "torrent"))
 	jobs := 0
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".job.json") {

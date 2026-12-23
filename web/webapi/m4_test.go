@@ -15,10 +15,10 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 
-	"github.com/sk3y04/provenance-engine/internal/collection"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/collection"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
 )
 
 // syntheticMagnet is a valid v1 magnet with a fixed 40-hex infohash. Admit
@@ -96,8 +96,8 @@ func (f *scriptedTransfer) Run(_ context.Context, req torrentqueue.Request) (tor
 		return torrentqueue.Outcome{}, f.err
 	}
 	// The workspace reference is relative to the job root and must live under
-	// .provenance/torrent/jobs, with its base matching the job id.
-	wsRel := filepath.ToSlash(filepath.Join(".provenance", "torrent", "jobs", "bt-fixture"))
+	// .tansu/torrent/jobs, with its base matching the job id.
+	wsRel := filepath.ToSlash(filepath.Join(".tansu", "torrent", "jobs", "bt-fixture"))
 	ws := filepath.Join(req.Root, filepath.FromSlash(wsRel))
 	if err := os.MkdirAll(ws, 0o755); err != nil {
 		return torrentqueue.Outcome{}, err

@@ -7,9 +7,9 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/redact"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/redact"
 )
 
 // legacyPrefixPattern matches the tool prefix used by historical CLI narration,

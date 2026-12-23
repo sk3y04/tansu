@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/citation"
-	"github.com/sk3y04/provenance-engine/internal/collection"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/session"
-	"github.com/sk3y04/provenance-engine/internal/watch"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/citation"
+	"github.com/sk3y04/tansu/internal/collection"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/session"
+	"github.com/sk3y04/tansu/internal/watch"
 )
 
 // CollectionDTO is one collection summary.
@@ -424,7 +424,7 @@ func (s *Service) IngestRuns(ctx context.Context, outputDir string, runs []strin
 		VaultRoot:      vaultRoot,
 		CollectionName: colName,
 		Source:         src,
-		Tool:           "provenance",
+		Tool:           "tansu",
 	}
 	now := time.Now()
 	col := archive.Collection{Name: colName, VaultRoot: vaultRoot, CreatedAt: now, UpdatedAt: now}
@@ -553,7 +553,7 @@ func captureIDFor(captureRoot, manifestPath string) (string, bool) {
 }
 
 func listVaultCaptures(captureRoot string, limit int) ([]vaultCaptureEntry, int64, bool, error) {
-	runsDir := filepath.Join(captureRoot, manifest.ProvenanceDir, "runs")
+	runsDir := filepath.Join(captureRoot, manifest.TansuDir, "runs")
 	entries, err := os.ReadDir(runsDir)
 	if err != nil {
 		if os.IsNotExist(err) {

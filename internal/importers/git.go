@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 // gitWaitDelay bounds how long Wait drains the output pipes after the process
@@ -49,7 +49,7 @@ func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, _ string) (*archive
 		return nil, fmt.Errorf("git executable not found: %w", err)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "provenance-git-")
+	tmpDir, err := os.MkdirTemp("", "tansu-git-")
 	if err != nil {
 		return nil, fmt.Errorf("mkdir temp: %w", err)
 	}
@@ -82,7 +82,7 @@ func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, _ string) (*archive
 	}
 	commitSHA := strings.TrimSpace(string(commitOut))
 
-	rev := newRevision(repoURL, "provenance-import-git", "1.0")
+	rev := newRevision(repoURL, "tansu-import-git", "1.0")
 	rev.Source.Reference = ref + "@" + commitSHA
 
 	entity := archive.Entity{

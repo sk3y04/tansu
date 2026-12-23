@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/tansu/engine"
 )
 
 // ExampleEngine_Resolve shows external-module usage of the facade. It has no

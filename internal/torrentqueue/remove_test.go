@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 func fakeMagnet(prefix string) string {
@@ -124,9 +124,9 @@ func TestQueueRemoveCompletedEntryRetainsWorkspace(t *testing.T) {
 	ws := workspacePath(t, store, entry)
 
 	payload := fileDigest(t, filepath.Join(ws, "alpha", "a.bin"))
-	metainfoDigest := treeDigest(t, filepath.Join(ws, ".provenance", "torrent"))
-	itemsDigest := treeDigest(t, filepath.Join(ws, ".provenance", "items"))
-	runsDigest := treeDigest(t, filepath.Join(ws, ".provenance", "runs"))
+	metainfoDigest := treeDigest(t, filepath.Join(ws, ".tansu", "torrent"))
+	itemsDigest := treeDigest(t, filepath.Join(ws, ".tansu", "items"))
+	runsDigest := treeDigest(t, filepath.Join(ws, ".tansu", "runs"))
 	captureKey := entry.Capture.Key
 
 	res, rerr := store.Remove(entry.ID)
@@ -139,13 +139,13 @@ func TestQueueRemoveCompletedEntryRetainsWorkspace(t *testing.T) {
 	if fileDigest(t, filepath.Join(ws, "alpha", "a.bin")) != payload {
 		t.Fatal("removal changed the payload")
 	}
-	if treeDigest(t, filepath.Join(ws, ".provenance", "torrent")) != metainfoDigest {
+	if treeDigest(t, filepath.Join(ws, ".tansu", "torrent")) != metainfoDigest {
 		t.Fatal("removal changed the persisted metainfo or job record")
 	}
-	if treeDigest(t, filepath.Join(ws, ".provenance", "items")) != itemsDigest {
+	if treeDigest(t, filepath.Join(ws, ".tansu", "items")) != itemsDigest {
 		t.Fatal("removal changed the capture items")
 	}
-	if treeDigest(t, filepath.Join(ws, ".provenance", "runs")) != runsDigest {
+	if treeDigest(t, filepath.Join(ws, ".tansu", "runs")) != runsDigest {
 		t.Fatal("removal changed the published run")
 	}
 	// The workspace is still usable: it verifies and can be served.

@@ -212,7 +212,7 @@ async function clearAll(): Promise<void> {
         v-else-if="runs.length === 0"
         icon="history"
         title="No history recorded"
-        hint="Completed runs recorded in the provenance history log appear here."
+        hint="Completed runs recorded in the tansu history log appear here."
       />
       <table
         v-else

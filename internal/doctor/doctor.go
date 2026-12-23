@@ -1,4 +1,4 @@
-// Package doctor checks the prerequisites provenance needs to operate:
+// Package doctor checks the prerequisites tansu needs to operate:
 // external tools, cookies, cache, and the optional database. The probe is
 // side-effect free apart from creating its own cache directory and a short
 // database ping, so it is safe to run at any time.
@@ -18,8 +18,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/sk3y04/provenance-engine/internal/capability"
-	"github.com/sk3y04/provenance-engine/internal/redact"
+	"github.com/sk3y04/tansu/internal/capability"
+	"github.com/sk3y04/tansu/internal/redact"
 )
 
 // Status is the outcome of one check.
@@ -109,7 +109,7 @@ func toolCheck(ctx context.Context, name string, set capability.Set, required bo
 	}
 	detail := "not found on PATH"
 	if name == capability.ToolYtdlp {
-		detail = "not found (run `provenance install`)"
+		detail = "not found (run `tansu install`)"
 	}
 	if name == capability.ToolChrome {
 		detail = "not found (browser fallback and import-web unavailable)"
@@ -136,7 +136,7 @@ func cacheCheck() Check {
 	if err != nil {
 		return Check{Name: "cache", Status: Missing, Detail: "cannot resolve cache dir: " + err.Error(), Required: true}
 	}
-	dir := filepath.Join(base, "provenance")
+	dir := filepath.Join(base, "tansu")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Check{Name: "cache", Status: Missing, Detail: dir + ": " + err.Error(), Required: true}
 	}
@@ -150,12 +150,12 @@ func cacheCheck() Check {
 }
 
 func databaseCheck(ctx context.Context, timeout time.Duration) Check {
-	dsn := os.Getenv("PROVENANCE_DATABASE_URL")
+	dsn := os.Getenv("TANSU_DATABASE_URL")
 	if strings.TrimSpace(dsn) == "" {
 		return Check{
 			Name:   "database",
 			Status: NotConfigured,
-			Detail: "not configured (set PROVENANCE_DATABASE_URL for vault/search)",
+			Detail: "not configured (set TANSU_DATABASE_URL for vault/search)",
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -202,7 +202,7 @@ func databaseTarget(dsn string) string {
 // Render writes the report as a plain table to w.
 func Render(w io.Writer, rep Report) {
 	tw := tabwriter.NewWriter(w, 0, 8, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "provenance doctor")
+	_, _ = fmt.Fprintln(tw, "tansu doctor")
 	for _, c := range rep.Checks {
 		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%s\n", c.Name, c.Status, c.Detail)
 	}

@@ -6,8 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/catalog"
 )
 
 func (m *model) loadVaultCmd() tea.Cmd {
@@ -325,8 +325,8 @@ func (m *model) viewVault() string {
 
 	if !catalog.HasStore() {
 		b.WriteString(dim.Render("Vault not initialized."))
-		b.WriteString("\nRun: provenance vault init")
-		b.WriteString("\nSet: PROVENANCE_DATABASE_URL=postgres://user:pass@localhost/dbname")
+		b.WriteString("\nRun: tansu vault init")
+		b.WriteString("\nSet: TANSU_DATABASE_URL=postgres://user:pass@localhost/dbname")
 		return b.String()
 	}
 

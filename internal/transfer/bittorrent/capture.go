@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
-// itemMetadata is the provenance-specific block stored on each capture item.
+// itemMetadata is the tansu-specific block stored on each capture item.
 // It records identity (infohash, job, path inside the torrent) and nothing
 // that could leak a tracker, passkey, or local path.
 type itemMetadata struct {
@@ -28,7 +28,7 @@ type itemMetadata struct {
 
 // hashSelectedAssets turns the selected files into capture assets: it confirms
 // each one is finalized under its metainfo length and computes the
-// Provenance-owned SHA-256 digest. The torrent infohash stays on the job; the
+// Tansu-owned SHA-256 digest. The torrent infohash stays on the job; the
 // digest here identifies the artifact bytes only.
 func (s *Session) hashSelectedAssets(_ *opened, selected []validatedFile) ([]Asset, error) {
 	assets := make([]Asset, 0, len(selected))
@@ -106,7 +106,7 @@ func (s *Session) commitCapture(job *jobRecord, assets []Asset, key string) (str
 		Site:         Backend,
 		DownloadedAt: now,
 		OutputDir:    s.staging,
-		Tool:         "provenance",
+		Tool:         "tansu",
 		ToolVersion:  version.Version,
 		CaptureKey:   key,
 		Options: manifest.CaptureOptions{

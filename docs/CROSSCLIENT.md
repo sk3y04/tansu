@@ -2,7 +2,7 @@
 
 Status: **opt-in harness, one direction verified, two rows explicitly
 unsupported.** Nothing here runs in normal CI: every entry point skips unless
-`PROVENANCE_TEST_BITTORRENT_CROSSCLIENT=1` is set, and then skips again if the
+`TANSU_TEST_BITTORRENT_CROSSCLIENT=1` is set, and then skips again if the
 pinned client image is not already on the machine. The lab never pulls an image.
 
 The point of the lab is to stop treating "our own library seeded it, our own
@@ -19,12 +19,12 @@ happens.
 | Peer-wire library | libtorrent 2.1.2.0 |
 | Image build date | 2026-11-01 |
 
-Override with `PROVENANCE_TEST_BITTORRENT_CROSSCLIENT_IMAGE`; the image must be
+Override with `TANSU_TEST_BITTORRENT_CROSSCLIENT_IMAGE`; the image must be
 present locally, because this host cannot pull from a registry.
 
 ## Isolation
 
-- A dedicated bridge network `provenance-bt-lab` created with
+- A dedicated bridge network `tansu-bt-lab` created with
   `com.docker.network.bridge.enable_ip_masquerade=false`, so the container has no
   route off the host. Measured: an outbound TCP connection from inside the
   container times out, while host→container traffic on the bridge works
@@ -38,7 +38,7 @@ present locally, because this host cannot pull from a registry.
   off, UPnP/NAT-PMP off, a fixed peer port, and no trackers anywhere. Torrents
   are introduced by hand: the lab never announces to anything.
 - In the one direction that needs it, the container shares the host's network
-  namespace (Provenance's `direct` profile binds its listener to loopback by
+  namespace (Tansu's `direct` profile binds its listener to loopback by
   design), and the WebUI plus the peer listener are then pinned to `127.0.0.1`
   through the config.
 
@@ -51,9 +51,9 @@ metainfo. Every row was attempted on this host on 2026-11-19, Go 1.27.3, Linux
 
 | # | Source form | Direction | Restart | Encoder | Peer wire | Selective storage | Verdict |
 |---|-------------|-----------|---------|---------|-----------|-------------------|---------|
-| 1 | v1, 4 files (ragged `a.bin`, zero-length `empty.bin`, multi-piece `b.bin`, ragged `c.bin`), 16 KiB pieces | qBittorrent 5.3.0 seeds → Provenance fetches 2 of 4 files, `--discovery direct --peer <container>` | Provenance restarts from its persisted metainfo with **no peers**: capture reconciled, `BytesRead == 0`, same capture key | **pass** — libtorrent verified our metainfo and reported `progress=1.000` | **pass** — 54 KB transferred, digests matched, one capture manifest | **pass** — only the two selected files were captured; the neighbour sharing an edge piece was not | **verified** (3/3 runs) |
-| 2 | v1, same fixture | qBittorrent holds only `b.bin` (others skipped by file priority) → Provenance fetches `b.bin` | n/a | n/a | n/a | **unsupported** | **blocked, measured**: qBittorrent reports `stalledDL progress=0.333 amount_left=32768` and never completes, because pieces 0 and 2 also cover `a.bin` and `c.bin`. A peer that stores a subset of a ragged layout cannot serve a file selection. |
-| 3 | v1 | Provenance seeds (`--discovery direct`, `--seed`) → qBittorrent downloads via a magnet carrying a BEP 9 `x.pe` peer hint | n/a | not reached | not reached | not reached | **blocked**: on the host network namespace qBittorrent's second start exits with `LocalPeer: failed to connect to server.` before the WebUI binds. Never exercised. |
+| 1 | v1, 4 files (ragged `a.bin`, zero-length `empty.bin`, multi-piece `b.bin`, ragged `c.bin`), 16 KiB pieces | qBittorrent 5.3.0 seeds → Tansu fetches 2 of 4 files, `--discovery direct --peer <container>` | Tansu restarts from its persisted metainfo with **no peers**: capture reconciled, `BytesRead == 0`, same capture key | **pass** — libtorrent verified our metainfo and reported `progress=1.000` | **pass** — 54 KB transferred, digests matched, one capture manifest | **pass** — only the two selected files were captured; the neighbour sharing an edge piece was not | **verified** (3/3 runs) |
+| 2 | v1, same fixture | qBittorrent holds only `b.bin` (others skipped by file priority) → Tansu fetches `b.bin` | n/a | n/a | n/a | **unsupported** | **blocked, measured**: qBittorrent reports `stalledDL progress=0.333 amount_left=32768` and never completes, because pieces 0 and 2 also cover `a.bin` and `c.bin`. A peer that stores a subset of a ragged layout cannot serve a file selection. |
+| 3 | v1 | Tansu seeds (`--discovery direct`, `--seed`) → qBittorrent downloads via a magnet carrying a BEP 9 `x.pe` peer hint | n/a | not reached | not reached | not reached | **blocked**: on the host network namespace qBittorrent's second start exits with `LocalPeer: failed to connect to server.` before the WebUI binds. Never exercised. |
 | 4 | v2-only, hybrid (BEP 52) | any | n/a | not tested | not tested | not tested | **unsupported by the lab**: there is no independent v2 generator installed here, and the one foreign fixture the repository keeps (`testdata/hybrid-torrenttools.torrent`) is not pad-aligned, so the pinned library rejects it at verification. Inspect-only coverage for it is in `v2_test.go`. |
 | 5 | BEP 47 padding | any | n/a | not tested | not tested | not tested | **unsupported**: no cross-client padding exercise. Padding is covered hermetically by the adapter's own tests. |
 | 6 | encrypted (MSE) peer wire | any | n/a | n/a | not tested | n/a | **unsupported**: the lab pins `Session\Encryption=2` (plaintext) so a handshake failure is attributable. Peer-wire interop over obfuscated headers is therefore unproven. |
@@ -100,7 +100,7 @@ After the change, row 1 went from 1/3 to 3/3.
 ## Running it
 
 ```bash
-PROVENANCE_TEST_BITTORRENT_CROSSCLIENT=1 \
+TANSU_TEST_BITTORRENT_CROSSCLIENT=1 \
   go test ./internal/transfer/bittorrent/ -run 'TestCrossClient' -count=1 -v
 ```
 

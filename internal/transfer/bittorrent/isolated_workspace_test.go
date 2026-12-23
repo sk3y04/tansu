@@ -1,7 +1,7 @@
 package bittorrent
 
 // Isolated workspaces: acceptance tests for BT-05. A workspace is one job's own
-// provenance root (see workspace.go), keyed by the full canonical identity, with
+// tansu root (see workspace.go), keyed by the full canonical identity, with
 // its own payload, completion database, records, lock and capture namespace.
 // Everything here uses real sessions and real transfers over loopback.
 
@@ -178,7 +178,7 @@ func TestIsolatedTwoConcurrentJobsSameName(t *testing.T) {
 		}
 	}
 	// Nothing leaked into the legacy layout of the root.
-	for _, name := range []string{"fixture", ".provenance/torrent/bt-" + seedA.infohash() + ".job.json"} {
+	for _, name := range []string{"fixture", ".tansu/torrent/bt-" + seedA.infohash() + ".job.json"} {
 		if _, serr := os.Stat(filepath.Join(root, filepath.FromSlash(name))); serr == nil {
 			t.Errorf("isolated job wrote legacy path %s", name)
 		}
@@ -515,7 +515,7 @@ func workspaceTree(t *testing.T, root string) string {
 }
 
 // TestIsolatedCaptureIsReadableByExistingReaders: the workspace is a
-// self-contained provenance root, so the readers that already exist find it when
+// self-contained tansu root, so the readers that already exist find it when
 // pointed at it — no new index and no mirrored manifests.
 func TestIsolatedCaptureIsReadableByExistingReaders(t *testing.T) {
 	files := map[string][]byte{"a.bin": patterned(30000, 113)}
@@ -526,7 +526,7 @@ func TestIsolatedCaptureIsReadableByExistingReaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchIsolated: %v", err)
 	}
-	if !strings.HasPrefix(captured.ManifestPath, ".provenance/runs/") {
+	if !strings.HasPrefix(captured.ManifestPath, ".tansu/runs/") {
 		t.Errorf("manifest path %q is not workspace-relative", captured.ManifestPath)
 	}
 	if !filepath.IsAbs(captured.StagingDir) {
@@ -548,7 +548,7 @@ func TestIsolatedCaptureIsReadableByExistingReaders(t *testing.T) {
 	if got := len(captureManifests(t, captured.StagingDir)); got != 1 {
 		t.Errorf("%d runs in the workspace capture namespace, want 1", got)
 	}
-	entries, err := os.ReadDir(filepath.Join(captured.StagingDir, ".provenance", "items"))
+	entries, err := os.ReadDir(filepath.Join(captured.StagingDir, ".tansu", "items"))
 	if err != nil || len(entries) != 1 {
 		t.Errorf("items = %v (%v), want exactly 1", entries, err)
 	}

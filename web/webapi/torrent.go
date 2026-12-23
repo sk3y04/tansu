@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // Torrent queue domain logic lives in internal/app; this file adapts HTTP
@@ -37,7 +37,7 @@ func (s *Server) handleInspectTorrent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer func() { _ = fh.Close() }()
-		tmp, err := os.CreateTemp("", "provenance-inspect-*.torrent")
+		tmp, err := os.CreateTemp("", "tansu-inspect-*.torrent")
 		if err != nil {
 			writeError(w, app.NewError(CodeInternal, "create temp: "+err.Error()))
 			return

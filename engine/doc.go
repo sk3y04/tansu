@@ -1,4 +1,4 @@
-// Package engine is the stable, importable facade over the provenance engine.
+// Package engine is the stable, importable facade over the tansu.
 //
 // It exposes a deliberately small API for resolving and downloading supported
 // public sources without any CLI or terminal dependency. The CLI and TUI are
@@ -60,7 +60,7 @@
 //
 // Config.WorkDir is engine-owned scratch while an operation runs. Download
 // reports every regular file written underneath it (except its own
-// `_provenance_cache` and `.provenance` bookkeeping directories, and in-progress
+// `_tansu_cache` and `.tansu` bookkeeping directories, and in-progress
 // `.part` files) as an Artifact. Paths are absolute and owned by the caller
 // after the call returns; a hosted caller should upload then delete them and
 // use a fresh WorkDir per operation to avoid mixing concurrent jobs.

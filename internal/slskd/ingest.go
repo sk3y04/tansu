@@ -23,9 +23,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // Ingestor imports completed downloads.
@@ -68,7 +68,7 @@ func (i *Ingestor) Ingest(ctx context.Context, job Job) (Job, error) {
 		now = func() time.Time { return time.Now().UTC() }
 	}
 	if strings.TrimSpace(i.Mount) == "" {
-		return job, errors.New("provenance download mount is not configured")
+		return job, errors.New("tansu download mount is not configured")
 	}
 	if job.DestinationSubdir == "" {
 		return job, errors.New("job has no destination subdirectory")

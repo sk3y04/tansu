@@ -13,11 +13,11 @@ demonstrate.
 | Payload | `<root>/<info.Name>/…` | the torrent's display name | any two torrents with the same name in one root |
 | Piece completion DB | `<root>/.torrent.db` | one bolt/sqlite DB per root | every torrent the root's client has ever added |
 | Part files | `<root>/<info.Name>/<path>.part` | library internal | same as payload |
-| Persisted metainfo | `<root>/.provenance/torrent/<hash>.torrent` | full v1 (or v2) hash | one job |
-| Job record | `<root>/.provenance/torrent/<jobID>.job.json` | job id (`bt-<40hex>`, `bt2-<64hex>`) | one job |
-| Staging lock | `<root>/.provenance/torrent/staging.lock` | the root | every writer, by design |
-| Capture items | `<root>/.provenance/items/<id>.json` | `<infohash>:<staging-relative path>` | one file |
-| Run manifest | `<root>/.provenance/runs/<ts>.json` | **second granularity timestamp** | every capture in that second |
+| Persisted metainfo | `<root>/.tansu/torrent/<hash>.torrent` | full v1 (or v2) hash | one job |
+| Job record | `<root>/.tansu/torrent/<jobID>.job.json` | job id (`bt-<40hex>`, `bt2-<64hex>`) | one job |
+| Staging lock | `<root>/.tansu/torrent/staging.lock` | the root | every writer, by design |
+| Capture items | `<root>/.tansu/items/<id>.json` | `<infohash>:<staging-relative path>` | one file |
+| Run manifest | `<root>/.tansu/runs/<ts>.json` | **second granularity timestamp** | every capture in that second |
 
 Two facts fall out of the table: everything that is *not* identity-keyed is
 root-scoped (payload directory, piece DB, run manifest name), and the only thing
@@ -58,20 +58,20 @@ Implemented in `internal/transfer/bittorrent/workspace.go`. The baseline above i
 unchanged: legacy jobs keep it exactly.
 
 ```
-<root>/.provenance/torrent/jobs/<jobID>/          session root == library DataDir
+<root>/.tansu/torrent/jobs/<jobID>/          session root == library DataDir
     <torrent name>/<path>                          payload and .part files
-    .provenance/completion/.torrent.db             piece completion, job-scoped
-    .provenance/torrent/<hash>.torrent             exact metainfo, 0600
-    .provenance/torrent/<jobID>.job.json           job record
-    .provenance/torrent/staging.lock               workspace ownership
-    .provenance/items/<identity>_<path>.json       capture items
-    .provenance/runs/<ts>.json                     published run (commit point)
+    .tansu/completion/.torrent.db             piece completion, job-scoped
+    .tansu/torrent/<hash>.torrent             exact metainfo, 0600
+    .tansu/torrent/<jobID>.job.json           job record
+    .tansu/torrent/staging.lock               workspace ownership
+    .tansu/items/<identity>_<path>.json       capture items
+    .tansu/runs/<ts>.json                     published run (commit point)
 ```
 
 A real one, from `TestIsolatedCaptureIsReadableByExistingReaders`:
 
 ```
-.provenance/
+.tansu/
   completion/.torrent.db                                 12288 bytes
   items/9af1d6c1..._fixture_a.bin.json                     723 bytes
   runs/2026-11-19T014306Z.json                            1558 bytes
@@ -91,7 +91,7 @@ Two properties keep this small instead of introducing a second path scheme:
 - The payload base and the completion database are settable independently of
   `DataDir`: `storage.NewFileOpts(storage.NewFileClientOpts{ClientBaseDir,
   PieceCompletion})`, with the completion database built by
-  `NewDefaultPieceCompletionForDir` on `.provenance/completion`. `DataDir` stays
+  `NewDefaultPieceCompletionForDir` on `.tansu/completion`. `DataDir` stays
   the workspace so the library writes `<ws>/<name>/...` exactly as it writes
   `<root>/<name>/...` for a legacy job, and the database stays out of the payload
   namespace. The session closes that storage itself, after the client stops,
@@ -101,7 +101,7 @@ Two properties keep this small instead of introducing a second path scheme:
 
 | What | Legacy | Isolated |
 |------|--------|----------|
-| Lock | `<root>/.provenance/torrent/staging.lock` | `<ws>/.provenance/torrent/staging.lock` |
+| Lock | `<root>/.tansu/torrent/staging.lock` | `<ws>/.tansu/torrent/staging.lock` |
 | Writers admitted | one per root | one per workspace |
 | Root-level writes | all of them | none; the root's record directory is only read |
 
@@ -114,10 +114,10 @@ a complete old or new record.
 ## How a capture is found, and what readers see
 
 - `Capture.StagingDir` is the workspace; `Capture.ManifestPath` is
-  **workspace-relative** (`.provenance/runs/<ts>.json`). No raw path string
+  **workspace-relative** (`.tansu/runs/<ts>.json`). No raw path string
   crosses a workspace boundary.
 - Existing readers work when pointed at the workspace, because a workspace is a
-  complete provenance root: `torrent status -o <ws>` lists its one job,
+  complete tansu root: `torrent status -o <ws>` lists its one job,
   `manifest verify <ws>` and `archive import <ws>` read its runs. Nothing is
   mirrored into the root, and no shared mutable index exists.
 - Pointed at the **root**, `torrent status` and `archive import` see only legacy
@@ -150,10 +150,10 @@ before any workspace exists.
 
 - Full v1/v2 identities, the canonical hybrid mapping, v1 capture keys, the
   capture item and run manifest formats, and the archive handoff. `archive
-  import` reads `<root>/.provenance/runs/*.json`; a new writer that moves those
+  import` reads `<root>/.tansu/runs/*.json`; a new writer that moves those
   files breaks the vault path.
 - Legacy roots stay readable: payload at `<root>/<name>`, DB at `<root>/.torrent.db`,
-  records at `.provenance/torrent/*.job.json`. Any migration is versioned,
+  records at `.tansu/torrent/*.job.json`. Any migration is versioned,
   dry-runnable, crash-safe and reversible, and moves no live seed data.
 
 ## Test plan for the implementation ticket
@@ -175,7 +175,7 @@ crash between move and record update, and a rollback.
    (`OpenIsolated`, `FetchIsolated`) uses workspaces: no migration, no fallback,
    no relocation.
 3. **Run manifests keep their name and format** (`<ts>.json` in the workspace's
-   `.provenance/runs/`), so nothing that reads them changes.
+   `.tansu/runs/`), so nothing that reads them changes.
 
 ## Evidence
 

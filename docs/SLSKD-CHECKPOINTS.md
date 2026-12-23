@@ -79,7 +79,7 @@ failing gate, and each fixed with a regression that was **watched fail first**:
 | 7 | `manifest.RunPath` is second-granular: two jobs finishing in one second overwrote a capture | `TestIngestTwoJobsInOneSecondKeepBothCaptures` | `1 run manifests for two jobs … want 2` |
 | 8 | Re-adding a shrunk folder kept links for deleted files, so slskd kept advertising them | `TestShareAddPrunesLinksForRemovedFiles` | `a link for a deleted source file survived the re-add` |
 | 9 | `QueuePosition` decoded a `position` field; the endpoint returns the updated Transfer, so the place was always `0` | `TestQueuePositionUsesTheTransferShape` | `an absent placeInQueue reported as known: &{Position:0 Known:true …}` |
-| 10 | An unknown job or share id surfaced the record path (`open …/jobs/prov-….json: no such file or directory`) and triggered the media "deleted or unavailable" hint | `TestStoreMissesReadAsNotFound` | `error: open /…/.provenance/slskd/jobs/prov-0000000000000000.json: no such file or directory` |
+| 10 | An unknown job or share id surfaced the record path (`open …/jobs/prov-….json: no such file or directory`) and triggered the media "deleted or unavailable" hint | `TestStoreMissesReadAsNotFound` | `error: open /…/.tansu/slskd/jobs/prov-0000000000000000.json: no such file or directory` |
 
 Two assertions were added on code paths that were already correct, so they were
 proven live by mutating the code and watching them fail:
@@ -113,14 +113,14 @@ exported helpers (`SortedNames`, `PeerUsernames`, `Item.Succeeded`) were removed
 | `go test -race ./...` at `eea0aba` | `EXIT=0` (whole repo; run twice, both green) |
 | `go test -race ./...` at `06a9e48` | `EXIT=0` |
 | `go test -race ./...` at `9e0ff4b` | `EXIT=0` |
-| `go test -race ./internal/slskd/ ./cmd/provenance/` | ok / ok |
+| `go test -race ./internal/slskd/ ./cmd/tansu/` | ok / ok |
 | `go vet ./...` | clean |
 | `gofmt -l .` | empty |
 | `golangci-lint run ./...` | `0 issues` |
 | `go mod tidy -diff` | empty (the CI gate that `make test` does not cover) |
-| `make build` | `./provenance` produced |
+| `make build` | `./tansu` produced |
 
-**Test count:** 132 tests in `internal/slskd`, 13 in the `provenance soulseek` CLI
+**Test count:** 132 tests in `internal/slskd`, 13 in the `tansu soulseek` CLI
 files. The M2 exit gate is `TestEndToEndSearchEnqueuePollIngest`: search → enqueue →
 poll → file on disk → verified capture, all through the public API.
 
@@ -132,7 +132,7 @@ poll → file on disk → verified capture, all through the public API.
 | `soulseek health` (no Soulseek credentials) | `SOULSEEK_DISCONNECTED`, version `0.26.0.0`, update to `0.26.2` reported |
 | `soulseek health` (logged in) | `HEALTHY`, exit 0 |
 | `soulseek search "beethoven symphony flac" --limit 5` | `1418 files, 66 locked, 5 folders (3.1s)`, ranked with slot/speed/queue |
-| `soulseek shares status` | `Provenance  /shared  5 file(s)  remote=Provenance` (the `local` map key is not mistaken for an alias) |
+| `soulseek shares status` | `Tansu  /shared  5 file(s)  remote=Tansu` (the `local` map key is not mistaken for an alias) |
 | `soulseek shares files` | 5 paginated entries, Windows separators normalised |
 | `soulseek shares preview <dir>` | `files: 4 … excluded: 1 symlinks: 1` — the planted symlink was counted, not offered |
 | `soulseek uploads list` / `jobs` | `active=0 queued=0 …` / `no jobs` |
@@ -165,10 +165,10 @@ poll → file on disk → verified capture, all through the public API.
   every claim about a live transfer's on-disk result stays unproven.
 - **No web UI, no HTTP API, no TUI view.** This repository has no server and no
   browser surface; the private product repository owns those per `AGENTS.md`. The
-  integration is reachable through `provenance soulseek …` only. The ADR records the
+  integration is reachable through `tansu soulseek …` only. The ADR records the
   divergence; the TUI view set is planned and **not shipped**.
 - **No database.** Jobs and share rules are versioned JSON records (`0600`, atomic
-  rename, `filelock`) under `<root>/.provenance/slskd/`, following `torrentqueue`.
+  rename, `filelock`) under `<root>/.tansu/slskd/`, following `torrentqueue`.
   One process is the writer; two concurrent processes serialise rather than merge.
 - **Shares are hardlinks only.** Cross-device materialisation fails fast by design;
   there is no copy-export fallback.
@@ -208,8 +208,8 @@ package entry.
 | `go vet ./...` | clean |
 | `golangci-lint run ./...` | `0 issues` |
 | `go mod tidy -diff` | empty |
-| `make test` (`go test -race ./...`) | EXIT=0; `internal/slskd` 3.5s, `cmd/provenance` 3.3s, `torrentqueue` 105.9s, `bittorrent` 77.0s |
-| unstamped `go build` + `--version` | `provenance version 0.10.0` |
+| `make test` (`go test -race ./...`) | EXIT=0; `internal/slskd` 3.5s, `cmd/tansu` 3.3s, `torrentqueue` 105.9s, `bittorrent` 77.0s |
+| unstamped `go build` + `--version` | `tansu version 0.10.0` |
 | `make build` | produced; stamps `git describe` (`0.9.0-11-gd34e326-dirty` until the tag exists) |
 | `make engine-example` | ok |
 | `make release-dry-run` | six platforms + `dist/checksums.txt` |
@@ -228,10 +228,10 @@ peer download.
 ```bash
 git switch master
 make all                      # vet + lint + test + build + engine-example
-go test -race -count=1 ./internal/slskd/ ./cmd/provenance/
-provenance soulseek settings set --base-url http://127.0.0.1:5030 --api-key <k> \
+go test -race -count=1 ./internal/slskd/ ./cmd/tansu/
+tansu soulseek settings set --base-url http://127.0.0.1:5030 --api-key <k> \
   --slskd-downloads-root /downloads --downloads-mount /srv/media/downloads --enable
-provenance soulseek health     # expect HEALTHY, or a state with a diagnostic
+tansu soulseek health     # expect HEALTHY, or a state with a diagnostic
 ```
 
 To close the biggest evidence gap: run one real download against a peer that offers

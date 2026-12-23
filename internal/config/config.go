@@ -2,7 +2,7 @@
 // the dispatcher, session, watch, and history packages.
 package config
 
-import "github.com/sk3y04/provenance-engine/internal/manifest"
+import "github.com/sk3y04/tansu/internal/manifest"
 
 // Config is the serializable download configuration shared across packages.
 type Config struct {
@@ -42,8 +42,8 @@ type Config struct {
 	RetryAttempts int `json:"retry_attempts,omitempty"`
 	// OnSuccess is an operator command run after each successfully dispatched
 	// URL (never for dry runs, never blocking the run's outcome). It executes
-	// through the system shell with PROVENANCE_URL, PROVENANCE_OUTPUT_DIR and
-	// PROVENANCE_SITE added to the environment.
+	// through the system shell with TANSU_URL, TANSU_OUTPUT_DIR and
+	// TANSU_SITE added to the environment.
 	OnSuccess string `json:"on_success,omitempty"`
 }
 

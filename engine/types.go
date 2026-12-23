@@ -83,8 +83,8 @@ type Config struct {
 
 	// OnSuccess is an operator command run after each successfully dispatched
 	// operation (never for dry runs, never blocking the operation's outcome).
-	// It executes through the system shell with PROVENANCE_URL,
-	// PROVENANCE_OUTPUT_DIR and PROVENANCE_SITE added to the environment.
+	// It executes through the system shell with TANSU_URL,
+	// TANSU_OUTPUT_DIR and TANSU_SITE added to the environment.
 	OnSuccess string
 
 	// AutoInstall permits a missing tool to be downloaded into the local cache.
@@ -101,7 +101,7 @@ type Config struct {
 	IsolatedWorkspace bool
 
 	// DisableHistory suppresses the CLI history entry a Download otherwise
-	// appends to ~/.cache/provenance/history.json (or PROVENANCE_HISTORY_FILE).
+	// appends to ~/.cache/tansu/history.json (or TANSU_HISTORY_FILE).
 	// The history file records the CLI user's own runs, so an embedded caller
 	// acting on that user's behalf (the desktop shell, a hosted worker) must set
 	// this rather than pollute it. The zero value keeps the documented CLI

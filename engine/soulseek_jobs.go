@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
 // A download job is durable: the record lives on disk, carries the peer, the
@@ -69,7 +69,7 @@ type SoulseekEnqueueRequest struct {
 // SoulseekEnqueue records a durable job and enqueues its transfers.
 //
 // The destination is not the caller's to choose: it is pinned to
-// "provenance/<job id>", so a job can never be steered outside the download root
+// "tansu/<job id>", so a job can never be steered outside the download root
 // and a restart can always find its own bytes.
 func SoulseekEnqueue(ctx context.Context, profile SoulseekProfile, req SoulseekEnqueueRequest) (SoulseekJob, error) {
 	jobRoot := strings.TrimSpace(req.JobRoot)
@@ -112,7 +112,7 @@ func SoulseekEnqueue(ctx context.Context, profile SoulseekProfile, req SoulseekE
 		batch = append(batch, slskd.EnqueueBatchItem{Filename: remote, Size: file.SizeBytes})
 	}
 
-	destination := "provenance/" + jobID
+	destination := "tansu/" + jobID
 	job, err := store.Create(slskd.Job{
 		ID:                jobID,
 		SearchID:          strings.TrimSpace(req.SearchID),

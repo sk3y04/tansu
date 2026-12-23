@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/redact"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/redact"
 )
 
 // legacyPrefixPattern matches the tool prefix used by historical CLI
@@ -31,7 +31,7 @@ var narrateMu sync.Mutex
 // narrate delivers one line of encode narration on exactly one transport.
 // When the operation's context carries an event sink, the structured event is
 // emitted and nothing is written to the terminal. Otherwise the legacy
-// [provenance] text is written to w byte-for-byte (a nil w silences it).
+// [tansu] text is written to w byte-for-byte (a nil w silences it).
 //
 // The legacy format must not carry a trailing newline; one is appended. When
 // fact is empty the event Detail is derived from the legacy line with its tool
@@ -85,6 +85,6 @@ func narrateSummary(ctx context.Context, total, succeeded, skipped, failed int, 
 	}
 	narrateMu.Lock()
 	defer narrateMu.Unlock()
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] done in %s — success: %d, skipped: %d, failed: %d, output: %s\n",
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] done in %s — success: %d, skipped: %d, failed: %d, output: %s\n",
 		durRound, succeeded, skipped, failed, outDir)
 }

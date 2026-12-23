@@ -1,4 +1,4 @@
-module github.com/sk3y04/provenance-engine
+module github.com/sk3y04/tansu
 
 go 1.27.5
 

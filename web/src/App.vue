@@ -83,7 +83,7 @@ async function bootShell(): Promise<void> {
   await refreshShellData();
   if (!serverConnected.value) {
     bootState.value = "error";
-    bootMessage.value = "Cannot reach the provenance server.";
+    bootMessage.value = "Cannot reach the tansu server.";
     return;
   }
   bootState.value = "ready";
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
               class="pe-brand-mark"
               aria-hidden="true"
             />
-            <span class="pe-brand">provenance-engine</span>
+            <span class="pe-brand">Tansu</span>
           </span>
           <span
             class="pe-tabular pe-brand-ver"

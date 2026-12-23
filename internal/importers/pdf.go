@@ -17,8 +17,8 @@ import (
 
 	"github.com/ledongthuc/pdf"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 // PDFOptions configures optional structured extraction. The zero value keeps
@@ -72,7 +72,7 @@ func ImportPDFWithOptions(ctx context.Context, vaultRoot, pdfPath, _ string, opt
 		return nil, fmt.Errorf("pdf not found: %s", pdfPath)
 	}
 
-	rev := newRevision(pdfPath, "provenance-import-pdf", "1.1")
+	rev := newRevision(pdfPath, "tansu-import-pdf", "1.1")
 
 	blobHash, byteSize, err := storeFile(bs, pdfPath)
 	if err != nil {
@@ -245,7 +245,7 @@ func runDoclingJSON(ctx context.Context, pdfPath string, opts PDFOptions) ([]byt
 	if timeout <= 0 {
 		timeout = DefaultDoclingTimeout
 	}
-	dir, err := os.MkdirTemp("", "provenance-docling-*")
+	dir, err := os.MkdirTemp("", "tansu-docling-*")
 	if err != nil {
 		return nil, fmt.Errorf("create docling output dir: %w", err)
 	}
@@ -290,7 +290,7 @@ func runDoclingJSON(ctx context.Context, pdfPath string, opts PDFOptions) ([]byt
 	return raw, nil
 }
 
-// parseDoclingJSON accepts the fields Docling uses for page text and provenance
+// parseDoclingJSON accepts the fields Docling uses for page text and tansu
 // (page_no, prov/bbox, pages/size/label) while ignoring unknown structure. The
 // exact JSON is preserved separately, so a richer schema can be indexed later
 // without re-running the parser.
@@ -421,7 +421,7 @@ func normalizeBBox(bbox map[string]any, page doclingPage) *archive.Rect {
 }
 
 func storeDerivation(bs *blobstore.Store, data []byte, name string) (string, int64, error) {
-	dir, err := os.MkdirTemp("", "provenance-derivation-*")
+	dir, err := os.MkdirTemp("", "tansu-derivation-*")
 	if err != nil {
 		return "", 0, fmt.Errorf("create derivation dir: %w", err)
 	}

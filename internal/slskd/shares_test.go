@@ -276,7 +276,7 @@ func TestShareBrowsePaginatesLargeCatalogs(t *testing.T) {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/api/v0/shares/contents") {
-			writeJSON(w, 200, []any{map[string]any{"name": `Provenance\Album`, "fileCount": total, "files": files}})
+			writeJSON(w, 200, []any{map[string]any{"name": `Tansu\Album`, "fileCount": total, "files": files}})
 			return
 		}
 		http.NotFound(w, r)
@@ -331,7 +331,7 @@ func TestShareMisconfigurationWarning(t *testing.T) {
 func TestShareStatusFlattensAliasMap(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/api/v0/shares") {
-			_, _ = w.Write([]byte(`{"local":[{"id":"X","alias":"Provenance","isExcluded":false,"localPath":"/shared","raw":"[Provenance]/shared","remotePath":"Provenance","directories":1,"files":5}]}`))
+			_, _ = w.Write([]byte(`{"local":[{"id":"X","alias":"Tansu","isExcluded":false,"localPath":"/shared","raw":"[Tansu]/shared","remotePath":"Tansu","directories":1,"files":5}]}`))
 			return
 		}
 		http.NotFound(w, r)
@@ -343,7 +343,7 @@ func TestShareStatusFlattensAliasMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(statuses) != 1 || statuses[0].Alias != "Provenance" || statuses[0].Files != 5 {
+	if len(statuses) != 1 || statuses[0].Alias != "Tansu" || statuses[0].Files != 5 {
 		t.Fatalf("status = %+v", statuses)
 	}
 }

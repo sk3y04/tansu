@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 func TestSinkRendering(t *testing.T) {
@@ -24,11 +24,11 @@ func TestSinkRendering(t *testing.T) {
 		Discovered: 3, Succeeded: 1, Failed: 1, Skipped: 1,
 	}})
 
-	want := "[provenance] resolving: u1\n" +
-		"[provenance] WARNING: ffmpeg not found\n" +
-		"[provenance] retry 2 for u1\n" +
-		"[provenance] OK: u1\n" +
-		"[provenance] FAILED u2: boom\n" +
+	want := "[tansu] resolving: u1\n" +
+		"[tansu] WARNING: ffmpeg not found\n" +
+		"[tansu] retry 2 for u1\n" +
+		"[tansu] OK: u1\n" +
+		"[tansu] FAILED u2: boom\n" +
 		"\ndiscovered: 3\n" +
 		"downloaded: 1\n" +
 		"skipped:    1\n" +

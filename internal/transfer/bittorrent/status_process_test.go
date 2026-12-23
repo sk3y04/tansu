@@ -26,23 +26,23 @@ var (
 	cliBuildErr  error
 )
 
-// provenanceBin builds ./cmd/provenance once per test binary. Building the real
+// tansuBin builds ./cmd/tansu once per test binary. Building the real
 // command (rather than calling the package API) keeps the acceptance tests
 // honest about flags, exit codes and stdout/stderr separation.
-func provenanceBin(t *testing.T) string {
+func tansuBin(t *testing.T) string {
 	t.Helper()
 	cliBuildOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "provenance-cli-")
+		dir, err := os.MkdirTemp("", "tansu-cli-")
 		if err != nil {
 			cliBuildErr = err
 			return
 		}
 		cliBuildDir = dir
-		out := filepath.Join(dir, "provenance")
+		out := filepath.Join(dir, "tansu")
 		if runtime.GOOS == "windows" {
 			out += ".exe"
 		}
-		cmd := exec.Command("go", "build", "-o", out, "./cmd/provenance")
+		cmd := exec.Command("go", "build", "-o", out, "./cmd/tansu")
 		cmd.Dir = filepath.Join("..", "..", "..")
 		if b, err := cmd.CombinedOutput(); err != nil {
 			cliBuildErr = fmt.Errorf("%v\n%s", err, b)
@@ -51,14 +51,14 @@ func provenanceBin(t *testing.T) string {
 		cliBuildPath = out
 	})
 	if cliBuildErr != nil {
-		t.Fatalf("build provenance CLI: %v", cliBuildErr)
+		t.Fatalf("build tansu CLI: %v", cliBuildErr)
 	}
 	return cliBuildPath
 }
 
 func runCLIStatus(t *testing.T, args ...string) (stdout, stderr string, code int, elapsed time.Duration) {
 	t.Helper()
-	bin := provenanceBin(t)
+	bin := tansuBin(t)
 	cmd := exec.Command(bin, append([]string{"torrent", "status"}, args...)...)
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out

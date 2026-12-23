@@ -57,16 +57,16 @@ func TestRecoveryUpdatesJobsSlskdStillKnows(t *testing.T) {
 }
 
 // TestRecoveryAdoptsFilesOnDisk covers the retention-eviction case: the transfer
-// record is gone, but the bytes arrived while Provenance was down.
+// record is gone, but the bytes arrived while Tansu was down.
 func TestRecoveryAdoptsFilesOnDisk(t *testing.T) {
 	rec, store, mount := recoveryFixture(t, nil)
 	job := Job{ID: "prov-bbbbbbbbbbbbbbbb", Peer: "peer1", Status: JobInProgress,
-		DestinationSubdir: "provenance/prov-bbbbbbbbbbbbbbbb",
+		DestinationSubdir: "tansu/prov-bbbbbbbbbbbbbbbb",
 		Items:             []Item{{RemoteFilename: `music\a.flac`, Size: 10}}}
 	if _, err := store.Create(job); err != nil {
 		t.Fatal(err)
 	}
-	dest := filepath.Join(mount, "provenance", job.ID)
+	dest := filepath.Join(mount, "tansu", job.ID)
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestRecoveryAdoptsFilesOnDisk(t *testing.T) {
 func TestRecoveryMarksVanishedJobInterrupted(t *testing.T) {
 	rec, store, _ := recoveryFixture(t, nil)
 	job := Job{ID: "prov-cccccccccccccccc", Peer: "peer1", Status: JobInProgress,
-		DestinationSubdir: "provenance/prov-cccccccccccccccc",
+		DestinationSubdir: "tansu/prov-cccccccccccccccc",
 		Items:             []Item{{RemoteFilename: `music\a.flac`, Size: 10}}}
 	created, err := store.Create(job)
 	if err != nil {

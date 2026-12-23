@@ -1,6 +1,6 @@
-# Frontend Rules — Provenance Engine Web UI
+# Frontend Rules — Tansu Web UI
 
-All changes under `provenance-engine/web/` MUST conform to `provenance-engine/web/DESIGN.md` and the strict rules below.
+All changes under `tansu/web/` MUST conform to `tansu/web/DESIGN.md` and the strict rules below.
 
 ## 1. Visual Tokens & Palette
 - Default theme is **Matte Graphite** (`[data-theme="graphite"]`):

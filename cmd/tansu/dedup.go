@@ -14,7 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 func dedupCmd() *cobra.Command {
@@ -24,7 +24,7 @@ func dedupCmd() *cobra.Command {
 		Long: "Hashes every regular file under DIR and reports groups that share\n" +
 			"one content hash. With --delete, each group keeps its\n" +
 			"lexicographically first path and the duplicates are removed. The\n" +
-			".provenance bookkeeping directories are never scanned.",
+			".tansu bookkeeping directories are never scanned.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			root, rerr := filepath.Abs(args[0])
@@ -89,7 +89,7 @@ func scanDuplicateGroups(root string) ([]dupGroup, int64, error) {
 			return werr
 		}
 		if d.IsDir() {
-			if d.Name() == ".provenance" {
+			if d.Name() == ".tansu" {
 				return filepath.SkipDir
 			}
 			return nil

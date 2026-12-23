@@ -32,7 +32,7 @@ func TestSoulseekSharesAndUploadsCLI(t *testing.T) {
 		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/api/v0/shares"):
 			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(r.URL.Path, "/api/v0/shares/contents"):
-			_, _ = w.Write([]byte(`[{"name":"Provenance\\Album","fileCount":1,"files":[{"filename":"track.flac","size":5,"extension":"flac"}]}]`))
+			_, _ = w.Write([]byte(`[{"name":"Tansu\\Album","fileCount":1,"files":[{"filename":"track.flac","size":5,"extension":"flac"}]}]`))
 		case strings.HasSuffix(r.URL.Path, "/api/v0/shares"):
 			_, _ = w.Write([]byte(`{"local":[{"id":"X","alias":"Test","isExcluded":false,"localPath":"/shared","remotePath":"Test","directories":1,"files":1}]}`))
 		case strings.HasSuffix(r.URL.Path, "/api/v0/transfers/uploads"):
@@ -134,7 +134,7 @@ func TestSoulseekSharesRequireConfiguredRoot(t *testing.T) {
 // configuration, not only the file.
 func TestSoulseekSettingsEnableWithEnvKey(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("PROVENANCE_SLSKD_API_KEY", "env-only-key")
+	t.Setenv("TANSU_SLSKD_API_KEY", "env-only-key")
 	if _, err := runSoulseek(t, "settings", "set", "--enable", "--base-url", "http://127.0.0.1:5030"); err != nil {
 		t.Fatalf("enabling with an env-supplied key failed: %v", err)
 	}

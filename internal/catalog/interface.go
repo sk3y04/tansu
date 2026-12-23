@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 // Backend is the full persistence interface for archived revisions,

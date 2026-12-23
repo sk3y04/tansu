@@ -19,7 +19,7 @@ const deadURL = "https://example.invalid/x"
 // the zero value of Config.DisableHistory must keep writing.
 func TestFacadeDownloadWritesCLIHistoryByDefault(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", path)
+	t.Setenv("TANSU_HISTORY_FILE", path)
 
 	eng, err := New(Config{WorkDir: t.TempDir(), RetryAttempts: 1})
 	if err != nil {
@@ -43,7 +43,7 @@ func TestFacadeDownloadWritesCLIHistoryByDefault(t *testing.T) {
 // history file.
 func TestFacadeDisableHistoryLeavesHistoryFileUntouched(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", path)
+	t.Setenv("TANSU_HISTORY_FILE", path)
 
 	// Pre-seed the file through the default path so "untouched" means
 	// byte-identical rather than merely "not created".
@@ -78,7 +78,7 @@ func TestFacadeDisableHistoryLeavesHistoryFileUntouched(t *testing.T) {
 
 	// A path that did not exist before must not be created at all.
 	fresh := filepath.Join(t.TempDir(), "fresh.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", fresh)
+	t.Setenv("TANSU_HISTORY_FILE", fresh)
 	if _, err := silent.Download(context.Background(), DownloadRequest{URL: "https://example.invalid/z"}, NopSink()); err == nil {
 		t.Fatal("the dead fixture URL must fail; a run that did not execute proves nothing")
 	}

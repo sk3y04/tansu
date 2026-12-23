@@ -1,7 +1,7 @@
 # Engine API
 
-[`github.com/sk3y04/provenance-engine/engine`](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine)
-is the stable, importable facade over the provenance engine. It exists so a
+[`github.com/sk3y04/tansu/engine`](https://pkg.go.dev/github.com/sk3y04/tansu/engine)
+is the stable, importable facade over the tansu. It exists so a
 server-side worker (or any Go program) can resolve and download supported public
 sources **in-process** without invoking the CLI, initializing the TUI, or
 touching a terminal.
@@ -29,10 +29,10 @@ them.
 
 ## CLI consumption
 
-The public CLI is a consumer of this facade: a plain `provenance grab` (http(s)
+The public CLI is a consumer of this facade: a plain `tansu grab` (http(s)
 or X/Twitter hashtag sources, without `--dry-run`, `--filename-template`,
 `--batch`, or `--session`) calls `Engine.Download` via
-`cmd/provenance/engine_adapter.go` and renders its structured events to stderr
+`cmd/tansu/engine_adapter.go` and renders its structured events to stderr
 with a typed summary. Options the facade intentionally omits, and the richer
 `scan` manifest/JSON contract, remain on the legacy internal path. See
 [`ENGINE_REFACTOR.md`](ENGINE_REFACTOR.md) for the transitional boundary.
@@ -41,7 +41,7 @@ with a typed summary. Options the facade intentionally omits, and the richer
 
 ```go
 eng, err := engine.New(engine.Config{
-    WorkDir:     "/var/lib/provenance/jobs/42",
+    WorkDir:     "/var/lib/tansu/jobs/42",
     Quality:     "720",
     Concurrency: 2,
     MaxItems:    50,
@@ -88,8 +88,8 @@ absolute `scheme://host[:port]` URL, routes downloads through that proxy, and
 lifts private-network guards because an explicit proxy is operator intent.
 `RetryAttempts` must not be negative; zero keeps the product default (three
 attempts for transient failures), one disables retrying. Setting `OnSuccess`
-runs a shell command after a successful operation with `PROVENANCE_URL`,
-`PROVENANCE_OUTPUT_DIR`, and `PROVENANCE_SITE` in the environment.
+runs a shell command after a successful operation with `TANSU_URL`,
+`TANSU_OUTPUT_DIR`, and `TANSU_SITE` in the environment.
 
 The facade deliberately does **not** expose raw yt-dlp arguments, output
 templates, or arbitrary headers.
@@ -154,7 +154,7 @@ nested extractor helpers emit without a sink parameter in every signature.
 `Download` reports only the files **created by that operation** as an `Artifact`.
 The operation records what already existed before it started, so a reused work
 directory can never leak another job's artifacts. Engine bookkeeping directories
-(`_provenance_cache`, `.provenance`) and in-progress `.part`/`.ytdl` files are
+(`_tansu_cache`, `.tansu`) and in-progress `.part`/`.ytdl` files are
 never reported. `Path` is absolute;
 `SHA256`, `Size`, and `MIMEType` are computed for the caller. The caller owns
 the files after the call returns (typically: upload, then delete).
@@ -186,11 +186,11 @@ filesystem, so a health check has no side effects. Auto-install happens only whe
 ## Verifying the public surface
 
 ```bash
-go doc github.com/sk3y04/provenance-engine/engine
+go doc github.com/sk3y04/tansu/engine
 make check            # formatting, vet, lint, and race tests
 make engine-example   # compiles a standalone external-consumer module
 ```
 
 The generated reference is published at
-<https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine>; pkg.go.dev
+<https://pkg.go.dev/github.com/sk3y04/tansu/engine>; pkg.go.dev
 updates after a tagged release is pushed.

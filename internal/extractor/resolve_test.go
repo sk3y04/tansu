@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/resolve"
+	"github.com/sk3y04/tansu/internal/resolve"
 )
 
 func TestYtdlpInfoToSource(t *testing.T) {

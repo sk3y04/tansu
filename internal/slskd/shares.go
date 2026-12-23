@@ -3,7 +3,7 @@ package slskd
 // Curated share management.
 //
 // slskd has no REST CRUD for share paths: shares live in slskd.yml, discovered
-// on a scan. Provenance therefore materialises the content it is allowed to
+// on a scan. Tansu therefore materialises the content it is allowed to
 // share into one isolated staging root (mounted :ro into slskd) and only asks
 // slskd to rescan.
 //
@@ -26,12 +26,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 // ShareFormat identifies the share-rule record.
-const ShareFormat = "provenance/slskd-share+1"
+const ShareFormat = "tansu/slskd-share+1"
 
 // DefaultDenyPatterns is the hardened denylist applied before anything is linked
 // into the share root. It is deliberately broad: sharing a private key, a
@@ -75,7 +75,7 @@ type ShareStore struct {
 	now  func() time.Time
 }
 
-const sharesDirName = ".provenance/slskd/shares"
+const sharesDirName = ".tansu/slskd/shares"
 
 // OpenShareStore opens (creating if needed) the share-rule store under root.
 func OpenShareStore(root string) (*ShareStore, error) {
@@ -95,7 +95,7 @@ func OpenShareStore(root string) (*ShareStore, error) {
 func (s *ShareStore) dir() string { return filepath.Join(s.root, filepath.FromSlash(sharesDirName)) }
 
 func (s *ShareStore) lock() (*filelock.Lock, error) {
-	path := filepath.Join(s.root, filepath.FromSlash(".provenance/slskd/shares.lock"))
+	path := filepath.Join(s.root, filepath.FromSlash(".tansu/slskd/shares.lock"))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -395,7 +395,7 @@ func (m *ShareManager) Add(ctx context.Context, source, alias string) (ShareRule
 			if isCrossDevice(err) {
 				return ShareRule{}, preview, fmt.Errorf(
 					"cannot hardlink %s into %s: the two paths are on different filesystems. "+
-						"Put the curated share root and the provenance media root on the same volume, or share from a path on the share root's volume",
+						"Put the curated share root and the tansu media root on the same volume, or share from a path on the share root's volume",
 					preview.SourcePath, root)
 			}
 			return ShareRule{}, preview, fmt.Errorf("link %s: %w", srcPath, err)

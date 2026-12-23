@@ -394,7 +394,7 @@ async function saveWatch(): Promise<void> {
         v-if="!results"
         icon="soulseek"
         title="Search Soulseek via slskd"
-        hint="Configure slskd in the right inspector and run a search above. Direct transfer enqueueing from search is currently available via the provenance soulseek CLI."
+        hint="Configure slskd in the right inspector and run a search above. Direct transfer enqueueing from search is currently available via the tansu soulseek CLI."
       />
       <PeEmpty
         v-else-if="filteredFiles.length === 0"

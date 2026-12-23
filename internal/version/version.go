@@ -1,4 +1,4 @@
-// Package version is the single source of truth for the provenance version
+// Package version is the single source of truth for the tansu version
 // stamped into the CLI, capture manifests, archive revisions and API responses.
 package version
 

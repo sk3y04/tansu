@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // Error codes are stable machine codes shared by every error response and by

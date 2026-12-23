@@ -127,7 +127,7 @@ func TestLiveSnapshotProgressCompatibility(t *testing.T) {
 	// An older endpoint omits the fields: they decode as absent, which is what the
 	// renderers treat as unknown.
 	var older LiveSnapshot
-	if err := json.Unmarshal([]byte(`{"format":"provenance/torrent-queue-live+1","attempts":[{"entry_id":"e1","kind":"download","phase":"running"}]}`), &older); err != nil {
+	if err := json.Unmarshal([]byte(`{"format":"tansu/torrent-queue-live+1","attempts":[{"entry_id":"e1","kind":"download","phase":"running"}]}`), &older); err != nil {
 		t.Fatalf("decode older snapshot: %v", err)
 	}
 	if older.Attempts[0].SelectedBytes != nil || older.Attempts[0].ProgressRate != nil {

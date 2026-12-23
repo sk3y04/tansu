@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 // PruneRevisions removes the oldest revisions of a collection beyond keep and

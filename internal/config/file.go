@@ -19,15 +19,15 @@ import (
 const FlagConfigFileName = "config.json"
 
 // DefaultFlagConfigPath returns the XDG settings location for flag defaults:
-// $XDG_CONFIG_HOME/provenance/config.json, falling back to
-// ~/.config/provenance/config.json. When no home directory can be determined
+// $XDG_CONFIG_HOME/tansu/config.json, falling back to
+// ~/.config/tansu/config.json. When no home directory can be determined
 // it returns the bare file name, mirroring the TUI settings resolution.
 func DefaultFlagConfigPath() string {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "provenance", FlagConfigFileName)
+		return filepath.Join(xdg, "tansu", FlagConfigFileName)
 	}
 	if us, err := user.Current(); err == nil && us.HomeDir != "" {
-		return filepath.Join(us.HomeDir, ".config", "provenance", FlagConfigFileName)
+		return filepath.Join(us.HomeDir, ".config", "tansu", FlagConfigFileName)
 	}
 	return FlagConfigFileName
 }

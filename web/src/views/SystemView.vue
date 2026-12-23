@@ -72,7 +72,7 @@ const componentsTable = computed(() => {
   const doctorByName = new Map(checks.value.map((c) => [c.name, c]));
   const rows: { name: string; detail: string; status: string }[] = [
     {
-      name: "provenance-engine",
+      name: "tansu",
       detail: `${health.value?.listenAddr || "localhost:8791"} (${health.value?.version || "unknown"})`,
       status: health.value?.status === "ok" ? "ok" : "warning",
     },
@@ -210,7 +210,7 @@ function downloadDiagnostics(): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "provenance-diagnostics.json";
+  a.download = "tansu-diagnostics.json";
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -244,7 +244,7 @@ onMounted(() => {
       <button
         type="button"
         class="pe-btn-secondary pe-btn-sm"
-        title="Check for newer provenance-engine releases"
+        title="Check for newer tansu releases"
         :disabled="updateRunning"
         @click="runUpdateCheck"
       >

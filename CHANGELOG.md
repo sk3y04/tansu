@@ -2,7 +2,7 @@
 
 ### Added
 
-- **Self-hosted web UI — `provenance serve`.** A new command serves the REST
+- **Self-hosted web UI — `tansu serve`.** A new command serves the REST
   API, SSE event streams, and an embedded Vue 3 + TypeScript SPA from the same
   single static binary. The server drives the `package engine` facade
   in-process (it never shells out to the CLI), binds to loopback by default,
@@ -20,7 +20,7 @@
   extractors read, with write-only values (redacted on read); `serve` accepts
   `--cookies` so those endpoints can load a jar.
 - **Packaging.** A multi-stage Dockerfile (a node stage builds `web/dist`, the
-  Go workspace build embeds it), `deploy/docker-compose.yml` (provenance plus
+  Go workspace build embeds it), `deploy/docker-compose.yml` (tansu plus
   optional `postgres` and `slskd` profiles, healthchecks, resource limits),
   and systemd user + system units under `deploy/`.
 
@@ -35,7 +35,7 @@
 - **Versioned API prefix and daemon lifecycle.** The HTTP API moved to the
   canonical `/api/v1/...` prefix (the old `/v1` alias remains for
   compatibility), added lightweight `/healthz`, and `serve` now accepts
-  `--host`, `--port`, `--data-dir`, and `--state-dir` (with `PROVENANCE_*`
+  `--host`, `--port`, `--data-dir`, and `--state-dir` (with `TANSU_*`
   env vars) and drains HTTP/jobs/runners on `SIGINT`/`SIGTERM`.
 - **Application service boundary.** Domain operations for collections,
   watches, archive/vault, torrents, Soulseek, encode, cookies, files, settings,
@@ -107,7 +107,7 @@ documented-but-unregistered CLI flags, and lifts CI and release hygiene.
   and its tests pass unmodified apart from the key-message constructors.
 - **`vault backup` does the backup** — it only printed guidance before. It now
   writes a deterministic tar.gz of the vault (optional `DEST` argument or
-  `--output`), published atomically, with a `_provenance-backup.json` manifest
+  `--output`), published atomically, with a `_tansu-backup.json` manifest
   inside the archive and a self-containment guard.
 - **The TUI runner migrated onto `app.Download`** — the runner no longer
   reimplements the URL loop, summary and first-error semantics against the
@@ -169,7 +169,7 @@ documented-but-unregistered CLI flags, and lifts CI and release hygiene.
 - **`vault show`** required PostgreSQL while `cite`, `export` and `diff` worked
   offline; it now reads the filesystem revision first, like its siblings.
 - **`vault cite --format`** silently fell through to plain for unknown formats
-  and never handled the documented `provenance` format; it now validates, emits
+  and never handled the documented `tansu` format; it now validates, emits
   the URI form, and surfaces `ToJSON` errors.
 - **Windows test compilation.** The two `syscall.Stat_t`/`syscall.EXDEV` uses
   in tests moved into unix-only, build-tagged helpers with non-unix fallbacks.
@@ -185,22 +185,22 @@ documented-but-unregistered CLI flags, and lifts CI and release hygiene.
   `--write-subs`/`--sub-langs`), persisted in session/watch/collection configs;
   `--sub-langs auto` is the documented alias for yt-dlp's default selection.
 - **`--config` flag-defaults file** — JSON settings at
-  `$XDG_CONFIG_HOME/provenance/config.json` (override with `--config`) supply
+  `$XDG_CONFIG_HOME/tansu/config.json` (override with `--config`) supply
   defaults for any flag the command line did not set. Command line always wins;
   unknown keys are ignored; a rejected value warns; a missing default file is
   quiet while a missing explicit file errors.
 - **`--on-success` post-download hook** — a shell command run after each
-  successfully dispatched URL (never for dry runs), with `PROVENANCE_URL`,
-  `PROVENANCE_OUTPUT_DIR` and `PROVENANCE_SITE` in its environment. A failing
+  successfully dispatched URL (never for dry runs), with `TANSU_URL`,
+  `TANSU_OUTPUT_DIR` and `TANSU_SITE` in its environment. A failing
   hook warns and never fails the run. Persisted through configs, so watches and
   collections keep their hook.
-- **`provenance update-check`** — compares the installed version against the
+- **`tansu update-check`** — compares the installed version against the
   latest GitHub release with a semver-aware comparison (pre-releases included).
   Reports, never installs.
-- **`provenance dedup DIR [--delete]`** — reports byte-identical files under an
+- **`tansu dedup DIR [--delete]`** — reports byte-identical files under an
   output directory and optionally deletes duplicates, keeping the
   lexicographically first path of each group.
-- **`provenance cookies FILE`** — read-only inspection of a Netscape cookie
+- **`tansu cookies FILE`** — read-only inspection of a Netscape cookie
   export (totals, expired, expiring-within-window, domain spread) — the first
   useful check when a native extractor reports an auth failure. The extractors
   already reload the file per request, so nothing needed "refreshing".
@@ -224,10 +224,10 @@ documented-but-unregistered CLI flags, and lifts CI and release hygiene.
   exercised on every push), a coverage profile artifact plus job-summary total,
   a randomized test-order (`-shuffle=on`) job-step for order independence,
   a macOS/Windows test matrix, and `govulncheck` alongside Snyk.
-- **Release:** SLSA build-provenance attestations for the published binaries,
+- **Release:** SLSA build-tansu attestations for the published binaries,
   a CycloneDX SBOM (`dist/sbom.cdx.json`, generated with syft), keyless cosign
   signatures over every artifact (best effort — a Sigstore outage cannot block
-  a release), a container image at `ghcr.io/sk3y04/provenance-engine` (Dockerfile
+  a release), a container image at `ghcr.io/sk3y04/tansu` (Dockerfile
   in-repo; static binary, distro ffmpeg, yt-dlp auto-installs on first use), and
   release notes extracted from the matching `CHANGELOG.md` section instead of a
   one-line stub. The changelog is now `CHANGELOG.md` (renders on GitHub).
@@ -254,7 +254,7 @@ signature changes, so existing consumers compile unchanged.
 
 - **Facade callers can suppress the CLI history entry.**
   `engine.Config.DisableHistory` stops `Engine.Download` from appending to
-  `~/.cache/provenance/history.json` (or `PROVENANCE_HISTORY_FILE`). The zero
+  `~/.cache/tansu/history.json` (or `TANSU_HISTORY_FILE`). The zero
   value keeps the CLI behaviour, so an embedded caller — a desktop shell, a
   hosted worker — can perform real downloads without polluting the CLI user's own
   run history. It is deliberately separate from `DryRun`: a hosted run moves
@@ -262,7 +262,7 @@ signature changes, so existing consumers compile unchanged.
 
 - **BibTeX and CSL JSON export.** `vault export REVISION_ID --format
   bibtex|csl-json` writes bibliography records from the filesystem revision. The
-  citation key is the entity id; a separate pinned `provenance://…` field in each
+  citation key is the entity id; a separate pinned `tansu://…` field in each
   record keeps the audit link out of the key and out of chunk ids. CSL output also
   carries the archived SHA-256.
 
@@ -291,7 +291,7 @@ signature changes, so existing consumers compile unchanged.
   seen and result write failures are each tested at their boundary. Capture item
   IDs and paths are now unique per artifact and relative to the output directory.
 
-- **Bounded, redacted tool versions in `provenance doctor`.** Tool details show
+- **Bounded, redacted tool versions in `tansu doctor`.** Tool details show
   the resolved path and a short `--version` banner with a timeout; banner output
   is redacted, and an invalid database DSN never echoes its password.
 
@@ -344,8 +344,8 @@ with their evidence are recorded in `docs/SLSKD-CHECKPOINTS.md`.
 
 ### Added
 
-- **`provenance soulseek`** connects to an external `slskd >= 0.26.0` over HTTP
-  with an `X-API-Key` profile stored `0600` (or supplied by `PROVENANCE_SLSKD_*`
+- **`tansu soulseek`** connects to an external `slskd >= 0.26.0` over HTTP
+  with an `X-API-Key` profile stored `0600` (or supplied by `TANSU_SLSKD_*`
   environment variables) and never writes `slskd`'s configuration. See
   `docs/SOULSEEK.md`.
 
@@ -361,9 +361,9 @@ with their evidence are recorded in `docs/SLSKD-CHECKPOINTS.md`.
   adaptive polling, ranked `(peer, folder)` groups, and a deferred `DELETE`
   after a settle grace (`#1819`).
 
-- **Durable download jobs** under `<root>/.provenance/slskd/jobs/`: the record is
+- **Durable download jobs** under `<root>/.tansu/slskd/jobs/`: the record is
   written before the batch is posted, the batch pins `externalId` and
-  `provenance/<jobID>/`, >255-byte and traversing remote paths are refused before
+  `tansu/<jobID>/`, >255-byte and traversing remote paths are refused before
   the call (`#1818`), and a duplicate grab attaches to the existing job. A
   partial (`207`) batch marks each refused file with `slskd`'s reason, so the
   job settles instead of waiting for a transfer that will never exist.
@@ -373,7 +373,7 @@ with their evidence are recorded in `docs/SLSKD-CHECKPOINTS.md`.
   nothing polls out a 180-second stall.
 
 - **Import through the existing capture pipeline**: `manifest.CaptureItem` plus a
-  job-unique run manifest per job, Soulseek provenance in `raw_metadata`,
+  job-unique run manifest per job, Soulseek tansu in `raw_metadata`,
   containment checks, symlinks ignored, path-aware matching of `_{ticks}`
   collision renames so same-named files keep distinct capture identities, size
   and hash verified, and optional vault ingestion. A job imports only when every
@@ -421,7 +421,7 @@ system and the JSON stores.
 ### Added
 
 - **Durable torrent queue (`torrent queue`)**: `queue add SOURCE --select PATH`
-  records an entry under `<staging>/.provenance/torrent/queue/`; `queue start`,
+  records an entry under `<staging>/.tansu/torrent/queue/`; `queue start`,
   `queue pause` and `queue retry` write the entry's *desired* state instead of
   commanding a running process, so a request survives a restart and is honoured
   by the next `queue run`. One foreground runner owns the queue while it runs
@@ -431,7 +431,7 @@ system and the JSON stores.
   entries. See `docs/TORRENT.md` ("Durable queue").
 
 - **An attempt per isolated workspace**: every attempt downloads into its own
-  workspace under `.provenance/torrent/jobs/<jobID>/` and publishes into the
+  workspace under `.tansu/torrent/jobs/<jobID>/` and publishes into the
   job's payload only when it ends, so a killed attempt cannot leave a
   half-written job, two attempts never share a working directory, and a
   completed capture is committed once.
@@ -482,7 +482,7 @@ system and the JSON stores.
   published capture and archive artifacts untouched, so the job can still be
   inspected or re-added. Removal is refused while a runner owns the queue.
 
-- **Queue view in the TUI**: `provenance tui` lists the same entries with their
+- **Queue view in the TUI**: `tansu tui` lists the same entries with their
   recorded state, and start/pause/retry/seed write the same intents through the
   same store as the CLI. The view never launches a runner and holds no mutation
   socket; a successful action means the queue accepted the change, not that a
@@ -563,7 +563,7 @@ system and the JSON stores.
   cancellation. `-o` is no longer used by `inspect`; `--timeout` now bounds the
   metadata wait.
 
-- **`provenance torrent status` for humans and scripts**: lists the job records
+- **`tansu torrent status` for humans and scripts**: lists the job records
   in a staging root (sorted by job id) or shows one job by validated identity
   (`bt-<40 hex>` or the bare infohash, never treated as a path). `--json` emits
   the list as `{staging_root, jobs[], unreadable[]}` and a single job as one
@@ -592,7 +592,7 @@ system and the JSON stores.
   (path, length, SHA-256) as attested, without re-hashing anything.
 
 - **Exclusive staging ownership for torrent jobs**: a `bittorrent.Session` now
-  takes an exclusive lock on its staging root (`<root>/.provenance/torrent/
+  takes an exclusive lock on its staging root (`<root>/.tansu/torrent/
   staging.lock`) for its whole lifetime, enforced inside the backend so callers
   cannot bypass it by skipping the CLI. The scope is the root, not the infohash,
   because the root is what is actually shared: the piece-completion database,
@@ -612,7 +612,7 @@ system and the JSON stores.
   remaining reader-visibility gaps.
 
 - **Durable torrent jobs with an idempotent capture handoff**: each torrent job
-  now keeps a versioned record (`provenance/torrent-job+2`) with a stable job
+  now keeps a versioned record (`tansu/torrent-job+2`) with a stable job
   ID, backend, immutable selection, pointers into the torrent backend's own
   resume state (metainfo, data dir, part-file scheme) and three independently
   tracked states — payload readiness, capture completion and seeding. A verified
@@ -630,7 +630,7 @@ system and the JSON stores.
   archive schema change; plain `grab` and optional archiving are unchanged.
   See `docs/TORRENT.md` for the state model and the remaining crash windows.
 
-- **Selective BitTorrent fetch (`provenance torrent`)**: new
+- **Selective BitTorrent fetch (`tansu torrent`)**: new
   `internal/transfer/bittorrent` adapter around `github.com/anacrolix/torrent`
   pinned at `v1.62.0` (MPL-2.0; chosen because it is the first stable tag with
   the bencode depth-limit fix for GHSA-2wrx-84qj-4pcg). `torrent inspect` lists
@@ -650,27 +650,27 @@ system and the JSON stores.
   `summary` carrying the ok/failed/skipped tallies, and the dry-run command
   echo — emitted as structured `event.Event`s on an `event.Sink` with nothing
   written to the terminal when one is supplied. The CLI passes no sink, so
-  `provenance encode` output is byte-for-byte unchanged; a TUI or worker
+  `tansu encode` output is byte-for-byte unchanged; a TUI or worker
   transport can now consume encode progress like every other operation.
 
-- **Run history on the CLI (`provenance history`)**: every run that goes
+- **Run history on the CLI (`tansu history`)**: every run that goes
   through `app.Download` — CLI `grab`, `watch run` (including `--every`
   repeats) and `collect sync` — now records one history entry (URLs,
   ok/fail/skip counts, duration, total bytes, error text; dry runs are not
-  recorded). New command: `provenance history` (bare = list), with `list`,
+  recorded). New command: `tansu history` (bare = list), with `list`,
   `show <ID>` (full or unique prefix; prints title, duration, counts,
   output dir, error, URLs, per-file results when recorded), `delete <ID>`,
   and `clear --yes`. Stored under the user cache dir, like the TUI's history.
 
-- **`provenance watch run --every <interval>`**: run a watch (or all watches)
+- **`tansu watch run --every <interval>`**: run a watch (or all watches)
   on a repeating interval (Go duration: `30m`, `24h`, `7d`…). The first run
   starts immediately; per-run errors are reported without stopping the loop;
   Ctrl-C cancels the in-flight run and exits cleanly. Each completed tick
   records a history entry and updates the watch's last-run time.
 
-- **`provenance doctor`**: read-only prerequisite check for yt-dlp, ffmpeg,
+- **`tansu doctor`**: read-only prerequisite check for yt-dlp, ffmpeg,
   ffprobe, Chrome, an optional cookies file, the cache directory, and the
-  archive database (`PROVENANCE_DATABASE_URL`, pinged with a short timeout and
+  archive database (`TANSU_DATABASE_URL`, pinged with a short timeout and
   reported by host only). Exit code is non-zero when a required check fails;
   the command never triggers tool auto-install.
 
@@ -986,9 +986,9 @@ system and the JSON stores.
 ## [0.7.0] - 2026-10-08
 
 ### Added
-- **Public reusable engine facade** (`github.com/sk3y04/provenance-engine/engine`): a stable, importable API for server-side consumers with `Engine.New`, `Engine.Resolve`, and `Engine.Download`. It wraps the existing `internal/*` implementations without copying extractors, accepts a `context.Context` on every call, reports presentation-neutral structured events through an `EventSink`, returns typed results and categorized `*engine.Error` failures, and never requires a CLI or terminal. The public CLI routes plain `grab` downloads through the same facade (`cmd/provenance/engine_adapter.go`). Includes package documentation (`docs/ENGINE.md`, package doc comment), compile-time external-consumer examples, and a standalone external module (`engine/externaltest`) verified in CI. Release process and licensing review items are documented in `docs/RELEASING.md`.
+- **Public reusable engine facade** (`github.com/sk3y04/tansu/engine`): a stable, importable API for server-side consumers with `Engine.New`, `Engine.Resolve`, and `Engine.Download`. It wraps the existing `internal/*` implementations without copying extractors, accepts a `context.Context` on every call, reports presentation-neutral structured events through an `EventSink`, returns typed results and categorized `*engine.Error` failures, and never requires a CLI or terminal. The public CLI routes plain `grab` downloads through the same facade (`cmd/tansu/engine_adapter.go`). Includes package documentation (`docs/ENGINE.md`, package doc comment), compile-time external-consumer examples, and a standalone external module (`engine/externaltest`) verified in CI. Release process and licensing review items are documented in `docs/RELEASING.md`.
 - **Structured engine events and typed errors**: new `internal/event` (structured `stage`/`progress`/`warning`/`item_done`/`retry`/`summary` events, a presentation-neutral `Sink`, and a bounded panic-recovering `Notifier`), `internal/engineerr` (categorized errors: validation, authentication_required, unsupported_source, rate_limited, temporary, canceled, external_tool, permanent), and `internal/render` (CLI event renderer). The yt-dlp single-URL Download/Resolve path now emits events and typed errors and writes nothing to the terminal when a sink is supplied; CLI/TUI behavior is unchanged while no sink is set.
-- **Twitter/X hashtag media search**: `provenance grab --cookies cookies.txt 'x:#golang'` (also `'#golang'` and `https://x.com/hashtag/golang`) now downloads native X media attached to posts from the authenticated **Latest** hashtag search, restricted to posts with native media (`filter:media`). Uses the current web-client `SearchTimeline` GraphQL operation via POST, follows the bottom cursor until exhausted/`--limit`/cancellation/loop, and downloads photos, videos, and animated GIFs. Works through `collect add`/`sync` as a stable canonical `x:#tag` source with post-ID dedup. Output lands under `twitter/hashtags/<slug>/{images,videos,posts}`. Query ID is discovered from X web-client JS (env override `TWITTER_QUERY_SEARCH_TIMELINE`) and refreshed once on stale-query responses. Includes fixture-driven tests (no live X calls).
+- **Twitter/X hashtag media search**: `tansu grab --cookies cookies.txt 'x:#golang'` (also `'#golang'` and `https://x.com/hashtag/golang`) now downloads native X media attached to posts from the authenticated **Latest** hashtag search, restricted to posts with native media (`filter:media`). Uses the current web-client `SearchTimeline` GraphQL operation via POST, follows the bottom cursor until exhausted/`--limit`/cancellation/loop, and downloads photos, videos, and animated GIFs. Works through `collect add`/`sync` as a stable canonical `x:#tag` source with post-ID dedup. Output lands under `twitter/hashtags/<slug>/{images,videos,posts}`. Query ID is discovered from X web-client JS (env override `TWITTER_QUERY_SEARCH_TIMELINE`) and refreshed once on stale-query responses. Includes fixture-driven tests (no live X calls).
 - **TUI Archive views**: new "Archive" main-menu entry with sub-views for every archive command — `archive url`, `archive session`, `archive import` (output directory), `import-pdf`, `import-git` (repo + ref), `import-docs` (site, scope, max pages), `import-openapi` (spec path), and `import-web` (URL, scope, max pages, screenshot, Chrome path) — each with its own input form, plus a "Vault init" and "Install yt-dlp" menu entry. Backed by `archive.IngestFromOutput`, which archives an output directory's captured manifests into the vault and returns the revision ID and entity count.
 - **TUI Vault revision diff**: the Vault view now lists per-collection revisions; selecting two revisions (A then B) renders a field-level entity diff (added/removed/changed) in-TUI. New `RevisionStore.ListRevisionIDsByCollection` and `DeleteRevisionsByCollection` (FK-ordered cascade delete: relations → documents → entities → artifacts → revisions) in `internal/catalog`.
 - **TUI Encode view**: "Encode videos" main-menu entry with dir/encoder/quality form driving the `encode` pipeline.
@@ -997,12 +997,12 @@ system and the JSON stores.
 - **TUI archive search history**: last 20 search queries kept, navigable when returning to the search view.
 - **TUI mouse support**: clicking a list row moves the cursor in list views and jumps form steps in forms.
 - **Runner per-file throughput**: progress view now shows per-file speed (with decay so a stalled file doesn't hold a stale value).
-- **Watch run status**: subscriptions now record `last_run_duration` and `last_run_status`; runs are marked `running` before download starts so an interrupted run reads as stuck rather than a stale success. `provenance watch run` records the same status/duration on finish.
+- **Watch run status**: subscriptions now record `last_run_duration` and `last_run_status`; runs are marked `running` before download starts so an interrupted run reads as stuck rather than a stale success. `tansu watch run` records the same status/duration on finish.
 - **Downloader media sniffing** (`internal/downloader/sniff.go`): `SniffExt` returns the canonical extension from magic bytes for png, jpg, gif, webp, mp4, webm, and bmp.
 
 ### Changed
 - **Relicensed from GPL-3.0 to MIT**: the project is now distributed under the MIT license (`LICENSE`) so the private product can embed the engine without copyleft obligations. Redistribution must retain the copyright and license notice. This is a licensing change, not a functional one.
-- **Repository/module rename (breaking import path)**: the Go module path is now `github.com/sk3y04/provenance-engine` (was `github.com/sk3y04/provenance`) and the GitHub repository is renamed to `provenance-engine`. The CLI binary and command remain `provenance`; no command, flag, exit-code, persistence, or output changes. External importers must update their import paths. See `docs/MIGRATION.md`.
+- **Repository/module rename (breaking import path)**: the Go module path is now `github.com/sk3y04/tansu` (was `github.com/sk3y04/tansu`) and the GitHub repository is renamed to `tansu`. The CLI binary and command remain `tansu`; no command, flag, exit-code, persistence, or output changes. External importers must update their import paths. See `docs/MIGRATION.md`.
 - **Twitter/X animated GIFs**: `animated_gif` media now selects the highest-bitrate MP4 variant (as the downloader and `--include mp4` expect) instead of the still thumbnail; falls back to the still image only when no video variant is present.
 - **TUI main menu**: expanded to 14 items (added Archive, Manifest, Encode videos); view enum grew from 12 to 25 views.
 - **TUI filters**: session, watch, history, and collection filters now persist when leaving and re-entering a view (`/` restores the last accepted text).
@@ -1016,8 +1016,8 @@ system and the JSON stores.
 ## [2026-09-01]
 
 ### Added
-- **Instagram Story Highlights**: `provenance grab https://www.instagram.com/stories/highlights/<id>/` now downloads every story in a highlight — images, videos, and multi-slide carousels — in one command. `ParseIgURL` recognizes the `/stories/highlights/<id>/` path as a new `highlight` target (kept distinct from active `/stories/<username>/` stories). `fetchIgHighlightStories` reuses the same `/feed/reels_media/` endpoint as active stories, addressing the reel via `reel_ids=highlight:<id>`, with `429`/rate-limit backoff, error-preview logging, and `igMaxAttempts` retry matching the story path. The owning username is resolved from the highlight response's `user`/`owner` object so output still lands under `instagram/<username>/`, falling back to `highlight_<id>` when unresolvable; a `supported_capabilities_new` POST recovery is included for highlights that return empty on the bare GET. Wired through `ScanInstagram`, `DownloadInstagram`, and `ScanInstagramResolved`.
-- **AV1 transcode (`provenance encode`)**: batch-convert local video files to hardware-accelerated AV1 in an `.mkv` container, fanning work across one or more GPUs. New `internal/encode/` package (`encoder`, `runner`, `discover`, `run`) with `EncodeJob`, `Encoder`, and `Options`. Three hardware backends — Intel QuickSync (`av1_qsv`, `--encoder qsv`), AMD AMF (`av1_amf`, `amf`), NVIDIA NVENC (`av1_nvenc`, `nvenc`) — plus `auto`, which probes `ffmpeg -encoders` and selects the first available codec (QSV preferred); explicit selections are validated against the installed build. Quality uses a canonical QSV `global_quality` scale (1..51) translated per backend (AMF `cq_quality`, NVENC `crf` 1..33). Flags: `--dir`/`--file`, `--recursive`, `--ext` (default `mp4,mkv,mov,avi,ts,webm`), `--out`, `--suffix`, `--overwrite`, `--encoder`, `--devices` (render nodes/GPU indices, default `/dev/dri/renderD128`), `--quality` (30), `--preset` (per-backend mapped speed/efficiency hint), `--gop-seconds` (converted to a per-file frame interval via ffprobe-detected fps), `--lookahead-depth` (QSV max 100), `--bframes`, and `--dry-run` (prints the exact ffmpeg command without encoding). Inputs run through the shared `internal/worker` pool (one pool per device, permanent-error semantics), audio/subtitle streams and container metadata are copied, and source files are never modified. Encoder-mismatch errors carry the phrase `not supported by this ffmpeg build` so `diagnose` offers a hardware/hint recovery.
+- **Instagram Story Highlights**: `tansu grab https://www.instagram.com/stories/highlights/<id>/` now downloads every story in a highlight — images, videos, and multi-slide carousels — in one command. `ParseIgURL` recognizes the `/stories/highlights/<id>/` path as a new `highlight` target (kept distinct from active `/stories/<username>/` stories). `fetchIgHighlightStories` reuses the same `/feed/reels_media/` endpoint as active stories, addressing the reel via `reel_ids=highlight:<id>`, with `429`/rate-limit backoff, error-preview logging, and `igMaxAttempts` retry matching the story path. The owning username is resolved from the highlight response's `user`/`owner` object so output still lands under `instagram/<username>/`, falling back to `highlight_<id>` when unresolvable; a `supported_capabilities_new` POST recovery is included for highlights that return empty on the bare GET. Wired through `ScanInstagram`, `DownloadInstagram`, and `ScanInstagramResolved`.
+- **AV1 transcode (`tansu encode`)**: batch-convert local video files to hardware-accelerated AV1 in an `.mkv` container, fanning work across one or more GPUs. New `internal/encode/` package (`encoder`, `runner`, `discover`, `run`) with `EncodeJob`, `Encoder`, and `Options`. Three hardware backends — Intel QuickSync (`av1_qsv`, `--encoder qsv`), AMD AMF (`av1_amf`, `amf`), NVIDIA NVENC (`av1_nvenc`, `nvenc`) — plus `auto`, which probes `ffmpeg -encoders` and selects the first available codec (QSV preferred); explicit selections are validated against the installed build. Quality uses a canonical QSV `global_quality` scale (1..51) translated per backend (AMF `cq_quality`, NVENC `crf` 1..33). Flags: `--dir`/`--file`, `--recursive`, `--ext` (default `mp4,mkv,mov,avi,ts,webm`), `--out`, `--suffix`, `--overwrite`, `--encoder`, `--devices` (render nodes/GPU indices, default `/dev/dri/renderD128`), `--quality` (30), `--preset` (per-backend mapped speed/efficiency hint), `--gop-seconds` (converted to a per-file frame interval via ffprobe-detected fps), `--lookahead-depth` (QSV max 100), `--bframes`, and `--dry-run` (prints the exact ffmpeg command without encoding). Inputs run through the shared `internal/worker` pool (one pool per device, permanent-error semantics), audio/subtitle streams and container metadata are copied, and source files are never modified. Encoder-mismatch errors carry the phrase `not supported by this ffmpeg build` so `diagnose` offers a hardware/hint recovery.
 
 ### Changed
 - **Site routing**: refactored site classification and extractor internals; per-site host tables are now resolved at runtime instead of hardcoded.
@@ -1025,16 +1025,16 @@ system and the JSON stores.
 ## [0.6.1] - 2026-07-26
 
 ### Added
-- **Instagram stories support**: `provenance grab https://www.instagram.com/stories/USERNAME/` now downloads current story media (images and videos) using the `/feed/reels_media/` API endpoint with `reel_ids` parameter.
+- **Instagram stories support**: `tansu grab https://www.instagram.com/stories/USERNAME/` now downloads current story media (images and videos) using the `/feed/reels_media/` API endpoint with `reel_ids` parameter.
 
 ### Changed
 - **Reddit API base**: switched from `www.reddit.com` to `old.reddit.com` for the JSON API, which has a more permissive bot policy.
-- **Reddit User-Agent**: changed from `provenance/1.0` to Chrome 131; added `Sec-Fetch-*`, `Accept-Language`, and `Referer` browser headers.
+- **Reddit User-Agent**: changed from `tansu/1.0` to Chrome 131; added `Sec-Fetch-*`, `Accept-Language`, and `Referer` browser headers.
 - **uTLS** (`internal/downloader/utls_transport.go`): updated Chrome fingerprint from `HelloChrome_120` to `HelloChrome_131`, added `NextProtos` ALPN negotiation and `ForceAttemptHTTP2`. Used only by the downloader when `BrowserTLS` is set (media downloads). Native extractor API clients (Instagram, Twitter) keep Go's standard TLS as uTLS causes EOF/handshake issues on some endpoints.
 
 ### Fixed
 - **Instagram profile user ID resolution**: `web_profile_info` API endpoint no longer reliably returns user `pk`. Added multi-method cascade: primary API call with `Referer` header and fallback to `id` field, web page HTML scraping (`profilePage_` pattern, iOS deep link meta tags, `user_id` JSON), `?__a=1&__d=1` JSON endpoint, and `users/search` API endpoint as last resort.
-- **`provenance collect add` command unregistered**: the `add` subcommand was defined but never attached to `collect` (missing `cmd.AddCommand(add)`), making `--limit` and other download flags unavailable when adding collections.
+- **`tansu collect add` command unregistered**: the `add` subcommand was defined but never attached to `collect` (missing `cmd.AddCommand(add)`), making `--limit` and other download flags unavailable when adding collections.
 - **Cookies path stored as relative**: `buildOptions` now resolves `--cookies` paths to absolute via `filepath.Abs`, preventing "no such file" errors when syncing collections from a different working directory.
 
 ## [0.6.0] - 2026-07-26
@@ -1043,7 +1043,7 @@ system and the JSON stores.
 - **TUI Collections view**: list all collections with Name, Last sync, New, Skip, URL table. Filter via `/`. `enter` for detail, `s` to sync, `S` to sync-all, `a` to archive.
 - **TUI Collection detail view**: full metadata, seen count, last sync result. `s` sync, `a` archive actions.
 - **TUI Vault view**: shows vault init status, archive collections with revision counts. Prompt to run `vault init` if not initialized.
-- **`provenance --version`**: version flag on root cobra command.
+- **`tansu --version`**: version flag on root cobra command.
 - **Root CLI help text**: rewritten to describe the four progressive levels (grab/collect/archive/import), list all commands, reflect full product scope.
 - **Main menu**: expanded from 7 to 10 items (Collections, Vault added). TUI view enum expanded from 9 to 12.
 - `resolve.Error.Is()` method for `errors.Is` support.
@@ -1054,7 +1054,7 @@ system and the JSON stores.
 ### Fixed
 - **Search SQL**: SELECT/Scan column mismatch corrected; `revision_id`/`collection_name` scan order fixed.
 - **Artifacts table**: added `PRIMARY KEY (sha256)` to migration (was missing, causing `ON CONFLICT` SQL error).
-- **Vault connectivity**: `ensureVaultStore()` auto-connects PG from `PROVENANCE_DATABASE_URL` for vault-dependent commands.
+- **Vault connectivity**: `ensureVaultStore()` auto-connects PG from `TANSU_DATABASE_URL` for vault-dependent commands.
 - **Revision ID determinism**: artifacts, entities, documents, relations sorted by stable key before SHA-256 ID computation.
 - **Blobstore `List()`**: fixed doubled hash prefix in concatenation.
 - **GC safety**: `isHex` now accepts uppercase `A-F` hex characters.
@@ -1086,8 +1086,8 @@ system and the JSON stores.
 - **`blobstore.List()`**: enumerates all stored blobs for GC.
 - **`catalog/gc.go`**: `GarbageCollect(vaultRoot, dryRun)` — finds orphaned blobs by diffing filesystem against revision manifest references.
 - **`catalog/retention.go`**: `PruneRevisions(vaultRoot, collectionName, keep)` — prunes old revisions keeping the last N.
-- **CLI**: `provenance vault diff <idA> <idB>`, `vault gc --dry-run`, `vault retention prune --collection X --keep N`, `vault backup`.
-- **CLI**: `provenance collect sync --every 24h` — repeating sync with `time.Ticker` loop.
+- **CLI**: `tansu vault diff <idA> <idB>`, `vault gc --dry-run`, `vault retention prune --collection X --keep N`, `vault backup`.
+- **CLI**: `tansu collect sync --every 24h` — repeating sync with `time.Ticker` loop.
 
 ## [0.5.1] - 2026-07-21
 
@@ -1095,7 +1095,7 @@ system and the JSON stores.
 - **`internal/importers/web.go`**: chromedp-based web page archiver (`ImportWeb`) — navigates pages via headless Chrome, extracts rendered HTML, visible text, and page titles.
 - **Multi-page crawl**: discovers same-scope links via `document.querySelectorAll`, bounded by `--max-pages`.
 - **`ArtifactHTML`** constant in `archive/types.go` for HTML snapshot artifacts.
-- **CLI**: `provenance archive import-web <URL>` with `--scope`, `--max-pages`, `--screenshot` flags.
+- **CLI**: `tansu archive import-web <URL>` with `--scope`, `--max-pages`, `--screenshot` flags.
 - No Docker dependency — reuses existing `chromedp` infrastructure.
 
 ## [0.5.0] - 2026-07-18
@@ -1125,7 +1125,7 @@ system and the JSON stores.
 - **Full-text search**: `plainto_tsquery`/`ts_rank`/`ts_headline` across entities and documents with GIN indexes and auto-update `tsvector` triggers.
 - **SQL migration**: embedded schema creating `archive_collections`, `revisions`, `entities`, `documents`, `artifacts`, `relations` tables.
 - **Dual-write archive**: `archive.IngestCaptureManifest` writes to both filesystem (blobs) and PostgreSQL (metadata) when store is available.
-- **CLI**: `provenance vault init`, `vault show`, `vault cite` with `--entity`/`--format` flags, `provenance search <query>` with `--collection`/`--kind` flags.
+- **CLI**: `tansu vault init`, `vault show`, `vault cite` with `--entity`/`--format` flags, `tansu search <query>` with `--collection`/`--kind` flags.
 - **Citation formatters**: `Markdown()`, `Plain()` (title, URL, date, author, SHA-256), `ToJSON()`, `FromEntity()` constructor.
 - **TUI**: `viewArchiveSearch` — text input with search results, cursor navigation, ranked hits with headlines.
 
@@ -1136,8 +1136,8 @@ system and the JSON stores.
 - **`internal/archive/`**: immutable vault domain model — `ArchiveCollection`, `Source`, `Revision`, `Entity`, `Artifact`, `Document`, `Relation`.
 - **`IngestCaptureManifest`**: consumes capture manifests, verifies SHA-256, copies files to blob store, builds revision records.
 - **`internal/catalog/`**: JSON persistence for archive collections.
-- **`internal/citation/`**: stable citation references `provenance://collection@revision#entity`.
-- **`provenance archive`**: CLI command tree — `archive url`, `archive collection`, `archive session`, `archive import`.
+- **`internal/citation/`**: stable citation references `tansu://collection@revision#entity`.
+- **`tansu archive`**: CLI command tree — `archive url`, `archive collection`, `archive session`, `archive import`.
 - Blobstore tests: Put/Get/Exists, deduplication, Remove.
 
 ## [0.3.2] - 2026-07-05
@@ -1145,28 +1145,28 @@ system and the JSON stores.
 ### Added
 - **SHA-256 hashing in downloader**: `Download()` computes hash inline via `io.MultiWriter` with `sha256.New()`; stored in `Client.LastHash` and `Client.LastPath` on success.
 - **Capture manifests**: `CaptureManifest`, `CaptureItem`, `TextCapture`, `CaptureOptions`, `VerificationResult` types in `internal/manifest/capture.go`.
-- **`.provenance/` filesystem**: write/read/verify functions — `WriteCaptureManifest`, `WriteCaptureItem`, `VerifyCaptureDir`, `FileSha256`, `ListRunManifests`.
-- **`collect sync --record`**: writes capture manifests to `<outputDir>/.provenance/`.
-- **`provenance manifest show/verify`**: display and verify capture manifests.
+- **`.tansu/` filesystem**: write/read/verify functions — `WriteCaptureManifest`, `WriteCaptureItem`, `VerifyCaptureDir`, `FileSha256`, `ListRunManifests`.
+- **`collect sync --record`**: writes capture manifests to `<outputDir>/.tansu/`.
+- **`tansu manifest show/verify`**: display and verify capture manifests.
 
 ## [0.3.1] - 2026-06-28
 
 ### Added
 - **`internal/collection/`**: named, repeatable sync sources with seen-item tracking and incremental dedup.
-- **CLI**: `provenance collect {add,list,show,sync,remove}` with all grab flags, `--dry-run`, `--all`.
-- Collections persisted as JSON at `~/.cache/provenance/collections.json`.
+- **CLI**: `tansu collect {add,list,show,sync,remove}` with all grab flags, `--dry-run`, `--all`.
+- Collections persisted as JSON at `~/.cache/tansu/collections.json`.
 - Resume support: each sync creates a resumable session (`collect-<name>-<timestamp>`).
 
 ### Changed
 - **Terminal summary**: every `grab` prints structured counts (discovered/downloaded/skipped/failed/output) via `CountsReporter` with atomic counters.
 - **TUI labels**: `"New download"` → `"New grab"` in main menu, form header, and runner title.
-- **Runtime messages**: `"provenance download --batch"` → `"provenance grab --batch"`; `"video(s)"` → `"item(s)"`.
+- **Runtime messages**: `"tansu download --batch"` → `"tansu grab --batch"`; `"video(s)"` → `"item(s)"`.
 
 ## [0.3.0] - 2026-06-20
 
 ### Changed
 - **CLI**: Renamed `download` command to `grab`; `download` kept as hidden deprecated alias.
-- **Module**: Path changed from `github.com/skey/provenance` to `github.com/sk3y04/provenance`.
+- **Module**: Path changed from `github.com/skey/tansu` to `github.com/sk3y04/tansu`.
 - **Lint**: Migrated `.golangci.yml` to golangci-lint v2 format; added gosec exclusions.
 
 ### Added
@@ -1174,7 +1174,7 @@ system and the JSON stores.
 - **`internal/resolve/errors.go`**: standardised error categories (`auth`, `rate_limit`, `unavailable`, `unsupported_url`, `resolve_failure`, `transfer_failure`).
 - **Per-extractor adapters**: `YtdlpInfoToSource`, `TwTweetToItem`, `RdPostToItem`, `IgPostToItem` with canonical URLs, consistent `MediaKind`, `PublishedAt`, raw metadata.
 - **Per-extractor resolved scans**: `ScanYtdlpResolved`, `ScanTwitterResolved`, `ScanRedditResolved`, `ScanInstagramResolved`.
-- **`provenance scan --json`** now emits `[]resolve.Source` format with full metadata and raw platform payloads.
+- **`tansu scan --json`** now emits `[]resolve.Source` format with full metadata and raw platform payloads.
 - yt-dlp: `PublishedAt` now populated by parsing `upload_date` field.
 - Adapter fixture tests for all four extractors (`resolve_test.go`).
 - Integration test fixtures under `testdata/` (yt-dlp single/playlist, Reddit subreddit/user, Instagram profile).

@@ -26,7 +26,7 @@ async function submit(): Promise<void> {
     const { response } = await api.GET("/api/v1/capabilities");
     if (response.status === 401) {
       setToken(null);
-      errorMsg.value = "Invalid bearer token. Check the token printed by provenance serve.";
+      errorMsg.value = "Invalid bearer token. Check the token printed by tansu serve.";
       return;
     }
     if (!response.ok) {
@@ -38,7 +38,7 @@ async function submit(): Promise<void> {
     emit("unlocked");
   } catch {
     setToken(null);
-    errorMsg.value = "Cannot reach the provenance server.";
+    errorMsg.value = "Cannot reach the tansu server.";
   } finally {
     checking.value = false;
   }
@@ -64,7 +64,7 @@ async function submit(): Promise<void> {
               id="pe-unlock-heading"
               class="pe-unlock-title"
             >
-              provenance-engine
+              Tansu
             </h1>
           </div>
           <span
@@ -94,7 +94,7 @@ async function submit(): Promise<void> {
                 :type="showToken ? 'text' : 'password'"
                 autocomplete="off"
                 autofocus
-                placeholder="Paste token from provenance serve"
+                placeholder="Paste token from tansu serve"
               >
               <button
                 type="button"

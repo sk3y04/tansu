@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/resolve"
 )
 
 type twGraphQLTestRequest struct {

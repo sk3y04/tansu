@@ -23,19 +23,19 @@ import (
 var cliBinary string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "provenance-compat-")
+	dir, err := os.MkdirTemp("", "tansu-compat-")
 	if err != nil {
 		panic("create compat build dir: " + err.Error())
 	}
-	bin := filepath.Join(dir, "provenance")
+	bin := filepath.Join(dir, "tansu")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	build := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/provenance")
+	build := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/tansu")
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		_, _ = os.Stderr.WriteString(string(out))
-		panic("build provenance binary: " + err.Error())
+		panic("build tansu binary: " + err.Error())
 	}
 	cliBinary = bin
 
@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 
 // runCLI executes the built binary with a hermetic environment. HOME and the
 // cache root point at a per-call temp dir so no case can read or write the
-// developer's real CLI state, and every PROVENANCE_* override is cleared.
+// developer's real CLI state, and every TANSU_* override is cleared.
 func runCLI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	cmd := exec.Command(cliBinary, args...)
@@ -58,9 +58,9 @@ func runCLI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
 		"LOCALAPPDATA="+filepath.Join(home, "local"),
 		"APPDATA="+filepath.Join(home, "roaming"),
-		"PROVENANCE_HISTORY_FILE="+filepath.Join(home, "history.json"),
-		"PROVENANCE_SESSION_DIR="+filepath.Join(home, "sessions"),
-		"PROVENANCE_COLLECTION_FILE="+filepath.Join(home, "collection.json"),
+		"TANSU_HISTORY_FILE="+filepath.Join(home, "history.json"),
+		"TANSU_SESSION_DIR="+filepath.Join(home, "sessions"),
+		"TANSU_COLLECTION_FILE="+filepath.Join(home, "collection.json"),
 	)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
@@ -83,7 +83,7 @@ func TestCLIHelpAndVersionExitZero(t *testing.T) {
 		args  []string
 		wants string
 	}{
-		{"version", []string{"--version"}, "provenance"},
+		{"version", []string{"--version"}, "tansu"},
 		{"root-help", []string{"--help"}, "Usage:"},
 		{"help-command", []string{"help"}, "Usage:"},
 	}

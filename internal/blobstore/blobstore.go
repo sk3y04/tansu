@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/atomicfile"
 )
 
 // ErrExists reports that a blob with the same content hash is already stored.

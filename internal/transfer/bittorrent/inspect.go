@@ -121,7 +121,7 @@ func inspectMagnet(ctx context.Context, src source, cfg InspectConfig) (Info, er
 	// A private data directory, removed on every exit path. Nothing here is
 	// keyed to a job, so a caller inspecting a magnet cannot disturb a running
 	// fetch or leave a partial layout behind.
-	tmp, err := os.MkdirTemp("", "provenance-inspect-")
+	tmp, err := os.MkdirTemp("", "tansu-inspect-")
 	if err != nil {
 		return Info{}, fmt.Errorf("inspect: create metadata directory: %w", err)
 	}

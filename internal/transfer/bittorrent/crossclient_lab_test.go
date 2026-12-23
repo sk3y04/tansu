@@ -3,7 +3,7 @@ package bittorrent
 // Cross-client reference lab (BT-02).
 //
 // This file is the plumbing, not a test that runs in CI: every entry point skips
-// unless PROVENANCE_TEST_BITTORRENT_CROSSCLIENT=1 is set, and skips again if the
+// unless TANSU_TEST_BITTORRENT_CROSSCLIENT=1 is set, and skips again if the
 // pinned qBittorrent image is not already present locally (the lab never pulls).
 //
 // The lab is deliberately built out of parts that are boring to reason about:
@@ -42,19 +42,19 @@ import (
 
 const (
 	// crossClientEnv opts into the lab. It is the only way these run.
-	crossClientEnv = "PROVENANCE_TEST_BITTORRENT_CROSSCLIENT"
+	crossClientEnv = "TANSU_TEST_BITTORRENT_CROSSCLIENT"
 
 	// crossClientImageEnv overrides the client image. The default is the digest
 	// the matrix in docs/CROSSCLIENT.md was measured with, not a floating tag:
 	// `lscr.io/linuxserver/qbittorrent:latest` on 2026-11-01,
 	// qBittorrent v5.3.0 / libtorrent 2.1.2.
-	crossClientImageEnv = "PROVENANCE_TEST_BITTORRENT_CROSSCLIENT_IMAGE"
+	crossClientImageEnv = "TANSU_TEST_BITTORRENT_CROSSCLIENT_IMAGE"
 
 	defaultCrossClientImage = "lscr.io/linuxserver/qbittorrent@sha256:05c1454f9a32967affc1f34f67f8cc0cc57dd805dca45489fe797095a6286556"
 
 	// labNetworkName is the isolated bridge the container joins. It is created
 	// once and reused; masquerade stays off so no container packet is routed.
-	labNetworkName = "provenance-bt-lab"
+	labNetworkName = "tansu-bt-lab"
 
 	// qbtListenPort is the container's BitTorrent listening port.
 	qbtListenPort = 51413
@@ -91,7 +91,7 @@ type qbtLab struct {
 	webPortNow int
 
 	// hostNetwork runs the container on the host's network namespace. It is
-	// needed only for the direction where Provenance itself is the seeder:
+	// needed only for the direction where Tansu itself is the seeder:
 	// DiscoveryDirect binds the peer listener to loopback by design, so the
 	// container has to share that loopback to reach it. Everything else runs on
 	// the isolated bridge.
@@ -143,7 +143,7 @@ func newQbtLabOpts(t *testing.T, opts labOptions) *qbtLab {
 		root:        root,
 		config:      filepath.Join(root, "config"),
 		data:        filepath.Join(root, "data"),
-		name:        "provenance-bt-lab-" + strconv.FormatInt(time.Now().UnixNano(), 36),
+		name:        "tansu-bt-lab-" + strconv.FormatInt(time.Now().UnixNano(), 36),
 		hostNetwork: opts.hostNetwork,
 		webPort:     qbtWebUIPort,
 		peerPort:    qbtListenPort,
@@ -186,7 +186,7 @@ func (l *qbtLab) ensureNetwork() {
 		return
 	}
 	out, err := exec.Command("docker", "network", "create",
-		"--label", "provenance.bt.lab=1",
+		"--label", "tansu.bt.lab=1",
 		"--opt", "com.docker.network.bridge.enable_ip_masquerade=false",
 		l.network).CombinedOutput()
 	if err != nil {
@@ -666,7 +666,7 @@ func (l *qbtLab) setFileNamePriorities(hash string, priorities map[string]int) {
 }
 
 // setFilePriorities selects a subset in qBittorrent: 1 download, 0 skip. It is
-// the reference client's selective-storage behaviour, not provenance's.
+// the reference client's selective-storage behaviour, not tansu's.
 func (l *qbtLab) setFilePriorities(hash string, priorities map[int]int) {
 	l.t.Helper()
 	// One request per file: the batched form changed shape across WebUI
@@ -683,7 +683,7 @@ func (l *qbtLab) setFilePriorities(hash string, priorities map[int]int) {
 	}
 }
 
-// jobSeedingReady reports whether the provenance job in staging has reached the
+// jobSeedingReady reports whether the tansu job in staging has reached the
 // seeding state, without failing when the record does not exist yet.
 func jobSeedingReady(staging, infohash string) bool {
 	path := filepath.Join(staging, filepath.FromSlash(torrentStateDir), "bt-"+infohash+".job.json")

@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 var storeMu sync.Mutex
@@ -269,7 +269,7 @@ func lockStore() (*filelock.Lock, error) {
 }
 
 func storePath() (string, error) {
-	if p := strings.TrimSpace(os.Getenv("PROVENANCE_WATCH_FILE")); p != "" {
+	if p := strings.TrimSpace(os.Getenv("TANSU_WATCH_FILE")); p != "" {
 		return p, nil
 	}
 	base, err := os.UserCacheDir()
@@ -279,7 +279,7 @@ func storePath() (string, error) {
 			return "", err
 		}
 	}
-	return filepath.Join(base, "provenance", "watch.json"), nil
+	return filepath.Join(base, "tansu", "watch.json"), nil
 }
 
 func safeName(name string) (string, error) {

@@ -8,7 +8,7 @@ Date: 2026-11-18. Platform: linux/amd64, go1.27.3.
 **GO** — with conditions, and **without** a dependency upgrade. The pinned
 `github.com/anacrolix/torrent v1.62.0` already acquires, validates and persists
 BEP 52 piece hashes, so a v2-only magnet can become a verified transfer. The
-current "no piece layers" refusal is a Provenance admission rule, not a library
+current "no piece layers" refusal is a Tansu admission rule, not a library
 limitation.
 
 Two earlier claims in this branch's docs were wrong and are corrected below.
@@ -84,14 +84,14 @@ Nothing was verified, nothing was read, and no unverified bytes were adopted.
 - Not proven: interoperability with non-anacrolix peers (both ends here are the
   same implementation), the same flow over a real swarm, or padded-hybrid
   behaviour (the foreign torrenttools fixture is untouched by this spike).
-- Not attempted: any change to Provenance, the pin, or the admission guard.
+- Not attempted: any change to Tansu, the pin, or the admission guard.
 
 ## Corrections to earlier notes in this branch
 
 1. "The pinned library never obtains piece layers over the wire" — **wrong**.
    v1.62.0 implements request/receive/validate; BEP 52 hash messages are in the
    pinned version. What is true: BEP 9 metadata exchange carries only the `info`
-   dictionary, and *Provenance's admission guard* refuses a v2-only torrent whose
+   dictionary, and *Tansu's admission guard* refuses a v2-only torrent whose
    metainfo has no layers before any peer is contacted.
 2. "`Torrent.Metainfo()` will not serialise hashes learned at runtime" — **wrong**.
    `pieceLayers()` builds the top-level map from each piece's `hashV2`, which

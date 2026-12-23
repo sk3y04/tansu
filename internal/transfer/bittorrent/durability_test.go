@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // offlineConfig is a session with no peers and no discovery: anything it
@@ -353,8 +353,8 @@ func TestJobArtifactsDoNotLeakTrackerSecrets(t *testing.T) {
 	// Only the user-facing artifacts: job record, capture manifests, items.
 	for _, dir := range []string{
 		filepath.Join(staging, filepath.FromSlash(torrentStateDir)),
-		filepath.Join(staging, ".provenance", "runs"),
-		filepath.Join(staging, ".provenance", "items"),
+		filepath.Join(staging, ".tansu", "runs"),
+		filepath.Join(staging, ".tansu", "items"),
 	} {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || filepath.Ext(p) != ".json" {

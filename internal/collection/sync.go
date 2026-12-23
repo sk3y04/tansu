@@ -12,16 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ops"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/redact"
-	"github.com/sk3y04/provenance-engine/internal/session"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/filelock"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ops"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/redact"
+	"github.com/sk3y04/tansu/internal/session"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // SyncOptions configures a collection sync.
@@ -125,7 +125,7 @@ func syncCollection(ctx context.Context, c *Collection, opts SyncOptions) (*Sync
 	}
 
 	if len(newURLs) == 0 {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] collection %q: nothing to sync (%d total, %d skipped)\n", c.Name, total, skipped)
+		_, _ = fmt.Fprintf(os.Stderr, "[tansu] collection %q: nothing to sync (%d total, %d skipped)\n", c.Name, total, skipped)
 		return result, nil
 	}
 
@@ -135,7 +135,7 @@ func syncCollection(ctx context.Context, c *Collection, opts SyncOptions) (*Sync
 		return nil, fmt.Errorf("create session: %w", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "[provenance] collection %q: %d new, %d skipped (%d total) — downloading\n",
+	fmt.Fprintf(os.Stderr, "[tansu] collection %q: %d new, %d skipped (%d total) — downloading\n",
 		c.Name, result.New, result.Skipped, result.Total)
 
 	dOpts.Reporter = sess
@@ -181,7 +181,7 @@ func syncCollection(ctx context.Context, c *Collection, opts SyncOptions) (*Sync
 		return result, fmt.Errorf("sync download: %w", downloadErr)
 	}
 
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] collection %q: synced — %d downloaded, %d skipped, %d failed\n",
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] collection %q: synced — %d downloaded, %d skipped, %d failed\n",
 		c.Name, result.New, result.Skipped, result.Failed)
 
 	return result, nil
@@ -332,7 +332,7 @@ func RecordCaptures(outputDir, sourceURL, site string, cfg config.Config, sessNa
 		Site:         site,
 		DownloadedAt: time.Now().UTC(),
 		OutputDir:    outputDir,
-		Tool:         "provenance",
+		Tool:         "tansu",
 		ToolVersion:  version.Version,
 		Options:      config.CaptureOptionsFromConfig(cfg),
 	}
@@ -425,7 +425,7 @@ func RecordCaptures(outputDir, sourceURL, site string, cfg config.Config, sessNa
 	if err := manifest.WriteCaptureManifest(outputDir, runPath, cm); err != nil {
 		return "", nil, fmt.Errorf("write capture manifest: %w", err)
 	}
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] recorded %d capture items to %s/.provenance/\n", len(cm.Items), outputDir)
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] recorded %d capture items to %s/.tansu/\n", len(cm.Items), outputDir)
 	sort.Strings(committed)
 	return runPath, committed, nil
 }
@@ -460,7 +460,7 @@ func shortHash(s string) string {
 }
 
 func printDryRun(name string, result *SyncResult, urls []string) {
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] collection %q: dry-run — %d total, %d new, %d skipped\n",
+	_, _ = fmt.Fprintf(os.Stderr, "[tansu] collection %q: dry-run — %d total, %d new, %d skipped\n",
 		name, result.Total, result.New, result.Skipped)
 	if len(urls) > 0 {
 		limit := len(urls)

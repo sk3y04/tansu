@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func TestSessionFixtureResume(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PROVENANCE_SESSION_DIR", dir)
+	t.Setenv("TANSU_SESSION_DIR", dir)
 
 	src := filepath.Join("testdata", "resume_session.json")
 	data, err := os.ReadFile(src)
@@ -65,7 +65,7 @@ func TestSessionFixtureResume(t *testing.T) {
 
 func TestSessionFixtureRetryFailed(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PROVENANCE_SESSION_DIR", dir)
+	t.Setenv("TANSU_SESSION_DIR", dir)
 
 	src := filepath.Join("testdata", "retry_failed_session.json")
 	data, err := os.ReadFile(src)
@@ -111,7 +111,7 @@ func TestSessionFixtureRetryFailed(t *testing.T) {
 
 func TestSessionFixtureInterruptedResume(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PROVENANCE_SESSION_DIR", dir)
+	t.Setenv("TANSU_SESSION_DIR", dir)
 
 	s, err := OpenOrCreate("interrupted-test", config.Config{
 		OutputDir:   "downloads",
@@ -165,7 +165,7 @@ func TestSessionFixtureInterruptedResume(t *testing.T) {
 
 func TestSessionFixtureWatchSkip(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PROVENANCE_SESSION_DIR", dir)
+	t.Setenv("TANSU_SESSION_DIR", dir)
 
 	s, err := OpenOrCreate("watch-skip-test", config.Config{
 		OutputDir: "downloads",

@@ -12,24 +12,24 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 const (
 	// JobFormatVersion identifies the current on-disk job record. It is
 	// staging state, not archive state: the vault schema is untouched.
-	JobFormatVersion = "provenance/torrent-job+2"
+	JobFormatVersion = "tansu/torrent-job+2"
 
 	// jobFormatV1 is the previous record version. It is still readable so a job
 	// started by an older build resumes instead of starting over; it is
 	// rewritten as v2 on the next touch.
-	jobFormatV1 = "provenance/torrent-job+1"
+	jobFormatV1 = "tansu/torrent-job+1"
 
 	// torrentStateDir holds the adapter's own working files inside the job
 	// root: metainfo, the job record and (through the library) the piece
 	// checkpoints and part files.
-	torrentStateDir = ".provenance/torrent"
+	torrentStateDir = ".tansu/torrent"
 )
 
 // JobState models the three things a torrent job can be doing, separately.
@@ -75,7 +75,7 @@ type resumeRef struct {
 }
 
 // payloadRecord is what verification produced: the selected, complete files
-// with their Provenance-owned SHA-256 digests. The infohash lives on the job,
+// with their Tansu-owned SHA-256 digests. The infohash lives on the job,
 // never mixed into the artifact digest.
 type payloadRecord struct {
 	VerifiedAt time.Time `json:"verified_at"`
@@ -445,7 +445,7 @@ func captureKey(id string, assets []Asset) string {
 	sorted := append([]Asset(nil), assets...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "provenance/torrent-capture+1\njob=%s\nfiles=%d\n", id, len(sorted))
+	_, _ = fmt.Fprintf(h, "tansu/torrent-capture+1\njob=%s\nfiles=%d\n", id, len(sorted))
 	for _, a := range sorted {
 		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%s\n", a.Path, a.Length, strings.ToLower(a.SHA256))
 	}

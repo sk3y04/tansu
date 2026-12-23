@@ -14,8 +14,8 @@ Create → Queue URLs → Download → Pause/Interrupt → Resume → Complete
 ### 1. Create
 
 ```bash
-provenance grab --session my-archive URL1 URL2 ...
-provenance grab --session my-archive --batch urls.txt
+tansu grab --session my-archive URL1 URL2 ...
+tansu grab --session my-archive --batch urls.txt
 ```
 
 Creates a new session (or reuses an existing one with the same name). URLs are added as queued entries with `pending` status.
@@ -35,7 +35,7 @@ The session is saved to disk after every state transition.
 ### 3. Status check
 
 ```bash
-provenance status my-archive
+tansu status my-archive
 ```
 
 Prints: name, file path, last update, counts (total/succeeded/skipped/pending/running/failed), and up to 20 failed URLs with their error messages.
@@ -43,7 +43,7 @@ Prints: name, file path, last update, counts (total/succeeded/skipped/pending/ru
 ### 4. Resume
 
 ```bash
-provenance resume my-archive
+tansu resume my-archive
 ```
 
 Resets any stuck `running` entries back to `pending`, then downloads all `pending` and `failed` URLs.
@@ -51,7 +51,7 @@ Resets any stuck `running` entries back to `pending`, then downloads all `pendin
 ### 5. Retry only failures
 
 ```bash
-provenance retry-failed my-archive
+tansu retry-failed my-archive
 ```
 
 Downloads only URLs that previously failed. Pending URLs are not touched.
@@ -65,11 +65,11 @@ A session is "done" when all entries are `succeeded`, `failed`, or `skipped`. No
 ## Management commands
 
 ```bash
-provenance sessions list                              # Table of all sessions
-provenance sessions export my-archive /tmp/out.json   # Export to file
-provenance sessions failed my-archive                 # Print failed URLs to stdout
-provenance sessions failed my-archive failed.txt      # Save failed URLs to file
-provenance sessions clean my-archive                  # Delete session
+tansu sessions list                              # Table of all sessions
+tansu sessions export my-archive /tmp/out.json   # Export to file
+tansu sessions failed my-archive                 # Print failed URLs to stdout
+tansu sessions failed my-archive failed.txt      # Save failed URLs to file
+tansu sessions clean my-archive                  # Delete session
 ```
 
 ---
@@ -144,14 +144,14 @@ Each session is a JSON file at `<session_dir>/<name>.json`:
 
 | OS | Path |
 |----|------|
-| Linux | `~/.cache/provenance/sessions/<name>.json` |
-| macOS | `~/Library/Caches/provenance/sessions/<name>.json` |
-| Windows | `%LOCALAPPDATA%\provenance\sessions\<name>.json` |
+| Linux | `~/.cache/tansu/sessions/<name>.json` |
+| macOS | `~/Library/Caches/tansu/sessions/<name>.json` |
+| Windows | `%LOCALAPPDATA%\tansu\sessions\<name>.json` |
 
-Override with `PROVENANCE_SESSION_DIR`:
+Override with `TANSU_SESSION_DIR`:
 
 ```bash
-export PROVENANCE_SESSION_DIR=/mnt/data/provenance-sessions
+export TANSU_SESSION_DIR=/mnt/data/tansu-sessions
 ```
 
 ### Session name sanitization
@@ -198,17 +198,17 @@ All public `Session` methods acquire `s.mu` (sync.Mutex). The `saveLocked()` met
 
 ## URL Archives
 
-Separate from sessions, provenance maintains per-output-directory URL archives to skip already-downloaded URLs across all sessions:
+Separate from sessions, tansu maintains per-output-directory URL archives to skip already-downloaded URLs across all sessions:
 
 ```
-{output}/_provenance_cache/archive.txt
-{output}/_provenance_cache/ytdlp_archive.txt
+{output}/_tansu_cache/archive.txt
+{output}/_tansu_cache/ytdlp_archive.txt
 ```
 
 ### Format
 
 ```
-# provenance URL archive
+# tansu URL archive
 ok:https://example.com/video1.mp4
 perm-fail:https://example.com/deleted-video.mp4
 ```
@@ -228,7 +228,7 @@ The `--no-archive` flag disables both archives.
 When `--session` is used with `--batch`, URLs from the batch file are bulk-added to the session before downloading begins. The session tracks progress per-URL within the batch, enabling resume across batch runs.
 
 ```bash
-provenance grab --session large-job --batch 5000-urls.txt
+tansu grab --session large-job --batch 5000-urls.txt
 # ... interrupt ...
-provenance resume large-job       # continues from where it left off
+tansu resume large-job       # continues from where it left off
 ```

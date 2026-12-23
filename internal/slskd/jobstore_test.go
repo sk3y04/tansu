@@ -42,8 +42,8 @@ func TestJobStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if created.DestinationSubdir != "provenance/"+id {
-		t.Fatalf("destination = %q, want the pinned provenance/<id>", created.DestinationSubdir)
+	if created.DestinationSubdir != "tansu/"+id {
+		t.Fatalf("destination = %q, want the pinned tansu/<id>", created.DestinationSubdir)
 	}
 	if created.Status != JobQueued {
 		t.Fatalf("status = %q", created.Status)
@@ -56,7 +56,7 @@ func TestJobStoreRoundTrip(t *testing.T) {
 	if got.Peer != job.Peer || len(got.Items) != 1 || got.Items[0].Size != 1234 {
 		t.Fatalf("round trip changed the job: %+v", got)
 	}
-	fi, err := os.Stat(filepath.Join(root, ".provenance", "slskd", "jobs", id+".json"))
+	fi, err := os.Stat(filepath.Join(root, ".tansu", "slskd", "jobs", id+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,12 +163,12 @@ func TestJobStoreRefusesFutureFormat(t *testing.T) {
 	if _, err := s.Create(newTestJob(t, id)); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".provenance", "slskd", "jobs", id+".json")
+	path := filepath.Join(root, ".tansu", "slskd", "jobs", id+".json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	future := strings.Replace(string(data), JobFormat, "provenance/slskd-job+99", 1)
+	future := strings.Replace(string(data), JobFormat, "tansu/slskd-job+99", 1)
 	if err := os.WriteFile(path, []byte(future), 0o600); err != nil {
 		t.Fatal(err)
 	}

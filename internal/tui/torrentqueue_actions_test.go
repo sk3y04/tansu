@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
 )
 
 func actionModel(t *testing.T, entries ...torrentqueue.Entry) *model {
@@ -344,7 +344,7 @@ func seedableStore(t *testing.T) (*torrentqueue.Store, string, string) {
 	if _, uerr := store.Update(e.ID, func(x *torrentqueue.Entry) error {
 		x.Phase = torrentqueue.PhaseCompleted
 		x.Capture = &torrentqueue.CaptureRef{Key: "capture-fixture"}
-		x.Workspace = ".provenance/torrent/jobs/bt-fixture"
+		x.Workspace = ".tansu/torrent/jobs/bt-fixture"
 		return nil
 	}); uerr != nil {
 		t.Fatalf("make completed: %v", uerr)

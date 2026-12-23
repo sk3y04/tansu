@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/ratelimit"
 )
 
 // twRequireAuthCookies validates that the supplied Netscape cookie file carries

@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/atomicfile"
 )
 
 // SettingsFormat identifies the settings record so a reader can refuse a newer
 // one instead of silently reinterpreting it.
-const SettingsFormat = "provenance/slskd-settings+1"
+const SettingsFormat = "tansu/slskd-settings+1"
 
 // MaskSentinel is what a masked secret reads as. A client that round-trips the
 // masked value back keeps the stored secret; any other value replaces it.
@@ -40,8 +40,8 @@ type Settings struct {
 	// SlskdDownloadsRoot is the download root as slskd sees it, e.g.
 	// "/downloads". Remote paths are relative to it.
 	SlskdDownloadsRoot string `json:"slskdDownloadsRoot"`
-	// ProvenanceDownloadsMount is the same directory as this process sees it.
-	ProvenanceDownloadsMount string `json:"provenanceDownloadsMount"`
+	// TansuDownloadsMount is the same directory as this process sees it.
+	TansuDownloadsMount string `json:"tansuDownloadsMount"`
 	// CuratedShareRoot is the isolated share staging root, mounted read-only into
 	// slskd.
 	CuratedShareRoot string `json:"curatedShareRoot"`
@@ -58,17 +58,17 @@ func DefaultSettings() Settings {
 	}
 }
 
-// DefaultSettingsPath returns $XDG_CONFIG_HOME/provenance/slskd-settings.json,
-// falling back to ~/.config/provenance/, matching the TUI's config location.
+// DefaultSettingsPath returns $XDG_CONFIG_HOME/tansu/slskd-settings.json,
+// falling back to ~/.config/tansu/, matching the TUI's config location.
 func DefaultSettingsPath() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "provenance", "slskd-settings.json"), nil
+		return filepath.Join(xdg, "tansu", "slskd-settings.json"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	return filepath.Join(home, ".config", "provenance", "slskd-settings.json"), nil
+	return filepath.Join(home, ".config", "tansu", "slskd-settings.json"), nil
 }
 
 // LoadSettings reads a profile. A missing file yields defaults; a newer format
@@ -180,7 +180,7 @@ func (s Settings) KeepSecrets(stored Settings) Settings {
 	return s
 }
 
-// WithEnv layers PROVENANCE_SLSKD_* environment values over the profile. Env
+// WithEnv layers TANSU_SLSKD_* environment values over the profile. Env
 // wins: a headless deployment supplies secrets without writing them to disk.
 func (s Settings) WithEnv() Settings {
 	setStr := func(dst *string, key string) {
@@ -195,16 +195,16 @@ func (s Settings) WithEnv() Settings {
 			}
 		}
 	}
-	setStr(&s.BaseURL, "PROVENANCE_SLSKD_BASE_URL")
-	setStr(&s.URLBase, "PROVENANCE_SLSKD_URL_BASE")
-	setStr(&s.APIKey, "PROVENANCE_SLSKD_API_KEY")
-	setStr(&s.WebhookSecret, "PROVENANCE_SLSKD_WEBHOOK_SECRET")
-	setStr(&s.SlskdDownloadsRoot, "PROVENANCE_SLSKD_DOWNLOADS_ROOT")
-	setStr(&s.ProvenanceDownloadsMount, "PROVENANCE_SLSKD_MOUNT")
-	setStr(&s.CuratedShareRoot, "PROVENANCE_SLSKD_SHARE_ROOT")
-	setBool(&s.Enabled, "PROVENANCE_SLSKD_ENABLED")
-	setBool(&s.InsecureSkipVerify, "PROVENANCE_SLSKD_INSECURE")
-	setBool(&s.PostImportCleanup, "PROVENANCE_SLSKD_CLEANUP")
+	setStr(&s.BaseURL, "TANSU_SLSKD_BASE_URL")
+	setStr(&s.URLBase, "TANSU_SLSKD_URL_BASE")
+	setStr(&s.APIKey, "TANSU_SLSKD_API_KEY")
+	setStr(&s.WebhookSecret, "TANSU_SLSKD_WEBHOOK_SECRET")
+	setStr(&s.SlskdDownloadsRoot, "TANSU_SLSKD_DOWNLOADS_ROOT")
+	setStr(&s.TansuDownloadsMount, "TANSU_SLSKD_MOUNT")
+	setStr(&s.CuratedShareRoot, "TANSU_SLSKD_SHARE_ROOT")
+	setBool(&s.Enabled, "TANSU_SLSKD_ENABLED")
+	setBool(&s.InsecureSkipVerify, "TANSU_SLSKD_INSECURE")
+	setBool(&s.PostImportCleanup, "TANSU_SLSKD_CLEANUP")
 	return s
 }
 
@@ -250,7 +250,7 @@ func (s Settings) Describe() []string {
 		"webhook secret: " + secret,
 		"skip TLS verify: " + onOff(s.InsecureSkipVerify),
 		"slskd downloads root: " + show(s.SlskdDownloadsRoot),
-		"provenance downloads mount: " + show(s.ProvenanceDownloadsMount),
+		"tansu downloads mount: " + show(s.TansuDownloadsMount),
 		"curated share root: " + show(s.CuratedShareRoot),
 		"cleanup staging after import: " + onOff(s.PostImportCleanup),
 	}

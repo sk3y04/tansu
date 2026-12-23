@@ -18,12 +18,12 @@ import (
 
 	"github.com/lrstanley/go-ytdlp"
 
-	"github.com/sk3y04/provenance-engine/internal/capability"
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
+	"github.com/sk3y04/tansu/internal/capability"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/resolve"
 )
 
 // Tool discovery is engine-owned (see Deps). The reusable path never caches a
@@ -86,7 +86,7 @@ type YtdlpOptions struct {
 	SubLangs string
 }
 
-const ytdlpProgressMarker = "PROVENANCE_YTDLP_PROGRESS:"
+const ytdlpProgressMarker = "TANSU_YTDLP_PROGRESS:"
 
 // formatSelector translates a quality string into a yt-dlp format selector.
 // When ffmpeg is missing we must pick a single pre-muxed file because yt-dlp
@@ -155,12 +155,12 @@ func runYtdlpInternal(ctx context.Context, d *Deps, rawURL string, opts YtdlpOpt
 	if !ffmpeg {
 		narratef(ctx, kindWarn, event.ReasonFfmpegMissing, rawURL,
 			"ffmpeg not found on PATH; falling back to single-file downloads",
-			"[provenance] WARNING: ffmpeg not found on PATH. Falling back to single-file "+
+			"[tansu] WARNING: ffmpeg not found on PATH. Falling back to single-file "+
 				"downloads (no merge, no thumbnail embed, no audio-only conversion).\n"+
-				"[provenance]   Install ffmpeg for full quality:\n"+
-				"[provenance]     Windows: winget install Gyan.FFmpeg   (or)   choco install ffmpeg\n"+
-				"[provenance]     macOS:   brew install ffmpeg\n"+
-				"[provenance]     Linux:   sudo apt install ffmpeg\n")
+				"[tansu]   Install ffmpeg for full quality:\n"+
+				"[tansu]     Windows: winget install Gyan.FFmpeg   (or)   choco install ffmpeg\n"+
+				"[tansu]     macOS:   brew install ffmpeg\n"+
+				"[tansu]     Linux:   sudo apt install ffmpeg\n")
 	}
 
 	cmd := ytdlp.New()

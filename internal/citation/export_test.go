@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 func TestBibTeXAndCSLCarryPinnedEvidence(t *testing.T) {
@@ -25,7 +25,7 @@ func TestBibTeXAndCSLCarryPinnedEvidence(t *testing.T) {
 	for _, want := range []string{
 		"@misc{paper-1,", "title = {A \\{curly\\} title}", "doi = {10.1000/xyz}",
 		"eprint = {2401.00001}", "year = {2024}",
-		"note = {Pinned evidence: provenance://papers@rev1#paper-1}",
+		"note = {Pinned evidence: tansu://papers@rev1#paper-1}",
 	} {
 		if !strings.Contains(bib, want) {
 			t.Fatalf("BibTeX missing %q:\n%s", want, bib)
@@ -36,8 +36,8 @@ func TestBibTeXAndCSLCarryPinnedEvidence(t *testing.T) {
 	if item["DOI"] != "10.1000/xyz" || item["arXiv"] != "2401.00001" {
 		t.Fatalf("CSL identifiers = %+v", item)
 	}
-	if item["provenance"] != "provenance://papers@rev1#paper-1" {
-		t.Fatalf("CSL provenance = %v", item["provenance"])
+	if item["tansu"] != "tansu://papers@rev1#paper-1" {
+		t.Fatalf("CSL tansu = %v", item["tansu"])
 	}
 	if item["archive_sha256"] != ent.Artifacts[0] {
 		t.Fatalf("CSL archive digest = %v", item["archive_sha256"])

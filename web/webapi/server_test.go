@@ -15,8 +15,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func newTestServer(t *testing.T, withDist bool) *Server {
@@ -24,7 +24,7 @@ func newTestServer(t *testing.T, withDist bool) *Server {
 	var dist fs.FS
 	if withDist {
 		dist = fstest.MapFS{
-			"index.html":     {Data: []byte("<!doctype html><title>Provenance</title>")},
+			"index.html":     {Data: []byte("<!doctype html><title>Tansu</title>")},
 			"assets/app.js":  {Data: []byte("console.log(1)")},
 			"assets/app.css": {Data: []byte("body{}")},
 		}

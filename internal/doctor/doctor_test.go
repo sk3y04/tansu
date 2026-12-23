@@ -81,7 +81,7 @@ func hermeticHome(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("LOCALAPPDATA", home)
-	t.Setenv("PROVENANCE_DATABASE_URL", "")
+	t.Setenv("TANSU_DATABASE_URL", "")
 	return home
 }
 
@@ -182,7 +182,7 @@ func TestRunChecksCookiesFile(t *testing.T) {
 func TestRunDatabaseUnreachable(t *testing.T) {
 	hermeticHome(t)
 	toolPath(t)
-	t.Setenv("PROVENANCE_DATABASE_URL", "postgres://user:***@127.0.0.1:1/provenance?connect_timeout=2")
+	t.Setenv("TANSU_DATABASE_URL", "postgres://user:***@127.0.0.1:1/tansu?connect_timeout=2")
 
 	rep := Run(context.Background(), Options{PingTimeout: 2 * time.Second})
 	if !rep.OK {
@@ -253,7 +253,7 @@ func main() {
 func TestRunInvalidDSNDoesNotLeakPassword(t *testing.T) {
 	hermeticHome(t)
 	toolPath(t)
-	t.Setenv("PROVENANCE_DATABASE_URL", "postgres://user:s3cret@[bad")
+	t.Setenv("TANSU_DATABASE_URL", "postgres://user:s3cret@[bad")
 
 	rep := Run(context.Background(), Options{PingTimeout: 200 * time.Millisecond, ToolVersionTimeout: 200 * time.Millisecond})
 	c, ok := findCheck(rep, "database")

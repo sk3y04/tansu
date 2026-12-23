@@ -167,7 +167,7 @@ func TestEnqueuePinsExternalIDAndDestination(t *testing.T) {
 	if opts["externalId"] != res.Job.ID {
 		t.Fatalf("externalId = %v, want %s", opts["externalId"], res.Job.ID)
 	}
-	if opts["destination"] != "provenance/"+res.Job.ID {
+	if opts["destination"] != "tansu/"+res.Job.ID {
 		t.Fatalf("destination = %v", opts["destination"])
 	}
 	if body["searchId"] != "search-1" {

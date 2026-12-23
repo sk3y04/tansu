@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/extractor"
+	"github.com/sk3y04/tansu/internal/extractor"
 )
 
 func cookiesCmd() *cobra.Command {

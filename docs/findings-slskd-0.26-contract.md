@@ -35,7 +35,7 @@ feature:
   swagger: true
 shares:
   directories:
-    - "[Provenance]/shared"
+    - "[Tansu]/shared"
   cache:
     storage_mode: disk
 ```
@@ -115,7 +115,7 @@ any spacing the serialiser chooses.
 ```
 POST /api/v0/transfers/downloads/batches
 {"id":"<uuid>","username":"nonexistent_user_zzz","files":[{"filename":"music\\x.mp3","size":100}],
- "options":{"externalId":"prov-test1","destination":"provenance/prov-test1"}}
+ "options":{"externalId":"prov-test1","destination":"tansu/prov-test1"}}
 -> 404 "User nonexistent_user_zzz appears to be offline"
 
 ... username "spikeuser" (self, listen port unreachable from inside the container)
@@ -145,9 +145,9 @@ Startup scan: `Found 2 shared directories (and 0 were excluded)`, `Scan found 5 
 
 ```
 GET /api/v0/shares
-{"local":[{"id":"DD35A816...","alias":"Provenance","isExcluded":false,
-           "localPath":"/shared","raw":"[Provenance]/shared",
-           "remotePath":"Provenance","directories":1,"files":5}]}
+{"local":[{"id":"DD35A816...","alias":"Tansu","isExcluded":false,
+           "localPath":"/shared","raw":"[Tansu]/shared",
+           "remotePath":"Tansu","directories":1,"files":5}]}
 ```
 
 - The map key is **`local`**, not the alias.
@@ -167,8 +167,8 @@ directories and **7** files`, and:
 
 ```
 GET /api/v0/shares/contents
-Provenance\Album  ['cover.jpg','link.flac','track1.flac','track2link.flac']
-Provenance        ['Album-hardlink.flac','evil.txt','shadow.txt']
+Tansu\Album  ['cover.jpg','link.flac','track1.flac','track2link.flac']
+Tansu        ['Album-hardlink.flac','evil.txt','shadow.txt']
 ```
 
 **`slskd` advertises files outside the share root when a symlink points at them, and the `:ro` mount
@@ -210,7 +210,7 @@ parse a dotted quad with a possible suffix, not a semver triple.
 `GET /api/v0/options` `shares` block as observed:
 
 ```
-{"directories":["[Provenance]/shared"],"filters":[],"cache":{"storageMode":"disk","workers":32}}
+{"directories":["[Tansu]/shared"],"filters":[],"cache":{"storageMode":"disk","workers":32}}
 ```
 
 and `flags` uses camelCase keys (`noShareScan`, `volatile`, `forceShareScan`, …) — JSON casing is

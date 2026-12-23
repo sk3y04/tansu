@@ -18,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 // VerifyStatus is the outcome for one revision manifest or one blob.

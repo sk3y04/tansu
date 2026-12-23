@@ -11,18 +11,18 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 // latestReleaseEndpoint is the GitHub API locator for the newest release of
 // this repository. A variable so tests can point it at a local server.
-var latestReleaseEndpoint = "https://api.github.com/repos/sk3y04/provenance-engine/releases/latest"
+var latestReleaseEndpoint = "https://api.github.com/repos/sk3y04/tansu/releases/latest"
 
 func updateCheckCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "update-check",
 		Short: "Compare the installed version against the latest GitHub release",
-		Long: "Queries the GitHub releases API for the newest provenance release and\n" +
+		Long: "Queries the GitHub releases API for the newest tansu release and\n" +
 			"compares it with this binary's version. Reports, never installs:\n" +
 			"a newer release prints its download URL. Exits zero either way; a\n" +
 			"failed lookup is an error.",
@@ -38,7 +38,7 @@ func updateCheckCmd() *cobra.Command {
 			current := strings.TrimPrefix(version.Version, "v")
 			if isNewer(latest, current) {
 				fmt.Printf("update available: %s (current %s)\n", tag, version.Version)
-				fmt.Printf("download: https://github.com/sk3y04/provenance-engine/releases/tag/%s\n", tag)
+				fmt.Printf("download: https://github.com/sk3y04/tansu/releases/tag/%s\n", tag)
 				return nil
 			}
 			fmt.Printf("up to date: %s\n", version.Version)
@@ -53,7 +53,7 @@ func fetchLatestTag(ctx context.Context, endpoint string) (string, error) {
 		return "", fmt.Errorf("build release request: %w", err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "provenance/"+version.Version)
+	req.Header.Set("User-Agent", "tansu/"+version.Version)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("check latest release: %w", err)

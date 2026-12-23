@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // TestRetryAfterDelay proves the server-supplied Retry-After is honored only

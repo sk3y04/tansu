@@ -438,7 +438,7 @@ async function clearJar(): Promise<void> {
         v-else-if="!jar || jar.domains.length === 0"
         icon="cookies"
         title="Cookie jar is empty"
-        hint="Use Add / Import in the toolbar to store write-only cookies for authenticated extractors (requires --cookies on provenance serve)."
+        hint="Use Add / Import in the toolbar to store write-only cookies for authenticated extractors (requires --cookies on tansu serve)."
       />
       <table
         v-else

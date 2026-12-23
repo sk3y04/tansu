@@ -1,7 +1,7 @@
 // Package externaltest is a compile-time consumer of the public engine facade.
 //
 // It exists to prove that an external Go module can import
-// github.com/sk3y04/provenance-engine/engine using only exported identifiers.
+// github.com/sk3y04/tansu/engine using only exported identifiers.
 // It is a library (not a command) so `go build ./...` leaves no binary behind,
 // and it is only built, never executed by the test suite.
 //
@@ -13,7 +13,7 @@ package externaltest
 import (
 	"context"
 
-	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/tansu/engine"
 )
 
 // Resolve calls the facade through its exported API. The compiler verifies the

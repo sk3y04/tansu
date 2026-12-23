@@ -19,7 +19,7 @@ import (
 
 	"github.com/anacrolix/torrent/metainfo"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // PreparedSource is what enqueue-time validation learns about a source without

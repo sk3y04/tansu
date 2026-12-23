@@ -6,7 +6,7 @@ import (
 )
 
 // CaptureFormatVersion identifies the capture manifest schema version.
-const CaptureFormatVersion = "provenance/capture+1"
+const CaptureFormatVersion = "tansu/capture+1"
 
 // CaptureOptions records the options used for a capture.
 type CaptureOptions struct {

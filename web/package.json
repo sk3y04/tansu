@@ -1,9 +1,9 @@
 {
-  "name": "provenance-web",
+  "name": "tansu-web",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Self-hosted web UI for the provenance engine (embedded by provenance serve).",
+  "description": "Self-hosted web UI for Tansu (embedded by tansu serve).",
   "engines": {
     "node": ">=22.12.0"
   },

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Playwright drives the built SPA against a real `provenance serve`. The web
+// Playwright drives the built SPA against a real `tansu serve`. The web
 // server is started from the repo-root binary so the embedded dist (built by
 // `make web-build` / `npm run build`) is what the browser loads — matching how
 // the Docker image and release artifacts ship it.
@@ -24,7 +24,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `../provenance serve --web-listen 127.0.0.1:${PORT} --web-token e2e-token --output ./e2e-downloads --vault ./e2e-vault`,
+    command: `../tansu serve --web-listen 127.0.0.1:${PORT} --web-token e2e-token --output ./e2e-downloads --vault ./e2e-vault`,
     url: `${BASE}/api/v1/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,

@@ -612,7 +612,7 @@ func ScrapePlaylistVideoLinks(ctx context.Context, _ *Deps, pageURL, cookiesFile
 
 		hrefs, err := scrapeVideoHrefs()
 		if err != nil {
-			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("page %d scrape failed", pageNum), "[provenance] page %d scrape failed: %v\n", pageNum, err)
+			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("page %d scrape failed", pageNum), "[tansu] page %d scrape failed: %v\n", pageNum, err)
 			break
 		}
 		newVideos := 0
@@ -626,14 +626,14 @@ func ScrapePlaylistVideoLinks(ctx context.Context, _ *Deps, pageURL, cookiesFile
 
 		fp, err := fingerprint()
 		if err != nil {
-			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("page %d fingerprint failed", pageNum), "[provenance] page %d fingerprint failed: %v\n", pageNum, err)
+			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("page %d fingerprint failed", pageNum), "[tansu] page %d fingerprint failed: %v\n", pageNum, err)
 			break
 		}
-		narrateOut(ctx, kindInfo, reasonInfo, "", "", "[provenance]   page %d: +%d videos (total: %d)\n", pageNum, newVideos, len(allVideos))
+		narrateOut(ctx, kindInfo, reasonInfo, "", "", "[tansu]   page %d: +%d videos (total: %d)\n", pageNum, newVideos, len(allVideos))
 
 		clicked, err := clickNext()
 		if err != nil {
-			narratef(ctx, kindInfo, reasonInfo, "", "click next failed", "[provenance] click next failed: %v\n", err)
+			narratef(ctx, kindInfo, reasonInfo, "", "click next failed", "[tansu] click next failed: %v\n", err)
 			break
 		}
 		if !clicked {
@@ -641,7 +641,7 @@ func ScrapePlaylistVideoLinks(ctx context.Context, _ *Deps, pageURL, cookiesFile
 		}
 		newFp, err := waitForChange(fp)
 		if err != nil {
-			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("stopping at page %d", pageNum), "[provenance] %v (stopping at page %d)\n", err, pageNum)
+			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("stopping at page %d", pageNum), "[tansu] %v (stopping at page %d)\n", err, pageNum)
 			break
 		}
 		if newFp == prevFingerprint {
@@ -652,7 +652,7 @@ func ScrapePlaylistVideoLinks(ctx context.Context, _ *Deps, pageURL, cookiesFile
 	}
 
 	if pageNum >= maxPages {
-		narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] WARNING: hit maxPages=%d cap; some videos may have been missed\n", maxPages)
+		narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] WARNING: hit maxPages=%d cap; some videos may have been missed\n", maxPages)
 	}
 	return allVideos, nil
 }

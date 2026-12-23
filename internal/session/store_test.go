@@ -9,13 +9,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 // TestTransitionSurvivesConcurrentModification proves a status transition is
 // re-applied after a conflict reload instead of being silently dropped.
 func TestTransitionSurvivesConcurrentModification(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
 
 	s, err := OpenOrCreate("conflict", config.Config{OutputDir: "downloads"})
 	if err != nil {
@@ -59,7 +59,7 @@ func TestTransitionSurvivesConcurrentModification(t *testing.T) {
 }
 
 func TestSessionLifecycle(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
 
 	s, err := OpenOrCreate("my videos", config.Config{
 		OutputDir:   "downloads",
@@ -118,7 +118,7 @@ func TestSessionLifecycle(t *testing.T) {
 }
 
 func TestInvalidSessionNames(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
 
 	bad := []string{"", "..", "../x", `bad\name`, "bad:name"}
 	for _, name := range bad {
@@ -133,7 +133,7 @@ func TestInvalidSessionNames(t *testing.T) {
 // file concurrently. Every queued URL must survive: the cross-process file
 // lock serializes the version-check-and-write cycle so no update is lost.
 func TestConcurrentInstancesDoNotLoseUpdates(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
 
 	a, err := OpenOrCreate("shared", config.Config{})
 	if err != nil {

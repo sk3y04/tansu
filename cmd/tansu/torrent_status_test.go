@@ -11,19 +11,19 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
+	"github.com/sk3y04/tansu/internal/transfer/bittorrent"
 )
 
 // statusFixture writes a v2 job record the way the backend does, so the CLI
 // tests exercise the real read path rather than a struct.
 func statusFixture(t *testing.T, root, infohash string, body map[string]any) string {
 	t.Helper()
-	dir := filepath.Join(root, ".provenance", "torrent")
+	dir := filepath.Join(root, ".tansu", "torrent")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
 	record := map[string]any{
-		"format":      "provenance/torrent-job+2",
+		"format":      "tansu/torrent-job+2",
 		"job_id":      "bt-" + infohash,
 		"backend":     "bittorrent",
 		"info_hash":   infohash,
@@ -31,7 +31,7 @@ func statusFixture(t *testing.T, root, infohash string, body map[string]any) str
 		"staging_ref": "fixture",
 		"selection":   []string{"fixture/a.bin"},
 		"resume": map[string]any{
-			"metainfo_path": ".provenance/torrent/" + infohash + ".torrent",
+			"metainfo_path": ".tansu/torrent/" + infohash + ".torrent",
 			"data_dir":      ".",
 			"part_files":    true,
 		},
@@ -64,7 +64,7 @@ func TestTorrentStatusListJSON(t *testing.T) {
 	statusFixture(t, root, infohashHex('a'), map[string]any{
 		"capture": map[string]any{
 			"key":          strings.Repeat("f", 64),
-			"manifest":     ".provenance/runs/2026-02-01T100000Z.json",
+			"manifest":     ".tansu/runs/2026-02-01T100000Z.json",
 			"committed_at": "2026-02-01T10:01:00Z",
 		},
 		"payload": map[string]any{
@@ -183,7 +183,7 @@ func TestTorrentStatusSingleJSON(t *testing.T) {
 	if job.JobID != "bt-"+infohashHex('c') || job.InfoHash != infohashHex('c') {
 		t.Errorf("job = %+v", job)
 	}
-	if job.RecordFormat != "provenance/torrent-job+2" {
+	if job.RecordFormat != "tansu/torrent-job+2" {
 		t.Errorf("record_format = %q", job.RecordFormat)
 	}
 	if job.Capture != nil {
@@ -204,7 +204,7 @@ func TestTorrentStatusHumanLabelsRecorded(t *testing.T) {
 		"state": map[string]any{"payload": "ready", "capture": "committed", "seeding": "seeding"},
 		"capture": map[string]any{
 			"key":          strings.Repeat("f", 64),
-			"manifest":     ".provenance/runs/2026-02-01T100000Z.json",
+			"manifest":     ".tansu/runs/2026-02-01T100000Z.json",
 			"committed_at": "2026-02-01T10:01:00Z",
 		},
 	})
@@ -218,7 +218,7 @@ func TestTorrentStatusHumanLabelsRecorded(t *testing.T) {
 	text := list.String()
 	for _, want := range []string{
 		"payload=ready", "capture=committed", "seeding=seeding",
-		"not a liveness check", "recorded", ".provenance/runs/2026-02-01T100000Z.json",
+		"not a liveness check", "recorded", ".tansu/runs/2026-02-01T100000Z.json",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("list output missing %q:\n%s", want, text)
@@ -280,7 +280,7 @@ func TestTorrentStatusUnreadableKeepsJSONValid(t *testing.T) {
 	saveTorrentFlags(t)
 	root := t.TempDir()
 	statusFixture(t, root, infohashHex('a'), nil)
-	dir := filepath.Join(root, ".provenance", "torrent")
+	dir := filepath.Join(root, ".tansu", "torrent")
 	if err := os.WriteFile(filepath.Join(dir, "broken.job.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestTorrentStatusUnreadableKeepsJSONValid(t *testing.T) {
 	if doc.Unreadable[0].File != "broken.job.json" || doc.Unreadable[0].Reason == "" {
 		t.Errorf("unreadable entry = %+v", doc.Unreadable[0])
 	}
-	if strings.Contains(out.String(), "[provenance] warning") {
+	if strings.Contains(out.String(), "[tansu] warning") {
 		t.Error("diagnostic leaked into JSON stdout")
 	}
 }

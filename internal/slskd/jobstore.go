@@ -4,12 +4,12 @@ package slskd
 //
 // Layout, relative to one job root (normally the mapped download mount):
 //
-//	.provenance/slskd/jobs/<externalID>.json   one job record, 0600
-//	.provenance/slskd/store.lock               read-modify-write lock
+//	.tansu/slskd/jobs/<externalID>.json   one job record, 0600
+//	.tansu/slskd/store.lock               read-modify-write lock
 //
 // A job record is the authoritative history of a Soulseek download: it
 // outlives slskd's transfer retention, a `flags.volatile` restart, and a
-// Provenance restart. slskd keeps only what it observes now, so nothing here may
+// Tansu restart. slskd keeps only what it observes now, so nothing here may
 // be derived from a slskd query after the fact.
 
 import (
@@ -26,16 +26,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 // JobFormat identifies the job record so a reader can refuse a newer one.
-const JobFormat = "provenance/slskd-job+1"
+const JobFormat = "tansu/slskd-job+1"
 
 const (
-	jobsDirName = ".provenance/slskd/jobs"
-	lockName    = ".provenance/slskd/store.lock"
+	jobsDirName = ".tansu/slskd/jobs"
+	lockName    = ".tansu/slskd/store.lock"
 )
 
 // JobStatus is the durable lifecycle position of a download job.
@@ -104,7 +104,7 @@ type Candidate struct {
 // Job is one durable download job: one peer, one batch, N files.
 type Job struct {
 	Format string `json:"format"`
-	// ID is both the Provenance job id and the slskd externalId
+	// ID is both the Tansu job id and the slskd externalId
 	// ("prov-<hex>"), so a restart can correlate without extra state.
 	ID         string `json:"id"`
 	BatchID    string `json:"batchId,omitempty"`
@@ -115,7 +115,7 @@ type Job struct {
 	// display context for a reader, never used to address anything: every file
 	// carries its own remote path.
 	PeerDirectory string `json:"peerDirectory,omitempty"`
-	// DestinationSubdir is pinned at enqueue time ("provenance/<id>").
+	// DestinationSubdir is pinned at enqueue time ("tansu/<id>").
 	DestinationSubdir string      `json:"destinationSubdir"`
 	Status            JobStatus   `json:"status"`
 	FailureReason     string      `json:"failureReason,omitempty"`
@@ -232,7 +232,7 @@ func (s *JobStore) Create(job Job) (Job, error) {
 	}
 	job.Format = JobFormat
 	if job.DestinationSubdir == "" {
-		job.DestinationSubdir = "provenance/" + job.ID
+		job.DestinationSubdir = "tansu/" + job.ID
 	}
 	if err := s.write(job); err != nil {
 		return Job{}, err

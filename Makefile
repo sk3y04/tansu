@@ -4,19 +4,19 @@
 # tagged checkout; the release workflow passes the pushed tag.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Binary version stamp: the same value without the leading "v", injected into
-# internal/version so `provenance --version` matches the release tag.
+# internal/version so `tansu --version` matches the release tag.
 RELEASE_VERSION := $(patsubst v%,%,$(VERSION))
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
-VERSION_PKG := github.com/sk3y04/provenance-engine/internal/version
+VERSION_PKG := github.com/sk3y04/tansu/internal/version
 LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(RELEASE_VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).BuildDate=$(BUILD_DATE)
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 DIST := dist
 
 # Multi-module repository (see docs/adr/web-ui.md): the root module is the
-# engine library, cmd/provenance is the CLI composition root, web carries the
+# engine library, cmd/tansu is the CLI composition root, web carries the
 # self-hosted web transport. Workspace-wide gates iterate every module.
-MODULES := . ./cmd/provenance ./web
+MODULES := . ./cmd/tansu ./web
 
 test:
 	@for m in $(MODULES); do (cd $$m && go test -race -count=1 ./...) || exit 1; done
@@ -29,7 +29,7 @@ lint:
 
 tidy-check:
 	@for m in $(MODULES); do (cd $$m && go mod tidy); done
-	git diff --exit-code -- go.mod go.sum cmd/provenance/go.mod cmd/provenance/go.sum web/go.mod web/go.sum
+	git diff --exit-code -- go.mod go.sum cmd/tansu/go.mod cmd/tansu/go.sum web/go.mod web/go.sum
 
 fmt:
 	@for m in $(MODULES); do (cd $$m && golangci-lint fmt) || exit 1; done
@@ -42,7 +42,7 @@ check: fmt-check vet lint test
 # `build` always refreshes the embedded SPA first so a Go build never ships a
 # stale or missing web/dist. `generate` is the go-generate equivalent.
 build: web-build
-	go build -ldflags "$(LDFLAGS)" -o provenance ./cmd/provenance/
+	go build -trimpath -ldflags "$(LDFLAGS)" -o tansu ./cmd/tansu/
 
 generate: web-build
 
@@ -78,7 +78,7 @@ engine-example:
 	cd engine/externaltest && go build ./...
 
 # Local approximation of the tag-triggered release build: cross-compile the
-# `provenance` CLI for every published platform and write checksums. Mirrors
+# `tansu` CLI for every published platform and write checksums. Mirrors
 # .github/workflows/release.yml. Builds web/dist first so the embedded SPA
 # ships in the release artifacts.
 release-dry-run: web-build
@@ -87,15 +87,15 @@ release-dry-run: web-build
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		ext=""; [ "$$os" = "windows" ] && ext=".exe"; \
-		out="$(DIST)/provenance_$(VERSION)_$${os}_$${arch}$$ext"; \
+		out="$(DIST)/tansu_$(VERSION)_$${os}_$${arch}$$ext"; \
 		echo "building $$out"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o "$$out" ./cmd/provenance || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o "$$out" ./cmd/tansu || exit 1; \
 	done
 	@cd $(DIST) && (sha256sum * > checksums.txt 2>/dev/null || shasum -a 256 * > checksums.txt)
 	@echo "release artifacts written to $(DIST)/"
 
 clean:
-	rm -f provenance
+	rm -f tansu
 	rm -rf $(DIST)
 
 all: vet lint test build engine-example

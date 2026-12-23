@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
-	ievent "github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
-	"github.com/sk3y04/provenance-engine/internal/worker"
-	"github.com/sk3y04/provenance-engine/internal/workspace"
+	"github.com/sk3y04/tansu/internal/engineerr"
+	ievent "github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/resolve"
+	"github.com/sk3y04/tansu/internal/worker"
+	"github.com/sk3y04/tansu/internal/workspace"
 )
 
 func TestEffectiveLimitClampsToMaxItems(t *testing.T) {
@@ -103,8 +103,8 @@ func TestArtifactsReportOnlyFilesCreatedByTheOperation(t *testing.T) {
 	mustWrite(t, filepath.Join(w.Root, "video.mp4"), "hello")
 	mustWrite(t, filepath.Join(w.Root, "_metadata", "video.info.json"), "{}")
 	mustWrite(t, filepath.Join(w.Root, "partial.mp4.part"), "half")
-	mustWrite(t, filepath.Join(w.Root, "_provenance_cache", "archive.txt"), "ok:u\n")
-	mustWrite(t, filepath.Join(w.Root, ".provenance", "runs", "x.json"), "{}")
+	mustWrite(t, filepath.Join(w.Root, "_tansu_cache", "archive.txt"), "ok:u\n")
+	mustWrite(t, filepath.Join(w.Root, ".tansu", "runs", "x.json"), "{}")
 
 	got, err := w.Created()
 	if err != nil {

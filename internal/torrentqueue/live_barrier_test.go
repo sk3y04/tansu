@@ -106,7 +106,7 @@ func liveProbe(t *testing.T, root string) (LiveSnapshot, error) {
 
 func dumpEndpoint(t *testing.T, root string) {
 	t.Helper()
-	idx := filepath.Join(root, ".provenance", "torrent", "queue", "live.json")
+	idx := filepath.Join(root, ".tansu", "torrent", "queue", "live.json")
 	raw, err := os.ReadFile(idx)
 	if err != nil {
 		t.Logf("DUMP index: %v", err)

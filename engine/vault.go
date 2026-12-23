@@ -12,8 +12,8 @@ import (
 
 	"os"
 
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // The vault's Postgres-backed half (revisions, blobs, citations) belongs to the
@@ -179,15 +179,15 @@ func collectCaptures(ctx context.Context, base string, limit int) ([]VaultCaptur
 		if !entry.IsDir() {
 			return nil
 		}
-		// Only .provenance/runs holds capture manifests; prune everything else so a
+		// Only .tansu/runs holds capture manifests; prune everything else so a
 		// large vault is not walked file by file.
-		if strings.HasPrefix(entry.Name(), ".") && entry.Name() != manifest.ProvenanceDir {
+		if strings.HasPrefix(entry.Name(), ".") && entry.Name() != manifest.TansuDir {
 			return fs.SkipDir
 		}
-		if filepath.Dir(path) == base && entry.Name() == ".provenance" {
+		if filepath.Dir(path) == base && entry.Name() == ".tansu" {
 			return fs.SkipDir
 		}
-		if entry.Name() == ".provenance" {
+		if entry.Name() == ".tansu" {
 			runs := filepath.Join(path, "runs")
 			entries, err := readDirIfPresent(runs)
 			if err != nil {

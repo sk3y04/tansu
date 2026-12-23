@@ -22,8 +22,8 @@ import (
 // BookkeepingDirs are directories the engine creates for its own use and never
 // reports as artifacts.
 var BookkeepingDirs = map[string]bool{
-	"_provenance_cache": true,
-	".provenance":       true,
+	"_tansu_cache": true,
+	".tansu":       true,
 }
 
 // partialSuffixes are in-progress files that are not yet artifacts.

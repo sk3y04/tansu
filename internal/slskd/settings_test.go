@@ -19,7 +19,7 @@ func TestSettingsRoundTripAndPermissions(t *testing.T) {
 	s.APIKey = "abcdefghijklmnop"
 	s.WebhookSecret = "secret-value"
 	s.SlskdDownloadsRoot = "/srv/slskd/downloads"
-	s.ProvenanceDownloadsMount = "/srv/media/downloads"
+	s.TansuDownloadsMount = "/srv/media/downloads"
 	s.CuratedShareRoot = "/srv/media/soulseek-shares"
 	s.PostImportCleanup = true
 
@@ -58,7 +58,7 @@ func TestSettingsJSONFieldNames(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"format", "enabled", "baseUrl", "apiKey", "slskdDownloadsRoot", "provenanceDownloadsMount", "curatedShareRoot", "postImportCleanup", "insecureSkipVerify"} {
+	for _, key := range []string{"format", "enabled", "baseUrl", "apiKey", "slskdDownloadsRoot", "tansuDownloadsMount", "curatedShareRoot", "postImportCleanup", "insecureSkipVerify"} {
 		if _, ok := m[key]; !ok {
 			t.Fatalf("persisted settings lost key %q: %s", key, data)
 		}
@@ -149,11 +149,11 @@ func TestSettingsValidation(t *testing.T) {
 func TestSettingsEnvOverrides(t *testing.T) {
 	s := DefaultSettings()
 	s.APIKey = "file-key"
-	t.Setenv("PROVENANCE_SLSKD_API_KEY", "env-key")
-	t.Setenv("PROVENANCE_SLSKD_WEBHOOK_SECRET", "env-secret")
-	t.Setenv("PROVENANCE_SLSKD_BASE_URL", "http://envhost:5030")
-	t.Setenv("PROVENANCE_SLSKD_ENABLED", "true")
-	t.Setenv("PROVENANCE_SLSKD_INSECURE", "true")
+	t.Setenv("TANSU_SLSKD_API_KEY", "env-key")
+	t.Setenv("TANSU_SLSKD_WEBHOOK_SECRET", "env-secret")
+	t.Setenv("TANSU_SLSKD_BASE_URL", "http://envhost:5030")
+	t.Setenv("TANSU_SLSKD_ENABLED", "true")
+	t.Setenv("TANSU_SLSKD_INSECURE", "true")
 
 	got := s.WithEnv()
 	if got.APIKey != "env-key" || got.WebhookSecret != "env-secret" {
@@ -171,7 +171,7 @@ func TestSettingsEnvOverrides(t *testing.T) {
 }
 
 // TestSettingsDefaultPath follows the repo convention:
-// $XDG_CONFIG_HOME/provenance/slskd-settings.json, falling back to ~/.config.
+// $XDG_CONFIG_HOME/tansu/slskd-settings.json, falling back to ~/.config.
 func TestSettingsDefaultPath(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -179,13 +179,13 @@ func TestSettingsDefaultPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(dir, "provenance", "slskd-settings.json"); path != want {
+	if want := filepath.Join(dir, "tansu", "slskd-settings.json"); path != want {
 		t.Fatalf("path = %q, want %q", path, want)
 	}
 }
 
 // TestSettingsMissingFileIsNotAnError proves a first run yields defaults rather
-// than a failure, so `provenance soulseek settings show` works before any setup.
+// than a failure, so `tansu soulseek settings show` works before any setup.
 func TestSettingsMissingFileIsNotAnError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "absent.json")
 	s, err := LoadSettings(path)
@@ -201,7 +201,7 @@ func TestSettingsMissingFileIsNotAnError(t *testing.T) {
 // reinterpreted by an older binary.
 func TestSettingsRefusesFutureFormat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "future.json")
-	if err := os.WriteFile(path, []byte(`{"format":"provenance/slskd-settings+99"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"format":"tansu/slskd-settings+99"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadSettings(path); err == nil {

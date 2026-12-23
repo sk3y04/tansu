@@ -112,7 +112,7 @@ const noticeError = ref("");
 
 const openSections = ref({
   info: true,
-  provenance: true,
+  tansu: true,
   items: true,
   citations: true,
   backups: false,
@@ -884,21 +884,21 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Provenance & Hash accordion -->
+          <!-- Tansu & Hash accordion -->
           <div class="pe-accordion">
             <button
               type="button"
               class="pe-accordion-btn"
-              @click="toggleSection('provenance')"
+              @click="toggleSection('tansu')"
             >
               <PeIcon
-                :name="openSections.provenance ? 'chevron-down' : 'chevron-right'"
+                :name="openSections.tansu ? 'chevron-down' : 'chevron-right'"
                 :size="13"
               />
-              <span>Provenance and hash</span>
+              <span>Tansu and hash</span>
             </button>
             <div
-              v-if="openSections.provenance"
+              v-if="openSections.tansu"
               class="pe-accordion-body pe-form-stack"
             >
               <div v-if="activeManifestItem?.downloadedPath">
@@ -1072,7 +1072,7 @@ onBeforeUnmount(() => {
           v-else
           class="lib-insp-muted"
         >
-          Select a capture from the vault to inspect provenance, checksums, and media preview.
+          Select a capture from the vault to inspect tansu, checksums, and media preview.
         </div>
       </div>
     </Teleport>

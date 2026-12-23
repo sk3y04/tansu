@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 const maxSaveRetries = 3
@@ -263,7 +263,7 @@ func (s *Session) ResetRunning() (int, error) {
 		s.UpdatedAt = now
 		if err := s.saveLocked(); err != nil {
 			if errors.Is(err, ErrConcurrentModification) {
-				fmt.Fprintf(os.Stderr, "[provenance] session save conflict, reloading and retrying...\n")
+				fmt.Fprintf(os.Stderr, "[tansu] session save conflict, reloading and retrying...\n")
 				if rerr := s.reloadFromDiskLocked(); rerr == nil {
 					changed = 0
 					for _, e := range s.Entries {
@@ -375,18 +375,18 @@ func (s *Session) saveWithRetryLocked(apply func()) error {
 		}
 		lastErr = err
 		if !errors.Is(err, ErrConcurrentModification) {
-			fmt.Fprintf(os.Stderr, "[provenance] session save warning: %v\n", err)
+			fmt.Fprintf(os.Stderr, "[tansu] session save warning: %v\n", err)
 			return err
 		}
 		if err := s.reloadFromDiskLocked(); err != nil {
-			fmt.Fprintf(os.Stderr, "[provenance] session reload warning: %v\n", err)
+			fmt.Fprintf(os.Stderr, "[tansu] session reload warning: %v\n", err)
 			return err
 		}
 		if apply != nil {
 			apply()
 		}
 	}
-	fmt.Fprintf(os.Stderr, "[provenance] session save: max retries exceeded (concurrent modification)\n")
+	fmt.Fprintf(os.Stderr, "[tansu] session save: max retries exceeded (concurrent modification)\n")
 	return lastErr
 }
 
@@ -486,7 +486,7 @@ func pathFor(name string) (string, error) {
 }
 
 func sessionsDir() (string, error) {
-	if dir := strings.TrimSpace(os.Getenv("PROVENANCE_SESSION_DIR")); dir != "" {
+	if dir := strings.TrimSpace(os.Getenv("TANSU_SESSION_DIR")); dir != "" {
 		return dir, nil
 	}
 	base, err := os.UserCacheDir()
@@ -497,7 +497,7 @@ func sessionsDir() (string, error) {
 		}
 		base = wd
 	}
-	return filepath.Join(base, "provenance", "sessions"), nil
+	return filepath.Join(base, "tansu", "sessions"), nil
 }
 
 func safeName(name string) (string, error) {

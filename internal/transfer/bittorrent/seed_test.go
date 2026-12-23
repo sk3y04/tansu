@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 func seedFixture(t *testing.T, selection []string) (ws string, jobID string, files map[string][]byte, source *ctlPeer) {
@@ -110,13 +110,13 @@ func TestSeedSessionRefusesDamagedWorkspace(t *testing.T) {
 	if err := os.WriteFile(payload, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	manifests, err := os.ReadDir(filepath.Join(ws, ".provenance", "runs"))
+	manifests, err := os.ReadDir(filepath.Join(ws, ".tansu", "runs"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := make(map[string]string, len(manifests))
 	for _, m := range manifests {
-		raw, rerr := os.ReadFile(filepath.Join(ws, ".provenance", "runs", m.Name()))
+		raw, rerr := os.ReadFile(filepath.Join(ws, ".tansu", "runs", m.Name()))
 		if rerr != nil {
 			t.Fatal(rerr)
 		}
@@ -137,7 +137,7 @@ func TestSeedSessionRefusesDamagedWorkspace(t *testing.T) {
 	}
 	_ = os.WriteFile(payload, data, 0o644) // restore so the assertion below is about the refusal, not the corruption
 	// Nothing republished, nothing fetched: the manifest set is identical.
-	after, err := os.ReadDir(filepath.Join(ws, ".provenance", "runs"))
+	after, err := os.ReadDir(filepath.Join(ws, ".tansu", "runs"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestSeedSessionRefusesDamagedWorkspace(t *testing.T) {
 		t.Fatalf("manifest count changed from %d to %d", len(before), len(after))
 	}
 	for _, m := range after {
-		raw, rerr := os.ReadFile(filepath.Join(ws, ".provenance", "runs", m.Name()))
+		raw, rerr := os.ReadFile(filepath.Join(ws, ".tansu", "runs", m.Name()))
 		if rerr != nil {
 			t.Fatal(rerr)
 		}

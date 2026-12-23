@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	rootModule = "github.com/sk3y04/provenance-engine"
-	cmdModule  = rootModule + "/cmd/provenance"
+	rootModule = "github.com/sk3y04/tansu"
+	cmdModule  = rootModule + "/cmd/tansu"
 	webModule  = rootModule + "/web"
 )
 
@@ -38,7 +38,7 @@ func moduleRoot(t *testing.T) string {
 //
 //   - web/webapi may import the root module's internal/* packages, but never
 //     internal/tui — the TUI is a sibling transport, not a web dependency.
-//   - Nothing in the web module may import cmd/provenance: the CLI is the
+//   - Nothing in the web module may import cmd/tansu: the CLI is the
 //     composition root that imports web, never the other way around.
 //   - The web module never imports itself through the root module path.
 func TestWebModuleBoundaries(t *testing.T) {
@@ -72,7 +72,7 @@ func TestWebModuleBoundaries(t *testing.T) {
 			case strings.HasPrefix(imp, rootModule+"/internal/tui"):
 				t.Errorf("%s imports %s; internal/tui is a sibling transport", importPath, imp)
 			case imp == cmdModule || strings.HasPrefix(imp, cmdModule+"/"):
-				t.Errorf("%s imports %s; cmd/provenance is the composition root", importPath, imp)
+				t.Errorf("%s imports %s; cmd/tansu is the composition root", importPath, imp)
 			}
 		}
 	}

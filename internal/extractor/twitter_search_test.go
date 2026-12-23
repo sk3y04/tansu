@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 func twTestLegacy(text, createdAt string, media []map[string]interface{}, extra map[string]interface{}) map[string]interface{} {

@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/resolve"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
 // The transport is the shared, immutable, concurrency-safe service defined in
@@ -1268,7 +1268,7 @@ func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile str
 		failMu.Lock()
 		failed[url] = err.Error()
 		failMu.Unlock()
-		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("twitter download failed: %s", url), "[provenance] twitter download failed: %s: %v\n", url, err)
+		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("twitter download failed: %s", url), "[tansu] twitter download failed: %s: %v\n", url, err)
 	}
 
 	for _, p := range coll.Posts {
@@ -1284,7 +1284,7 @@ func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile str
 				pool.SubmitWithHooks(func() error {
 					return writeFile(postDest, postContent)
 				}, func() {
-					narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] twitter post saved: %s\n", postDest)
+					narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] twitter post saved: %s\n", postDest)
 				}, func(err error) {
 					recordFailure("post:"+t.RestID, err)
 				})

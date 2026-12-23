@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/ratelimit"
 )
 
 func TestConfigPersistsFormValues(t *testing.T) {
@@ -34,7 +34,7 @@ func TestConfigPersistsFormValues(t *testing.T) {
 		"",
 	)
 
-	path := filepath.Join(dir, "provenance", "tui-config.json")
+	path := filepath.Join(dir, "tansu", "tui-config.json")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("config file not written: %v", err)
 	}

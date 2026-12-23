@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/atomicfile"
 )
 
 // Callers mutate one field to describe the case they care about.
@@ -32,7 +32,7 @@ func jobFixture(ih string, mutate func(*jobRecord)) *jobRecord {
 		},
 		Capture: &captureRecord{
 			Key:         strings.Repeat("f", 64),
-			Manifest:    ".provenance/runs/2026-02-01T100000Z.json",
+			Manifest:    ".tansu/runs/2026-02-01T100000Z.json",
 			CommittedAt: time.Date(2026, 2, 1, 10, 1, 0, 0, time.UTC),
 		},
 		CreatedAt: time.Date(2026, 2, 1, 9, 0, 0, 0, time.UTC),
@@ -109,7 +109,7 @@ func TestListJobsDeterministicOrderAndProjection(t *testing.T) {
 	if first.Payload == nil || first.Payload.Files != 1 {
 		t.Errorf("payload projection = %+v", first.Payload)
 	}
-	if first.Capture == nil || first.Capture.Manifest != ".provenance/runs/2026-02-01T100000Z.json" {
+	if first.Capture == nil || first.Capture.Manifest != ".tansu/runs/2026-02-01T100000Z.json" {
 		t.Errorf("capture projection = %+v", first.Capture)
 	}
 	if first.RecordFormat != JobFormatVersion {
@@ -160,7 +160,7 @@ func TestListJobsReportsUnreadable(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "broken.job.json"), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	unsupported := jobFixture(hashOf('2'), func(j *jobRecord) { j.Format = "provenance/torrent-job+9" })
+	unsupported := jobFixture(hashOf('2'), func(j *jobRecord) { j.Format = "tansu/torrent-job+9" })
 	data, _ := json.Marshal(unsupported)
 	if err := os.WriteFile(filepath.Join(dir, unsupported.JobID+".job.json"), data, 0o600); err != nil {
 		t.Fatal(err)

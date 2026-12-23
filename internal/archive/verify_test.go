@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 func writeBlob(t *testing.T, root string, data []byte) string {

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/capability"
+	"github.com/sk3y04/tansu/internal/capability"
 )
 
 // TestDepsProbeConcurrentWithToolReads is the tight regression gate for the

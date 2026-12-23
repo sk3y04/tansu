@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 func newJobID() string {

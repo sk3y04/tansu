@@ -1,6 +1,6 @@
 # Extractors
 
-Deep reference for each of provenance's five media extractors: how they fetch metadata, extract media URLs, handle authentication, rate limiting, and error recovery.
+Deep reference for each of tansu's five media extractors: how they fetch metadata, extract media URLs, handle authentication, rate limiting, and error recovery.
 
 ---
 
@@ -42,9 +42,9 @@ Sets `--extract-audio --audio-format mp3 --audio-quality 0`. Returns an error an
 
 ### Progress protocol
 
-yt-dlp is configured with `--progress-template "download:PROVENANCE_YTDLP_PROGRESS:%(progress)j"`. This writes JSON progress lines to stdout. A `ytdlpProgressWriter` intercepts these lines:
+yt-dlp is configured with `--progress-template "download:TANSU_YTDLP_PROGRESS:%(progress)j"`. This writes JSON progress lines to stdout. A `ytdlpProgressWriter` intercepts these lines:
 
-1. Lines containing `PROVENANCE_YTDLP_PROGRESS:` are parsed as JSON
+1. Lines containing `TANSU_YTDLP_PROGRESS:` are parsed as JSON
 2. The progress payload is forwarded to `downloader.ProgressReporter` (for TUI progress bars)
 3. Non-progress lines are forwarded to stdout/stderr and optionally captured for fallback detection
 4. Per-file events are throttled to 250ms for TUI smoothness
@@ -683,6 +683,6 @@ To add support for a new site:
 4. Add hostname matching in `Classify()`
 5. Add a `case` in `Dispatch()` and `Scan()`
 6. Add rate limits in `ratelimit/ratelimit.go`
-7. Register the site's hostname for auto-install skip if needed in `cmd/provenance/main.go`
+7. Register the site's hostname for auto-install skip if needed in `cmd/tansu/main.go`
 
 See existing extractors for patterns around worker pools, rate limiters, progress reporting, and manifest building.

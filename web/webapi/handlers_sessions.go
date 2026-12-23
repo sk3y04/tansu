@@ -3,7 +3,7 @@ package webapi
 import (
 	"net/http"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // Session routes adapt HTTP onto the application service. The store's

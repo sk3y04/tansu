@@ -7,10 +7,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 func TestPartitionNewItemsSkipsSeenHashtagPosts(t *testing.T) {
@@ -43,7 +43,7 @@ func TestPartitionNewItemsSkipsSeenHashtagPosts(t *testing.T) {
 
 func TestCollectionStoresCanonicalHashtagSource(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "collections.json")
-	t.Setenv("PROVENANCE_COLLECTION_FILE", file)
+	t.Setenv("TANSU_COLLECTION_FILE", file)
 
 	if err := Add("golang", "x:#golang", "twitter", config.Config{OutputDir: "./downloads"}); err != nil {
 		t.Fatalf("add: %v", err)
@@ -94,8 +94,8 @@ func TestFullySucceededIDsNoSuccesses(t *testing.T) {
 func syncTestEnv(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("PROVENANCE_COLLECTION_FILE", filepath.Join(dir, "collections.json"))
-	t.Setenv("PROVENANCE_SESSION_DIR", filepath.Join(dir, "sessions"))
+	t.Setenv("TANSU_COLLECTION_FILE", filepath.Join(dir, "collections.json"))
+	t.Setenv("TANSU_SESSION_DIR", filepath.Join(dir, "sessions"))
 	origScan, origDownload := scanFn, downloadFn
 	origRecord, origAddSeen, origRecordSync := recordCaptureFn, addSeenFn, recordSyncFn
 	t.Cleanup(func() {

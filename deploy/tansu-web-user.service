@@ -1,0 +1,25 @@
+# User-level unit: install to ~/.config/systemd/user/tansu-web.service.
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/tansu-web-user.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now tansu-web
+#   loginctl enable-linger "$USER"   # keep it running when you log out
+#
+# Adjust the binary path if you installed tansu somewhere else (for
+# example ~/.local/bin). State lives under your home directory.
+
+[Unit]
+Description=Tansu self-hosted web UI (serve)
+Documentation=https://github.com/sk3y04/tansu
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/tansu serve \
+    --host 127.0.0.1 --port 8791 \
+    --data-dir %h/.local/share/tansu \
+    --cookies %h/cookies.txt
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

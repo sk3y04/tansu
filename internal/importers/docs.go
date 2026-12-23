@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 var wsRE = regexp.MustCompile(`\s+`)
@@ -33,7 +33,7 @@ func ImportDocs(ctx context.Context, vaultRoot, siteURL, scope string, maxPages 
 		return nil, fmt.Errorf("unsupported url scheme %q", u.Scheme)
 	}
 
-	rev := newRevision(siteURL, "provenance-import-docs", "1.0")
+	rev := newRevision(siteURL, "tansu-import-docs", "1.0")
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	visited := make(map[string]bool)

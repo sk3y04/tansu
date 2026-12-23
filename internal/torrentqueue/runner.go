@@ -35,7 +35,7 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 var (

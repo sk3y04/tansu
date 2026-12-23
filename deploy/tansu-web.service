@@ -1,0 +1,36 @@
+# System-level unit: install to /etc/systemd/system/tansu-web.service.
+#
+#   sudo useradd --system --home /var/lib/tansu --create-home tansu
+#   sudo install -Dm755 tansu /usr/local/bin/tansu
+#   sudo mkdir -p /var/lib/tansu && sudo chown tansu:tansu /var/lib/tansu
+#   sudo cp deploy/tansu-web.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tansu-web
+#
+# A user-level unit lives alongside this file (tansu-web-user.service).
+
+[Unit]
+Description=Tansu self-hosted web UI (serve)
+Documentation=https://github.com/sk3y04/tansu
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tansu
+Group=tansu
+WorkingDirectory=/var/lib/tansu
+Environment=HOME=/var/lib/tansu
+ExecStart=/usr/local/bin/tansu serve \
+    --host 127.0.0.1 --port 8791 \
+    --data-dir /var/lib/tansu \
+    --cookies /var/lib/tansu/cookies.txt
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/tansu
+
+[Install]
+WantedBy=multi-user.target

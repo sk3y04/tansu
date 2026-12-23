@@ -10,7 +10,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `go.mod` / `go.sum` | Module `github.com/sk3y04/provenance-engine`, Go 1.27+ |
+| `go.mod` / `go.sum` | Module `github.com/sk3y04/tansu`, Go 1.27+ |
 | `go.work` / `go.work.sum` | Local workspace linking the external-consumer module |
 | `Makefile` | `test` (race, -count=1), `vet`, `lint`, `fmt` (fails when unformatted), `build`, `engine-example`, `release-dry-run` |
 | `README.md` | Quick start, four levels (grab/collect/archive/import), extractor table |
@@ -22,9 +22,9 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `.dockerignore` | Keeps the build context to source + go.mod/go.sum |
 | `.golangci.yml` | Lint config: errcheck, govet, ineffassign, staticcheck, unused, misspell, unconvert, gosec; test files analyzed |
 | `.github/dependabot.yml` | Weekly grouped minor/patch updates for go.mod and Actions |
-| `.github/workflows/` | CI (test with PG service + coverage / lint / build matrix / cross-platform test / external consumer), release (provenance attestations, changelog notes), security (govulncheck + Snyk), dependency review |
+| `.github/workflows/` | CI (test with PG service + coverage / lint / build matrix / cross-platform test / external consumer), release (tansu attestations, changelog notes), security (govulncheck + Snyk), dependency review |
 
-## `cmd/provenance/` — CLI entry point
+## `cmd/tansu/` — CLI entry point
 
 | File | Purpose |
 |---|---|
@@ -48,7 +48,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `flagdefaults.go` | `applyFlagDefaults`: JSON flag-defaults file applied to unset flags only; missing default is quiet, malformed default warns |
 | `flagdefaults_test.go` | Precedence (command line wins), unknown keys, bad values, missing/malformed file modes |
 | `dedup.go` | `dedup DIR [--delete]`: content-hash duplicate groups and keep-first deletion |
-| `dedup_test.go` | Grouping, waste accounting, `.provenance` skipping, delete-keeps-first |
+| `dedup_test.go` | Grouping, waste accounting, `.tansu` skipping, delete-keeps-first |
 | `cookies.go` | `cookies FILE`: read-only Netscape export inspection with an expiring-window flag |
 
 
@@ -111,7 +111,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `ytdlp.go` | yt-dlp wrapper: install, download/scan, progress protocol (`PROVENANCE_YTDLP_PROGRESS:`), archives, sidecar metadata, typed failures |
+| `ytdlp.go` | yt-dlp wrapper: install, download/scan, progress protocol (`TANSU_YTDLP_PROGRESS:`), archives, sidecar metadata, typed failures |
 | `twitter.go` | X GraphQL client: user resolution, timeline pagination, single post (`TweetResultByRestId`), media selection, query-ID cache/refresh, guest bearer |
 | `twitter_search.go` | Authenticated hashtag media search (`SearchTimeline` POST, `x:#tag` sources) |
 | `twitter_source.go` | Twitter URL/source classification (profile, status, hashtag) |
@@ -272,8 +272,8 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | File | Purpose |
 |---|---|
 | `manifest.go` | `Manifest`/`Item`/`Summary`, `FilterOptions`, size/CSV parsing, human display |
-| `capture.go` | `CaptureManifest`/`CaptureItem`/`CaptureOptions` for post-download provenance |
-| `provenance.go` | `.provenance/` filesystem I/O with SHA-256 verification |
+| `capture.go` | `CaptureManifest`/`CaptureItem`/`CaptureOptions` for post-download tansu |
+| `tansu.go` | `.tansu/` filesystem I/O with SHA-256 verification |
 | `manifest_test.go` | Filtering, parsing, display |
 | `capture_key_test.go` | Capture-key derivation and scan-for-existing-key lookup |
 
@@ -329,16 +329,16 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `retention.go` | Newest-N-per-collection pruning |
 | `gc_test.go` / `retention_test.go` | Referenced blobs survive, dry-run deletes nothing; retention scoping |
 | `catalog_test.go` | JSON collection store: round trip and CreatedAt preservation across re-archives |
-| `pg_test.go` | PostgreSQL-backed catalog tests (gated on `PROVENANCE_DATABASE_URL`) |
+| `pg_test.go` | PostgreSQL-backed catalog tests (gated on `TANSU_DATABASE_URL`) |
 
 
 ## `internal/citation/` — stable references
 
 | File | Purpose |
 |---|---|
-| `citation.go` | `provenance://<collection>@<revision>#<entity>` references; Parse/Format (first-@/first-# split, empty-component rejection); Markdown/Plain/JSON formatters; `FromEntity`; `Short` |
+| `citation.go` | `tansu://<collection>@<revision>#<entity>` references; Parse/Format (first-@/first-# split, empty-component rejection); Markdown/Plain/JSON formatters; `FromEntity`; `Short` |
 | `citation_test.go` | Round trips incl. @/#-bearing entity URLs, parse errors, formatters, entity mapping |
-| `export.go` | BibTeX and CSL JSON export from a revision: citation key = entity id, pinned `provenance://…` field, archived SHA-256 |
+| `export.go` | BibTeX and CSL JSON export from a revision: citation key = entity id, pinned `tansu://…` field, archived SHA-256 |
 | `export_test.go` | Both formats carry the pinned evidence without moving it into the citation key |
 | `offline_test.go` | A restored vault resolves citations with no network or database |
 
@@ -380,7 +380,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `discovery.go` | Discovery profiles (`public`/`tracker`/`direct`) and BEP 27 private enforcement |
 | `identity.go` | Typed identity holding full v1 SHA-1 and v2 SHA-256 separately; job-id and storage-key derivation |
 | `inspect.go` | Read-only inspection: no client for a local file, a short-lived client for a magnet |
-| `job.go` | Durable job record (`provenance/torrent-job+2`): immutable selection, payload/capture/seeding state, attestation |
+| `job.go` | Durable job record (`tansu/torrent-job+2`): immutable selection, payload/capture/seeding state, attestation |
 | `path.go` | Hostile metainfo path rejection (traversal, absolute, separators, device names, collisions, symlinks) |
 | `queueapi.go` | Entry points the local queue needs: network-free identity, reopening a known job, selection validation |
 | `recheck.go` | Offline recheck: do the selected working files still hash to the recorded digests |
@@ -423,7 +423,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `store.go` | Entry records under `.provenance/torrent/queue/`, store/runner locks, intents, priorities, non-destructive removal |
+| `store.go` | Entry records under `.tansu/torrent/queue/`, store/runner locks, intents, priorities, non-destructive removal |
 | `runner.go` | The foreground runner: claim, admit, download pool, joins, fatal-error shutdown, workspace ownership |
 | `seed.go` | Managed seeding as a second pool with its own slots and persisted intent |
 | `adapter.go` | Worker backend mapping onto the isolated fetch path |
@@ -460,10 +460,10 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 |---|---|
 | `types.go` | Package contract and typed API surface: composite state flags (`", "`-separated), terminal-failure reasons, version parsing/comparison, path-segment validation, millisecond `searchTimeout` |
 | `client.go` | HTTP client over `/api/v0`: `X-API-Key` only, URL-base joining without doubled prefixes, escaped path segments, bounded bodies, per-operation timeouts, secret redaction, API-error classification |
-| `settings.go` | Connection profile: `0600` JSON store with atomic rename, `PROVENANCE_SLSKD_*` env overrides, sentinel-preserving updates, secret masking, validation, future-format refusal |
+| `settings.go` | Connection profile: `0600` JSON store with atomic rename, `TANSU_SLSKD_*` env overrides, sentinel-preserving updates, secret masking, validation, future-format refusal |
 | `health.go` | Four-state health probe: version floor `0.26.0`, amber warnings for `0.26.1`/`0.26.2` (`#1891`) and the `0.26.2` `/options` `403` (`#1905`), risky-option and download-mount diagnostics |
 | `search.go` | Single-flight search coordinator: serialised creates, throttle retry, 35-second wall-clock cap with a final re-fetch, adaptive polling, ranked `(peer, folder)` groups, deferred `DELETE` after settle |
-| `jobstore.go` | Durable job records under `.provenance/slskd/jobs/`: unsafe-id refusal, duplicate detection, pending/active item projection, concurrent-write safety, `ErrJobNotFound` |
+| `jobstore.go` | Durable job records under `.tansu/slskd/jobs/`: unsafe-id refusal, duplicate detection, pending/active item projection, concurrent-write safety, `ErrJobNotFound` |
 | `transfers.go` | Batch enqueue persisted before posting with pinned `externalId`/destination, hostile-path and locked-file refusal, dedupe, terminal-state classification, queue-position probe, local snapshot cache |
 | `recovery.go` | Boot-time reconciliation against slskd and the filesystem: adopt files on disk, `INTERRUPTED` for a job a volatile restart forgot, no guessing while slskd is down |
 | `ingest.go` | Completed download → capture through `internal/manifest`: path-aware locate (exact/suffix/tail/`_{ticks}`), distinct identities for same-basename files, size/hash verification, job-unique run manifests, scoped cleanup, optional vault ingestion |

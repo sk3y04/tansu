@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func TestWatchFixtureLoad(t *testing.T) {
@@ -16,7 +16,7 @@ func TestWatchFixtureLoad(t *testing.T) {
 	}
 
 	file := filepath.Join(t.TempDir(), "watch.json")
-	t.Setenv("PROVENANCE_WATCH_FILE", file)
+	t.Setenv("TANSU_WATCH_FILE", file)
 	if err := os.WriteFile(file, data, 0o644); err != nil {
 		t.Fatalf("write watch: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestWatchFixtureLoad(t *testing.T) {
 
 func TestWatchSkipAlreadyHandled(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "watch.json")
-	t.Setenv("PROVENANCE_WATCH_FILE", file)
+	t.Setenv("TANSU_WATCH_FILE", file)
 
 	if err := Add("skip-watch", "https://example.com/source", config.Config{
 		OutputDir: "downloads",

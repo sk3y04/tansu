@@ -102,7 +102,7 @@ jobs:
             --file=go.mod
             --severity-threshold=high
             --fail-on=upgradable
-            --project-name=sk3y04/provenance-engine
+            --project-name=sk3y04/tansu
             --target-reference="${TARGET_REF}"
             --sarif-file-output=snyk.sarif
           )

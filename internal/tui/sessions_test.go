@@ -7,18 +7,18 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/session"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/session"
 )
 
 // TestFKeyFromSessionsList ensures pressing "f" in the sessions list opens
 // the session detail view (which surfaces the failed URLs) instead of
 // staying on the list.
 func TestFKeyFromSessionsList(t *testing.T) {
-	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
-	t.Setenv("PROVENANCE_WATCH_FILE", t.TempDir()+"/watch.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", t.TempDir()+"/history.json")
+	t.Setenv("TANSU_SESSION_DIR", t.TempDir())
+	t.Setenv("TANSU_WATCH_FILE", t.TempDir()+"/watch.json")
+	t.Setenv("TANSU_HISTORY_FILE", t.TempDir()+"/history.json")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	s, err := session.OpenOrCreate("demo", config.Config{OutputDir: "./downloads"})

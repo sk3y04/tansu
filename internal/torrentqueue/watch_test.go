@@ -52,7 +52,7 @@ func testCLI(t *testing.T) string {
 			cliErr = err
 			return
 		}
-		bin := filepath.Join(dir, "provenance")
+		bin := filepath.Join(dir, "tansu")
 		if runtime.GOOS == "windows" {
 			bin += ".exe"
 		}
@@ -60,7 +60,7 @@ func testCLI(t *testing.T) string {
 		// child is not built with -race, so only the test process is instrumented.
 		buildCtx, cancelBuild := context.WithTimeout(context.Background(), 180*time.Second)
 		defer cancelBuild()
-		cmd := exec.CommandContext(buildCtx, "go", "build", "-o", bin, "./cmd/provenance")
+		cmd := exec.CommandContext(buildCtx, "go", "build", "-o", bin, "./cmd/tansu")
 		cmd.Dir = "../.."
 		if out, berr := cmd.CombinedOutput(); berr != nil {
 			cliErr = fmt.Errorf("build cli: %v: %s", berr, out)
@@ -211,7 +211,7 @@ func waitLog(t *testing.T, b *logBuffer, want string, limit time.Duration) {
 // function removes it and is safe to call twice.
 func breakEntriesDir(t *testing.T, root string) func() {
 	t.Helper()
-	dir := filepath.Join(root, ".provenance", "torrent", "queue", "entries")
+	dir := filepath.Join(root, ".tansu", "torrent", "queue", "entries")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("setup: mkdir entries: %v", err)
 	}

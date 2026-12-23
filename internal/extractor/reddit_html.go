@@ -14,7 +14,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/ratelimit"
 )
 
 // Reddit's network security blocks cookie-authenticated requests to the .json

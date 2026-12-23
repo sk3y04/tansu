@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/torrentqueue"
+	"github.com/sk3y04/tansu/internal/torrentqueue"
 )
 
 // TestQueueActionResultAcceptedAfterReadsAndPoll: a poll and both read results land

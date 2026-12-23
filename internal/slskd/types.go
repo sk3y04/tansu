@@ -1,4 +1,4 @@
-// Package slskd integrates Soulseek into provenance through an external,
+// Package slskd integrates Soulseek into tansu through an external,
 // unmodified slskd instance's HTTP API.
 //
 // The package owns four things and nothing else:
@@ -9,7 +9,7 @@
 //   - a search coordinator that serialises search creation (slskd allows one
 //     concurrent search per instance),
 //   - a durable download-job store plus the reconciler/ingestor that turn a
-//     completed transfer into a provenance capture.
+//     completed transfer into a tansu capture.
 //
 // Soulseek credentials, shares, upload quotas and the peer connection itself
 // stay in slskd's configuration. This package never writes slskd configuration:
@@ -408,7 +408,7 @@ type Share struct {
 }
 
 // Directory is one shared directory from GET /api/v0/shares/contents. Name uses
-// Windows-style backslashes, e.g. "Provenance\Album".
+// Windows-style backslashes, e.g. "Tansu\Album".
 type Directory struct {
 	Name      string       `json:"name"`
 	FileCount int          `json:"fileCount"`

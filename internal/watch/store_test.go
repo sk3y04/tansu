@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func TestWatchStoreLifecycle(t *testing.T) {
-	t.Setenv("PROVENANCE_WATCH_FILE", filepath.Join(t.TempDir(), "watch.json"))
+	t.Setenv("TANSU_WATCH_FILE", filepath.Join(t.TempDir(), "watch.json"))
 
 	if err := Add("creator one", "https://example.com/a", config.Config{OutputDir: "downloads"}); err != nil {
 		t.Fatalf("Add: %v", err)
@@ -48,7 +48,7 @@ func TestWatchStoreLifecycle(t *testing.T) {
 }
 
 func TestWatchMarkRunWithStatus(t *testing.T) {
-	t.Setenv("PROVENANCE_WATCH_FILE", filepath.Join(t.TempDir(), "watch.json"))
+	t.Setenv("TANSU_WATCH_FILE", filepath.Join(t.TempDir(), "watch.json"))
 
 	if err := Add("feed", "https://example.com/feed", config.Config{OutputDir: "downloads"}); err != nil {
 		t.Fatalf("Add: %v", err)
@@ -88,7 +88,7 @@ func TestWatchMarkRunWithStatus(t *testing.T) {
 // recovered as interrupted, preserving its start time and partial duration,
 // and that completed runs are untouched.
 func TestWatchMarkInterruptedIfRunning(t *testing.T) {
-	t.Setenv("PROVENANCE_WATCH_FILE", filepath.Join(t.TempDir(), "watch.json"))
+	t.Setenv("TANSU_WATCH_FILE", filepath.Join(t.TempDir(), "watch.json"))
 
 	if err := Add("feed", "https://example.com/feed", config.Config{OutputDir: "downloads"}); err != nil {
 		t.Fatalf("Add: %v", err)

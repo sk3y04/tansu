@@ -15,7 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sk3y04/provenance-engine/internal/slskd"
+	"github.com/sk3y04/tansu/internal/slskd"
 )
 
 var (
@@ -256,7 +256,7 @@ func formatJob(j slskd.Job) string {
 func soulseekIngestCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ingest",
-		Short: "Import completed downloads into provenance captures",
+		Short: "Import completed downloads into tansu captures",
 		Long: `Import every job whose bytes are complete but not yet ingested.
 
 A job becomes IMPORTED only after each file was hashed and a capture manifest
@@ -284,7 +284,7 @@ untouched. --cleanup deletes the staging copy only after a verified import.`,
 			}
 			ing := &slskd.Ingestor{
 				SlskdDownloadsRoot: settings.SlskdDownloadsRoot,
-				Mount:              settings.ProvenanceDownloadsMount,
+				Mount:              settings.TansuDownloadsMount,
 				VaultRoot:          flagSlskdVault,
 				Collection:         flagSlskdCollection,
 				Cleanup:            cleanup,
@@ -325,7 +325,7 @@ func soulseekWatchCmd() *cobra.Command {
 			reconciler := slskd.NewReconciler(client, store)
 			ing := &slskd.Ingestor{
 				SlskdDownloadsRoot: settings.SlskdDownloadsRoot,
-				Mount:              settings.ProvenanceDownloadsMount,
+				Mount:              settings.TansuDownloadsMount,
 				VaultRoot:          flagSlskdVault,
 				Collection:         flagSlskdCollection,
 				Cleanup:            settings.PostImportCleanup,
@@ -431,10 +431,10 @@ func slskdStateRoot(s slskd.Settings) (string, error) {
 	if strings.TrimSpace(flagSlskdStateDir) != "" {
 		return flagSlskdStateDir, nil
 	}
-	if strings.TrimSpace(s.ProvenanceDownloadsMount) == "" {
-		return "", errors.New("no download mount is configured; run `provenance soulseek settings set --downloads-mount <path>`")
+	if strings.TrimSpace(s.TansuDownloadsMount) == "" {
+		return "", errors.New("no download mount is configured; run `tansu soulseek settings set --downloads-mount <path>`")
 	}
-	return s.ProvenanceDownloadsMount, nil
+	return s.TansuDownloadsMount, nil
 }
 
 func printJSON(v any) error {
@@ -591,7 +591,7 @@ func soulseekClearCompletedCmd() *cobra.Command {
 			if err := slskd.NewReconciler(client, store).ClearCompleted(cmd.Context()); err != nil {
 				return err
 			}
-			fmt.Println("cleared completed transfers in slskd; provenance job records were not touched")
+			fmt.Println("cleared completed transfers in slskd; tansu job records were not touched")
 			return nil
 		},
 	}
@@ -604,7 +604,7 @@ func soulseekRecoverCmd() *cobra.Command {
 		Long: `Cross-check every pending job against slskd's transfers and the bytes on
 disk. A job whose transfer records expired but whose files arrived becomes
 ready to ingest; a job that exists in neither place becomes INTERRUPTED and
-can be re-enqueued with ` + "`provenance soulseek retry`" + `.
+can be re-enqueued with ` + "`tansu soulseek retry`" + `.
 
 Nothing is changed when slskd cannot be reached: a network failure is not
 evidence that a download is gone.`,
@@ -622,7 +622,7 @@ evidence that a download is gone.`,
 			if err != nil {
 				return err
 			}
-			rep, err := (&slskd.Recovery{Client: client, Store: store, Mount: settings.ProvenanceDownloadsMount}).Run(cmd.Context())
+			rep, err := (&slskd.Recovery{Client: client, Store: store, Mount: settings.TansuDownloadsMount}).Run(cmd.Context())
 			for _, line := range rep.Summary() {
 				fmt.Println(line)
 			}
@@ -649,7 +649,7 @@ configured.`,
 			}
 			secret := settings.WebhookSecret
 			if strings.TrimSpace(secret) == "" {
-				return errors.New("no webhook secret is configured; run `provenance soulseek settings set --webhook-secret <value>`")
+				return errors.New("no webhook secret is configured; run `tansu soulseek settings set --webhook-secret <value>`")
 			}
 			root, err := slskdStateRoot(settings)
 			if err != nil {
@@ -662,7 +662,7 @@ configured.`,
 			reconciler := slskd.NewReconciler(client, store)
 			ing := &slskd.Ingestor{
 				SlskdDownloadsRoot: settings.SlskdDownloadsRoot,
-				Mount:              settings.ProvenanceDownloadsMount,
+				Mount:              settings.TansuDownloadsMount,
 				VaultRoot:          flagSlskdVault,
 				Collection:         flagSlskdCollection,
 				Cleanup:            settings.PostImportCleanup,
@@ -721,7 +721,7 @@ configured.`,
 			fmt.Println("paste this into slskd.yml (substitute the secret from your settings file):")
 			endpoint := url.URL{
 				Scheme: "http",
-				Host:   "<provenance-host>" + flagSlskdAddr,
+				Host:   "<tansu-host>" + flagSlskdAddr,
 				Path:   "/api/integrations/slskd/webhook",
 			}
 			fmt.Print(slskd.WebhookConfigSnippet(endpoint.String(), "<webhook-secret>"))

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 // The id is a real content address (sha256 hex), matching production ingestion.

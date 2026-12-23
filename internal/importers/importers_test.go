@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/citation"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/citation"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 func TestValidateGitArgs(t *testing.T) {
@@ -109,7 +109,7 @@ func buildTestPDF(t *testing.T) string {
 	t.Helper()
 	var buf bytes.Buffer
 	buf.WriteString("%PDF-1.4\n")
-	stream := "BT /F1 24 Tf 100 700 Td (Hello Provenance) Tj ET"
+	stream := "BT /F1 24 Tf 100 700 Td (Hello Tansu) Tj ET"
 	objs := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -155,7 +155,7 @@ func TestImportPDF(t *testing.T) {
 	if len(rev.Entities[0].Documents) == 0 {
 		t.Fatal("no page text extracted")
 	}
-	if !strings.Contains(rev.Entities[0].Documents[0].Content, "Hello Provenance") {
+	if !strings.Contains(rev.Entities[0].Documents[0].Content, "Hello Tansu") {
 		t.Fatalf("page text = %q", rev.Entities[0].Documents[0].Content)
 	}
 
@@ -386,7 +386,7 @@ func TestNarrateIsTransportNeutral(t *testing.T) {
 	stderr := captureStderr(t, func() {
 		narratef(event.WithSink(context.Background(), sink), event.KindWarning, event.ReasonWebScrapeFailed,
 			"https://example.com/a?token=CANARYQUERY", "capture failed",
-			"[provenance] capture failed for %s: %v\n", "https://example.com/a?token=CANARYQUERY", errors.New("boom"))
+			"[tansu] capture failed for %s: %v\n", "https://example.com/a?token=CANARYQUERY", errors.New("boom"))
 	})
 	if stderr != "" {
 		t.Fatalf("terminal write with a sink: %q", stderr)
@@ -404,9 +404,9 @@ func TestNarrateIsTransportNeutral(t *testing.T) {
 
 	stderr = captureStderr(t, func() {
 		narratef(context.Background(), event.KindWarning, event.ReasonWebScrapeFailed, "", "",
-			"[provenance] capture failed for %s: %v\n", "https://example.com/a", errors.New("boom"))
+			"[tansu] capture failed for %s: %v\n", "https://example.com/a", errors.New("boom"))
 	})
-	want := "[provenance] capture failed for https://example.com/a: boom\n"
+	want := "[tansu] capture failed for https://example.com/a: boom\n"
 	if stderr != want {
 		t.Fatalf("legacy output changed: got %q want %q", stderr, want)
 	}

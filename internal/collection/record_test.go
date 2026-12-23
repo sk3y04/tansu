@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 func TestRecordCapturesWritesRunManifest(t *testing.T) {
@@ -39,8 +39,8 @@ func TestRecordCapturesWritesRunManifest(t *testing.T) {
 		t.Fatalf("runPath = %q, want an absolute path under the output dir", runPath)
 	}
 	rel, relErr := filepath.Rel(outputDir, runPath)
-	if relErr != nil || rel != filepath.Join(".provenance", "runs", filepath.Base(runPath)) {
-		t.Fatalf("runPath %q is not under .provenance/runs: %v", runPath, relErr)
+	if relErr != nil || rel != filepath.Join(".tansu", "runs", filepath.Base(runPath)) {
+		t.Fatalf("runPath %q is not under .tansu/runs: %v", runPath, relErr)
 	}
 
 	cm, err := manifest.ReadCaptureManifest(runPath)

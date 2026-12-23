@@ -94,7 +94,7 @@ func TestTorrentInspectHumanOutput(t *testing.T) {
 	if !bytes.Contains(out.Bytes(), []byte("fixture/a.bin")) {
 		t.Errorf("stdout missing the file list:\n%s", out.String())
 	}
-	if bytes.Contains(out.Bytes(), []byte("[provenance]")) {
+	if bytes.Contains(out.Bytes(), []byte("[tansu]")) {
 		t.Errorf("diagnostics leaked into stdout:\n%s", out.String())
 	}
 }

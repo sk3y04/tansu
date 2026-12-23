@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
+	"github.com/sk3y04/tansu/internal/app"
 )
 
 // A typed, curated view of the server's download configuration. Domain

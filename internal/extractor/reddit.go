@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/downloader"
-	"github.com/sk3y04/provenance-engine/internal/event"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
-	"github.com/sk3y04/provenance-engine/internal/resolve"
-	"github.com/sk3y04/provenance-engine/internal/worker"
+	"github.com/sk3y04/tansu/internal/downloader"
+	"github.com/sk3y04/tansu/internal/event"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/ratelimit"
+	"github.com/sk3y04/tansu/internal/resolve"
+	"github.com/sk3y04/tansu/internal/worker"
 )
 
 const (
@@ -328,7 +328,7 @@ func fetchRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTar
 			page, nextAfter, err = fetchRdPage(ctx, d, cookiesFile, target, after, rl)
 			var se rdStatusError
 			if errors.As(err, &se) && se.code == http.StatusForbidden && cookiesFile != "" {
-				narratef(ctx, kindInfo, reasonInfo, "", "reddit JSON API blocked (403); falling back to HTML pages", "[provenance] reddit JSON API returned 403; falling back to old.reddit.com HTML pages\n")
+				narratef(ctx, kindInfo, reasonInfo, "", "reddit JSON API blocked (403); falling back to HTML pages", "[tansu] reddit JSON API returned 403; falling back to old.reddit.com HTML pages\n")
 				htmlMode = true
 				continue
 			}
@@ -346,7 +346,7 @@ func fetchRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTar
 				}
 				seen[p.Data.ID] = true
 				if err := rdEnrichHTMLPost(ctx, d, cookiesFile, &p, includePosts, rl); err != nil {
-					narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("could not enrich post %s", p.Data.ID), "[provenance] WARNING: reddit post %s: %v (media may be incomplete)\n", p.Data.ID, err)
+					narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("could not enrich post %s", p.Data.ID), "[tansu] WARNING: reddit post %s: %v (media may be incomplete)\n", p.Data.ID, err)
 				}
 			}
 			all = append(all, p)
@@ -494,7 +494,7 @@ func fixMediaExt(ctx context.Context, dest string) error {
 	if err := os.Rename(dest, newDest); err != nil {
 		return err
 	}
-	narratef(ctx, kindInfo, event.ReasonRenamed, "", "", "[provenance] renamed %s -> %s\n", filepath.Base(dest), filepath.Base(newDest))
+	narratef(ctx, kindInfo, event.ReasonRenamed, "", "", "[tansu] renamed %s -> %s\n", filepath.Base(dest), filepath.Base(newDest))
 	return nil
 }
 
@@ -672,7 +672,7 @@ func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile stri
 		failMu.Lock()
 		failed[url] = err.Error()
 		failMu.Unlock()
-		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("reddit download failed: %s", url), "[provenance] reddit download failed: %s: %v\n", url, err)
+		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("reddit download failed: %s", url), "[tansu] reddit download failed: %s: %v\n", url, err)
 	}
 
 	for _, p := range posts {
@@ -688,7 +688,7 @@ func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile stri
 				pool.SubmitWithHooks(func() error {
 					return writeFile(postDest, postContent)
 				}, func() {
-					narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] reddit post saved: %s\n", postDest)
+					narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] reddit post saved: %s\n", postDest)
 				}, func(err error) {
 					recordFailure("post:"+d.ID, err)
 				})

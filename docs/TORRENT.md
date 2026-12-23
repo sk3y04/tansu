@@ -150,10 +150,10 @@ whose info dictionary sets `private=1`:
 | Local service discovery, both directions | `client.go` `TorrentInfohashesAndPort` and `OnLPDAnnouncement` skip private torrents |
 
 It does **not** gate: webseeds (`url-list`), metainfo sources (`xs=`/`as=` on a
-magnet), or inbound connections. Provenance closes the first two by policy in
+magnet), or inbound connections. Tansu closes the first two by policy in
 both `tracker` and `direct`, and disables webseeds in every profile.
 
-Because that library behaviour is not our contract, Provenance decides it
+Because that library behaviour is not our contract, Tansu decides it
 explicitly instead of inheriting it:
 
 - A local `.torrent` that sets `private=1` is **refused** under `public`
@@ -174,7 +174,7 @@ keeps:
 
 - The **job record** stores the source as a bare identity (`magnet:?xt=urn:btih:…`),
   never a tracker URL. The same is true of capture manifests and capture items.
-- The **persisted metainfo** at `.provenance/torrent/<hash>.torrent` is the
+- The **persisted metainfo** at `.tansu/torrent/<hash>.torrent` is the
   permission-restricted original/resume copy: it is written `0600` and it does
   carry the announce list, because a resume has to announce again on the same
   terms. It is not a public artifact.
@@ -316,14 +316,14 @@ magnet-resolved torrent arrives without the top-level `piece layers` table. BEP 
 does define peer-wire `hash request` / `hashes` / `hash reject` messages for
 piece-layer retrieval, but the pinned library does not implement a client for
 them on this path (`setInfoBytesLocked(…, nil)`). The limitation is therefore in
-the current integration, not in the protocol: Provenance does not obtain the v2
+the current integration, not in the protocol: Tansu does not obtain the v2
 piece hashes it would need for a v2-only magnet fetch, and that case stays
 inspection-only until proven otherwise.
 
 That last claim was tested and partly overturned in a bounded spike: v1.62.0 does
 implement BEP 52 hash request/receive/validation, and `Torrent.Metainfo()`
 serialises the acquired hashes into top-level piece layers, so a v2-only magnet
-can be verified and restarted. What blocks the case today is Provenance's own
+can be verified and restarted. What blocks the case today is Tansu's own
 missing-layer admission rule, not the library. See `docs/findings-v2-magnet.md`
 for refs, measurements and the GO conditions. No production behaviour changed. A magnet-originated hybrid therefore has **no** piece layers,
 which is fine because its info dictionary carries v1 piece hashes and the library
@@ -434,7 +434,7 @@ Verified against the pinned `v1.62.0` source, and reproduced by
 **Limitations, stated rather than papered over:** the symlink check is a check,
 not an atomic guarantee — a process that can write inside the staging root while
 a fetch runs could swap a component between the check and the library's write.
-The staging lock is what keeps a second *provenance* process out; it cannot stop
+The staging lock is what keeps a second *tansu* process out; it cannot stop
 an unrelated process. Payload writes are also not individually re-validated by
 the library, so a `.part`/final rename performed by the library is trusted to
 the extent that the paths were validated beforehand.
@@ -462,7 +462,7 @@ the extent that the paths were validated beforehand.
 - **Only verified selected files are captured.** Every piece covering a selected
   file must be in the library's completed-and-idle state, the file must exist
   under its final name with the metainfo length, and the bytes are hashed again
-  by Provenance before the capture item is written.
+  by Tansu before the capture item is written.
 - **No secrets in records.** The stored source reference is a magnet carrying
   only the infohash; trackers (which can contain passkeys) and local paths do not
   reach job records, capture items, or terminal output.
@@ -488,7 +488,7 @@ where piece 0 spans `a.bin` and part of `b.bin`; selecting `b.bin` writes
 ## Staging ownership
 
 One process owns one staging root at a time. The lock is
-`<root>/.provenance/torrent/staging.lock`, taken with `internal/filelock`
+`<root>/.tansu/torrent/staging.lock`, taken with `internal/filelock`
 (`flock` on unix, `LockFileEx` on Windows) and held for the whole life of a
 `bittorrent.Session` — from `New` until `Close`. Callers cannot skip it: it is
 enforced inside the backend, not in the CLI.
@@ -502,9 +502,9 @@ one root:
 |---|---|---|
 | piece completion | `<root>/.torrent.db` | every torrent in the root (one library instance per data dir) |
 | payload | `<root>/<torrent name>/…` | two torrents whose names match resolve to the same directory |
-| capture run manifest | `<root>/.provenance/runs/<ts>.json` | one-second granularity, so two captures in the same second overwrite each other |
-| capture items | `<root>/.provenance/items/<id>.json` | unique per infohash, but published by the same writer |
-| job / metainfo | `<root>/.provenance/torrent/…` | per infohash, but read and rewritten by reconciliation |
+| capture run manifest | `<root>/.tansu/runs/<ts>.json` | one-second granularity, so two captures in the same second overwrite each other |
+| capture items | `<root>/.tansu/items/<id>.json` | unique per infohash, but published by the same writer |
+| job / metainfo | `<root>/.tansu/torrent/…` | per infohash, but read and rewritten by reconciliation |
 
 A per-infohash lock would leave the first three races open, so ownership is
 taken on the root.
@@ -565,14 +565,14 @@ cap, err := bittorrent.FetchIsolated(ctx, cfg, source, selection)
 ```
 
 ```
-<root>/.provenance/torrent/jobs/<jobID>/          session root == library DataDir
+<root>/.tansu/torrent/jobs/<jobID>/          session root == library DataDir
     <torrent name>/<path>                          payload and .part files
-    .provenance/completion/.torrent.db             piece completion, job-scoped
-    .provenance/torrent/<hash>.torrent             exact metainfo, 0600
-    .provenance/torrent/<jobID>.job.json           job record
-    .provenance/torrent/staging.lock               workspace ownership
-    .provenance/items/<identity>_<path>.json       capture items
-    .provenance/runs/<ts>.json                     published run (commit point)
+    .tansu/completion/.torrent.db             piece completion, job-scoped
+    .tansu/torrent/<hash>.torrent             exact metainfo, 0600
+    .tansu/torrent/<jobID>.job.json           job record
+    .tansu/torrent/staging.lock               workspace ownership
+    .tansu/items/<identity>_<path>.json       capture items
+    .tansu/runs/<ts>.json                     published run (commit point)
 ```
 
 Rules this layout enforces, each covered by a test in `isolated_workspace_test.go`:
@@ -598,7 +598,7 @@ Rules this layout enforces, each covered by a test in `isolated_workspace_test.g
   same canonical id, `OpenIsolated` refuses with `ErrLegacyJobConflict`: no
   adoption, no migration, no second job over the same capture intent.
 - **Captures stay in their own namespace.** `Capture.ManifestPath` is
-  workspace-relative. A workspace is a complete provenance root, so
+  workspace-relative. A workspace is a complete tansu root, so
   `torrent status -o <ws>`, `manifest verify <ws>` and `archive import <ws>` all
   read it as-is, while `-o <root>` still lists only legacy jobs. Import remains
   opt-in.
@@ -612,12 +612,12 @@ A forward-only, one-worker queue over isolated workspaces. Foreground only: `que
 run` drains and exits, so there is no daemon, no RPC and no background process.
 
 ```
-provenance torrent queue add SOURCE --select path [-o ROOT] [--discovery ...] [--peer ...]
-provenance torrent queue list [-o ROOT] [--json]
-provenance torrent queue start ID...        # desired=run
-provenance torrent queue pause ID...        # desired=paused, acknowledged after it is durable
-provenance torrent queue retry ID...        # clears failed/blocked, desired=run
-provenance torrent queue run [-o ROOT]      # drain once, one worker, then exit
+tansu torrent queue add SOURCE --select path [-o ROOT] [--discovery ...] [--peer ...]
+tansu torrent queue list [-o ROOT] [--json]
+tansu torrent queue start ID...        # desired=run
+tansu torrent queue pause ID...        # desired=paused, acknowledged after it is durable
+tansu torrent queue retry ID...        # clears failed/blocked, desired=run
+tansu torrent queue run [-o ROOT]      # drain once, one worker, then exit
 ```
 
 ### Start saves intent; a pass claims work it already knows about
@@ -669,9 +669,9 @@ removes the live endpoint only after that. The closing line reads `watch ended: 
 instead of `drained: …`.
 
 ```
-provenance torrent queue run --watch --max-seeds 2   # foreground session
-provenance torrent queue start ID                    # another shell: claimed next scan
-provenance torrent queue seed ID                     # or: starts serving next scan
+tansu torrent queue run --watch --max-seeds 2   # foreground session
+tansu torrent queue start ID                    # another shell: claimed next scan
+tansu torrent queue seed ID                     # or: starts serving next scan
 ```
 
 Plain `queue run` is unchanged and still the default: it drains and returns, and a
@@ -682,11 +682,11 @@ running `queue run` (with or without `--watch`) claims it.
 ### Records and state
 
 ```
-.provenance/torrent/queue/entries/<entryID>.json      public entry (0644)
-.provenance/torrent/queue/restricted/<entryID>.json   raw source + peers (0600)
-.provenance/torrent/queue/store.lock                  store read-modify-write
-.provenance/torrent/queue/runner.lock                 one runner per queue
-.provenance/torrent/jobs/<jobID>/                     the workspace (BT-05)
+.tansu/torrent/queue/entries/<entryID>.json      public entry (0644)
+.tansu/torrent/queue/restricted/<entryID>.json   raw source + peers (0600)
+.tansu/torrent/queue/store.lock                  store read-modify-write
+.tansu/torrent/queue/runner.lock                 one runner per queue
+.tansu/torrent/jobs/<jobID>/                     the workspace (BT-05)
 ```
 
 An entry has its **own id** (`queued-<seq>-<rand>`), never a torrent hash: a btmh
@@ -790,12 +790,12 @@ Rules the handoff keeps:
 Example:
 
 ```
-provenance torrent queue add ./release.torrent --select "release/track.flac" \
-    --vault ./provenance-vault --collection music
-provenance torrent queue start queued-000001-0e3dafa5
-provenance torrent queue run
+tansu torrent queue add ./release.torrent --select "release/track.flac" \
+    --vault ./tansu-vault --collection music
+tansu torrent queue start queued-000001-0e3dafa5
+tansu torrent queue run
 # ... capture committed, then: imported revision <sha256>
-provenance torrent queue import queued-000001-0e3dafa5   # retry after a vault error
+tansu torrent queue import queued-000001-0e3dafa5   # retry after a vault error
 ```
 
 ### Locks
@@ -827,7 +827,7 @@ and anything above 32 is refused as an unreasonable number of clients, sockets,
 completion databases and payload write paths for one foreground process.
 
 ```
-provenance torrent queue run --max-active 2
+tansu torrent queue run --max-active 2
 queued-000001-…: running (bt-…d)      # two claims, FIFO
 queued-000002-…: running (bt-…e)
 queued-000001-…: failed (…)           # its slot frees here
@@ -861,7 +861,7 @@ queued-000003-…: running (bt-…f)      # so the third can start
 ### Shared rate budgets
 
 ```
-provenance torrent queue run --download-rate 2MB --upload-rate 512KB --max-active 2
+tansu torrent queue run --download-rate 2MB --upload-rate 512KB --max-active 2
 ```
 
 One download budget and one upload budget per runner, in **bytes per second**
@@ -1000,8 +1000,8 @@ attempt for each entry.
 ### Live status (`queue live`)
 
 ```
-provenance torrent queue live            # human lines
-provenance torrent queue live --json     # the snapshot
+tansu torrent queue live            # human lines
+tansu torrent queue live --json     # the snapshot
 ```
 
 One read-only request to the foreground runner over a user-private Unix socket. It
@@ -1082,8 +1082,8 @@ extrapolation and the gap.
 ### Download priorities inside a selection
 
 ```
-provenance torrent queue priority queued-000001-ab12cd34 alpha/a.bin high
-provenance torrent queue priority queued-000001-ab12cd34 alpha/a.bin normal
+tansu torrent queue priority queued-000001-ab12cd34 alpha/a.bin high
+tansu torrent queue priority queued-000001-ab12cd34 alpha/a.bin normal
 ```
 
 `high` raises the piece priority of the pieces carrying an **already selected** file;
@@ -1114,7 +1114,7 @@ selection always had.
 ### Removing a queue entry (non-destructive)
 
 ```
-provenance torrent queue remove queued-000001-ab12cd34
+tansu torrent queue remove queued-000001-ab12cd34
 ```
 
 Removal means "forget this queue entry", never "delete this torrent's data". It
@@ -1147,9 +1147,9 @@ routine `queue run` never starts uploading because of what some earlier command
 recorded.
 
 ```
-provenance torrent queue seed queued-000001-ab12cd34
-provenance torrent queue run --max-seeds 2           # downloads and serves
-provenance torrent queue unseed queued-000001-ab12cd34
+tansu torrent queue seed queued-000001-ab12cd34
+tansu torrent queue run --max-seeds 2           # downloads and serves
+tansu torrent queue unseed queued-000001-ab12cd34
 ```
 
 | state | meaning |
@@ -1217,7 +1217,7 @@ Eligibility, all enforced before any client exists:
 
 The workspace lock is held across verification, handoff and serving; there is no
 unlock/reopen window in which another writer could swap the payload. The client and its
-storage are closed before the lock is released. The lock coordinates Provenance
+storage are closed before the lock is released. The lock coordinates Tansu
 writers only - an external process editing the payload is outside this model, and such
 an edit is caught by the next verification pass rather than by the lock.
 
@@ -1227,7 +1227,7 @@ read-only BT-06 recheck.
 ### Peer limits
 
 ```
-provenance torrent queue run --peers-per-job 8 --half-open-per-job 4
+tansu torrent queue run --peers-per-job 8 --half-open-per-job 4
 ```
 
 Two per-attempt limits, installed through the same `clientConfig` path as the
@@ -1270,15 +1270,15 @@ each slot is a full client.
 
 ## Offline recheck
 
-`provenance torrent recheck JOB_ID --output ROOT [--json]` answers one question
+`tansu torrent recheck JOB_ID --output ROOT [--json]` answers one question
 with no client and no network: do this job's selected working files still hash to
 the digests recorded when the capture was published?
 
 ```
-$ provenance torrent recheck bt-9af1... -o downloads
+$ tansu torrent recheck bt-9af1... -o downloads
 job bt-9af1...
   btih 9af1...
-capture (historical): .provenance/runs/2026-11-19T014306Z.json  key 9af1...:fixture/a.bin  committed 2026-11-19T01:43:06Z  manifest present
+capture (historical): .tansu/runs/2026-11-19T014306Z.json  key 9af1...:fixture/a.bin  committed 2026-11-19T01:43:06Z  manifest present
 selected: 1 file(s)
   MATCH        fixture/a.bin  30000 bytes  sha256 3f2a...
 recheck (now): 1 match, 0 mismatch, 0 missing, 0 partial, 0 unverifiable, 0 error
@@ -1320,7 +1320,7 @@ claim parity with a client force-recheck (there is no piece-level re-verificatio
 here).
 
 Ownership and side effects: recheck takes the job's existing flock — the same
-sidecar a fetch takes (`<root>/.provenance/torrent/staging.lock`) — because a
+sidecar a fetch takes (`<root>/.tansu/torrent/staging.lock`) — because a
 lock-free read of the job record does not make concurrent hashing safe. A live
 owner gets `ErrStagingBusy` instead of a report about bytes that may be changing.
 The sidecar is opened and locked for the duration and is created if absent; no
@@ -1328,7 +1328,7 @@ other file appears or changes. Job, metainfo, completion database, payload,
 capture items and run manifests are byte-identical afterwards (asserted).
 
 `--output` is the job root: a legacy staging root, or a directly supplied isolated
-workspace (`<root>/.provenance/torrent/jobs/<jobID>`). Nothing walks a tree looking
+workspace (`<root>/.tansu/torrent/jobs/<jobID>`). Nothing walks a tree looking
 for jobs, and the hybrid alias rule applies — a hybrid job answers to its v2 hash
 as well.
 
@@ -1340,13 +1340,13 @@ through `FetchIsolated`); adding that command is queue work, not recheck work.
 
 ## Read-only status
 
-`provenance torrent status` answers "what does the local record say about this
+`tansu torrent status` answers "what does the local record say about this
 job?" without joining anything. It is safe to run against a root that another
 process owns, from a script, or after a crash.
 
 ### What it reads
 
-Only the job records in `<root>/.provenance/torrent/*.job.json`, with the same
+Only the job records in `<root>/.tansu/torrent/*.job.json`, with the same
 decoder and validation the writer uses (`readJob` + `validateJobRecord`). It
 does **not**:
 
@@ -1357,7 +1357,7 @@ does **not**:
 - create directories, repair records, or rewrite a v1 record.
 
 A v1 record is decoded through the in-memory upgrade path and reported with the
-format it actually has on disk (`provenance/torrent-job+1`), so status does not
+format it actually has on disk (`tansu/torrent-job+1`), so status does not
 pretend the file was migrated.
 
 ### Recorded is not live
@@ -1428,7 +1428,7 @@ Anything beyond that is `archive verify` (vault integrity) or a fresh fetch.
 ## Job state and crash recovery
 
 A job is a durable local record at
-`.provenance/torrent/bt-<infohash>.job.json` (`provenance/torrent-job+2`). It
+`.tansu/torrent/bt-<infohash>.job.json` (`tansu/torrent-job+2`). It
 holds a stable job ID derived from the infohash, the backend, the immutable
 selection, a pointer to the backend's own resume state (persisted metainfo path,
 data directory, part-file scheme), the three states below, and the idempotency
@@ -1452,7 +1452,7 @@ the capture is visible).
 
 ### The commit point
 
-`archive import` reads run manifests (`<staging>/.provenance/runs/*.json`), and
+`archive import` reads run manifests (`<staging>/.tansu/runs/*.json`), and
 `manifest verify` reads per-item records. The operation that makes a capture
 visible is the atomic rename of the run manifest — so items are written first
 and the run manifest last:
@@ -1469,7 +1469,7 @@ overwrites it under the same external ID.
 
 ### Idempotency key
 
-`capture_key` (on the run manifest) is `sha256("provenance/torrent-capture+1",
+`capture_key` (on the run manifest) is `sha256("tansu/torrent-capture+1",
 job_id, and each selected file's path, length and SHA-256)`. It contains no
 timestamp, run id, or random value, so the same job and the same staged bytes
 always produce the same key.
@@ -1508,14 +1508,14 @@ Residual windows this slice does **not** close:
 - Staged bytes are re-hashed before adopting a capture, so a repeat `fetch` costs
   a local re-read of the selection. That is deliberate: a correct capture record
   does not prove the working copy is still correct.
-- The lock is advisory. A process that deletes `<root>/.provenance/torrent/`
+- The lock is advisory. A process that deletes `<root>/.tansu/torrent/`
   or replaces the root mid-run is outside the contract; nothing can prevent
   that from inside the directory being locked.
 
 ## Resume and restart
 
 - The exact metainfo is persisted once at
-  `.provenance/torrent/<infohash>.torrent` and reused on later runs, so a restart
+  `.tansu/torrent/<infohash>.torrent` and reused on later runs, so a restart
   needs no peer to begin verifying (asserted by a test that shuts the seeder
   down).
 - Retained pieces are re-hashed (`VerifyData`) before more data is requested:
@@ -1634,7 +1634,7 @@ loopback endpoints. Covered:
 | `status_process_test.go` (real CLI, real processes) | `torrent status` against a root owned by a seeding process returns promptly with the recorded capture, leaves the tree unchanged, and does not disturb ownership (a competing fetch is still busy); after `SIGKILL` of that owner, status reports the last recorded state as recorded while a lock file still exists, and a later fetch acquires the root and reconciles |
 | `private_tracker_test.go` | BEP 27: the tracker profile's client config and spec (trackers kept, everything else stripped, identity untouched); a private `.torrent` refused under `public` with no job record, no payload and no tracker contact; `inspect` reporting `private`; a private torrent fetched under the tracker profile through a peer announced to a local tracker; announce-list tier failover (dead tier, then the live one); a synthetic passkey audit that walks every file a fetch produces |
 | `discovery_test.go` | profile parsing and validation; the client-config mapping for both profiles; the spec sanitisation (and that it leaves identity bytes untouched); a direct client opens no UDP socket and binds loopback only, against a public client as control; a live tracker tripwire that announces when trackers are enabled and is never touched in direct mode (fetch, inspect, resume and repair); a webseed tripwire that serves a real ranged download when enabled and is never touched in direct mode; magnet `x.pe` ignored in direct mode; resume state stripped of trackers and webseed URLs in direct mode but not in public; invalid profiles refused before the staging root or a temp client exists |
-| `cmd/provenance` torrent tests | `--discovery` is inherited by `inspect`/`fetch`, an unknown value is rejected naming both valid values, and `fetch` refuses it before creating the staging root |
+| `cmd/tansu` torrent tests | `--discovery` is inherited by `inspect`/`fetch`, an unknown value is rejected naming both valid values, and `fetch` refuses it before creating the staging root |
 | path unit tests | component validation, containment, peer parsing, kind mapping |
 
 ## Follow-ups

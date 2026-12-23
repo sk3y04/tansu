@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/config"
+	"github.com/sk3y04/tansu/internal/config"
 )
 
 func withHistoryFile(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "history.json")
-	t.Setenv("PROVENANCE_HISTORY_FILE", path)
+	t.Setenv("TANSU_HISTORY_FILE", path)
 	return path
 }
 

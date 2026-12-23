@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/version"
+	"github.com/sk3y04/tansu/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/version"
 )
 
 func writeCaptureFixture(t *testing.T, files map[string]string) (*manifest.CaptureManifest, string) {
@@ -42,7 +42,7 @@ func writeCaptureFixture(t *testing.T, files map[string]string) (*manifest.Captu
 		Format:    manifest.CaptureFormatVersion,
 		SourceURL: "https://example.test/collection",
 		OutputDir: outDir,
-		Tool:      "provenance",
+		Tool:      "tansu",
 		Items:     items,
 	}, outDir
 }
@@ -53,7 +53,7 @@ func ingestOpts(t *testing.T) IngestOptions {
 		VaultRoot:      t.TempDir(),
 		CollectionName: "test",
 		Source:         Source{Kind: SourceCollection, Reference: "test"},
-		Tool:           "provenance",
+		Tool:           "tansu",
 	}
 }
 

@@ -7,9 +7,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/diagnose"
-	"github.com/sk3y04/provenance-engine/internal/watch"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/diagnose"
+	"github.com/sk3y04/tansu/internal/watch"
 )
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -23,7 +23,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c":
 			if m.view == viewRunner && !m.runner.done && m.runner.cancel != nil {
 				m.runner.cancel()
-				m.appendLog("[provenance] cancel requested...")
+				m.appendLog("[tansu] cancel requested...")
 				return m, nil
 			}
 			return m, tea.Quit
@@ -213,19 +213,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.runner.done = true
 		m.runner.err = msg.err
 		if msg.err != nil {
-			m.appendLog("[provenance] FAILED: " + msg.err.Error())
+			m.appendLog("[tansu] FAILED: " + msg.err.Error())
 			if hint := diagnose.Hint(msg.err); hint != "" {
-				m.appendLog("[provenance] hint: " + hint)
+				m.appendLog("[tansu] hint: " + hint)
 			}
 		} else {
-			m.appendLog("[provenance] finished")
+			m.appendLog("[tansu] finished")
 		}
 		if !m.runner.notified {
 			m.runner.notified = true
 			go notifyComplete(m.runner)
 		}
 		if err := m.saveHistoryRun(); err != nil {
-			m.appendLog("[provenance] WARNING: could not save history: " + err.Error())
+			m.appendLog("[tansu] WARNING: could not save history: " + err.Error())
 		}
 		var status string
 		if msg.err != nil {
@@ -248,7 +248,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case archiveSearchMsg:
 		if !catalog.HasStore() {
-			m.err = "Vault not initialized — run 'provenance vault init' first"
+			m.err = "Vault not initialized — run 'tansu vault init' first"
 			return m, nil
 		}
 		m.archiveLoading = true
@@ -292,7 +292,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.loadCollectionsCmd()
 
 	case archiveCollectionMsg:
-		m.info = fmt.Sprintf("Archiving collection %s... (see provenance archive collection %s)", msg.name, msg.name)
+		m.info = fmt.Sprintf("Archiving collection %s... (see tansu archive collection %s)", msg.name, msg.name)
 		return m, nil
 
 	case collectionRevsMsg:

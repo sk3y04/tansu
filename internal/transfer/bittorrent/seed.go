@@ -82,7 +82,7 @@ type SeedSession struct {
 }
 
 // OpenSeedSession verifies and opens one workspace for serving. cfg.StagingDir is
-// the job workspace itself (the directory holding .provenance/torrent).
+// the job workspace itself (the directory holding .tansu/torrent).
 //
 // The context bounds verification: cancellation returns the context error and
 // releases the workspace, so a slow or damaged workspace can never hold a caller

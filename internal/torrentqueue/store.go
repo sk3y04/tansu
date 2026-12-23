@@ -4,11 +4,11 @@ package torrentqueue
 
 // Layout, all relative to one job root:
 //
-//	.provenance/torrent/queue/entries/<entryID>.json      public entry record
-//	.provenance/torrent/queue/restricted/<entryID>.json   raw source + peers, 0600
-//	.provenance/torrent/queue/store.lock                  store read-modify-write lock
-//	.provenance/torrent/queue/runner.lock                 runner ownership (one runner)
-//	.provenance/torrent/jobs/<jobID>/…                    the workspace (BT-05)
+//	.tansu/torrent/queue/entries/<entryID>.json      public entry record
+//	.tansu/torrent/queue/restricted/<entryID>.json   raw source + peers, 0600
+//	.tansu/torrent/queue/store.lock                  store read-modify-write lock
+//	.tansu/torrent/queue/runner.lock                 runner ownership (one runner)
+//	.tansu/torrent/jobs/<jobID>/…                    the workspace (BT-05)
 //
 // The entry id is queued-<seq>-<rand> and never a torrent hash: a btmh magnet can
 // resolve to a hybrid whose canonical workspace is bt-<v1>, so an entry has to
@@ -33,17 +33,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 // EntryFormat identifies the entry record so a reader can refuse a newer one.
-const EntryFormat = "provenance/torrent-queue-entry+1"
+const EntryFormat = "tansu/torrent-queue-entry+1"
 
 const (
-	queueDirName      = ".provenance/torrent/queue"
-	entriesDirName    = ".provenance/torrent/queue/entries"
-	restrictedDirName = ".provenance/torrent/queue/restricted"
+	queueDirName      = ".tansu/torrent/queue"
+	entriesDirName    = ".tansu/torrent/queue/entries"
+	restrictedDirName = ".tansu/torrent/queue/restricted"
 )
 
 // Desired is what the user asked for. It is separate from Phase, which is only

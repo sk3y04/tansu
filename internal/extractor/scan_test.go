@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/capability"
-	"github.com/sk3y04/provenance-engine/internal/engineerr"
+	"github.com/sk3y04/tansu/internal/capability"
+	"github.com/sk3y04/tansu/internal/engineerr"
 )
 
 // isolateCache points os.UserCacheDir at a per-test directory on every platform

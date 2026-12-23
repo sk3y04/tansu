@@ -6,12 +6,12 @@ go 1.27.5
 // real consumers pin a tag directly. See docs/RELEASING.md.
 //
 // Since the web-UI split the workspace also carries the CLI composition root
-// (cmd/provenance) and the web module (web), so per-module builds and
+// (cmd/tansu) and the web module (web), so per-module builds and
 // `go mod tidy` resolve the sibling modules from the working tree. See
 // docs/adr/web-ui.md.
 use (
 	.
-	./cmd/provenance
+	./cmd/tansu
 	./web
 	./engine/externaltest
 )

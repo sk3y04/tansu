@@ -24,7 +24,7 @@ import (
 // WebhookHeader is the header slskd must be configured to send. slskd's webhook
 // configuration supports custom headers, so the secret travels as its own header
 // rather than in a URL, where it would be logged by every proxy on the way.
-const WebhookHeader = "X-Provenance-Webhook-Secret"
+const WebhookHeader = "X-Tansu-Webhook-Secret"
 
 // maxWebhookBody bounds a delivery: slskd's payloads are tiny, so a large body is
 // either a bug or an attack.
@@ -179,9 +179,9 @@ func (h *WebhookHandler) duplicate(id string) bool {
 func WebhookConfigSnippet(endpoint, secret string) string {
 	return fmt.Sprintf(`integrations:
   webhooks:
-    - id: provenance
+    - id: tansu
       url: %s
-      secret: ""            # unused by slskd; Provenance verifies the header below
+      secret: ""            # unused by slskd; Tansu verifies the header below
       content_type: application/json
       on:
         - %s

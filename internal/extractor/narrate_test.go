@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // withStdRedirects captures os.Stdout and os.Stderr for the duration of fn and

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sk3y04/provenance-engine/internal/encode"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/encode"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // EncodeBackendDTO is one backend probe result.

@@ -51,8 +51,8 @@ import (
 	"github.com/anacrolix/torrent/storage"
 	"golang.org/x/time/rate"
 
-	"github.com/sk3y04/provenance-engine/internal/atomicfile"
-	"github.com/sk3y04/provenance-engine/internal/filelock"
+	"github.com/sk3y04/tansu/internal/atomicfile"
+	"github.com/sk3y04/tansu/internal/filelock"
 )
 
 const (
@@ -283,7 +283,7 @@ type Capture struct {
 // shared: the backend's piece-completion database lives at <root>/.torrent.db
 // and is keyed by infohash but written by one library instance per root, two
 // torrents can resolve to the same payload directory when their names match,
-// and capture run manifests are named by second (<root>/.provenance/runs/
+// and capture run manifests are named by second (<root>/.tansu/runs/
 // <ts>.json), so two captures in the same second collide. Per-torrent locking
 // would leave all three races open.
 //
@@ -325,7 +325,7 @@ func (s *Session) lockPath() string {
 }
 
 // filelock keys its sidecar on path+".lock", so this is
-// `<root>/.provenance/torrent/staging.lock`. Recheck and a fetch must name the
+// `<root>/.tansu/torrent/staging.lock`. Recheck and a fetch must name the
 // same key or they would not contend at all.
 func jobLockPath(root string) string {
 	return filepath.Join(root, filepath.FromSlash(torrentStateDir), "staging")
@@ -401,7 +401,7 @@ func (s *Session) acquireOwnership() error {
 	l, err := filelock.TryAcquire(s.lockPath())
 	if err != nil {
 		if errors.Is(err, filelock.ErrLocked) {
-			return fmt.Errorf("%w: %s is owned by another provenance process; retry after it exits",
+			return fmt.Errorf("%w: %s is owned by another tansu process; retry after it exits",
 				ErrStagingBusy, s.staging)
 		}
 		return fmt.Errorf("bittorrent: acquire staging ownership: %w", err)

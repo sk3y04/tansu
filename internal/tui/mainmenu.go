@@ -11,15 +11,15 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/catalog"
-	"github.com/sk3y04/provenance-engine/internal/config"
-	"github.com/sk3y04/provenance-engine/internal/dispatcher"
-	"github.com/sk3y04/provenance-engine/internal/encode"
-	"github.com/sk3y04/provenance-engine/internal/extractor"
-	"github.com/sk3y04/provenance-engine/internal/importers"
-	"github.com/sk3y04/provenance-engine/internal/manifest"
-	"github.com/sk3y04/provenance-engine/internal/session"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/catalog"
+	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/dispatcher"
+	"github.com/sk3y04/tansu/internal/encode"
+	"github.com/sk3y04/tansu/internal/extractor"
+	"github.com/sk3y04/tansu/internal/importers"
+	"github.com/sk3y04/tansu/internal/manifest"
+	"github.com/sk3y04/tansu/internal/session"
 )
 
 var mainItems = []string{
@@ -146,13 +146,13 @@ type installDoneMsg struct {
 
 func (m *model) vaultInitCmd() tea.Cmd {
 	return func() tea.Msg {
-		dbURL := os.Getenv("PROVENANCE_DATABASE_URL")
+		dbURL := os.Getenv("TANSU_DATABASE_URL")
 		if dbURL == "" {
-			return vaultInitDoneMsg{err: fmt.Errorf("PROVENANCE_DATABASE_URL environment variable is not set")}
+			return vaultInitDoneMsg{err: fmt.Errorf("TANSU_DATABASE_URL environment variable is not set")}
 		}
 		store, err := catalog.NewPgStore(m.ctx, dbURL)
 		if err != nil {
-			return vaultInitDoneMsg{err: fmt.Errorf("connect to PostgreSQL: %w\nhint: set PROVENANCE_DATABASE_URL=postgres://user:pass@localhost/dbname", err)}
+			return vaultInitDoneMsg{err: fmt.Errorf("connect to PostgreSQL: %w\nhint: set TANSU_DATABASE_URL=postgres://user:pass@localhost/dbname", err)}
 		}
 		if err := store.Init(m.ctx); err != nil {
 			_ = store.Close()
@@ -454,14 +454,14 @@ func archiveURLFromModel(m *model, coll string, rawURL string) ([]string, int, e
 	}
 
 	ingestOpts := archive.IngestOptions{
-		VaultRoot:      "./provenance-vault",
+		VaultRoot:      "./tansu-vault",
 		CollectionName: coll,
 		Source: archive.Source{
 			URL:       rawURL,
 			Kind:      archive.SourceURL,
 			Reference: rawURL,
 		},
-		Tool: "provenance-tui",
+		Tool: "tansu-tui",
 	}
 	return archive.IngestFromOutput(m.ctx, "./downloads", ingestOpts)
 }
@@ -473,92 +473,92 @@ func archiveSessionFromModel(m *model, coll string, name string) ([]string, int,
 	}
 
 	ingestOpts := archive.IngestOptions{
-		VaultRoot:      "./provenance-vault",
+		VaultRoot:      "./tansu-vault",
 		CollectionName: coll,
 		Source: archive.Source{
 			URL:       name,
 			Kind:      archive.SourceSession,
 			Reference: name,
 		},
-		Tool: "provenance-tui",
+		Tool: "tansu-tui",
 	}
 	return archive.IngestFromOutput(m.ctx, s.Options.OutputDir, ingestOpts)
 }
 
 func archiveImportFromModel(m *model, coll string, dir string) ([]string, int, error) {
 	ingestOpts := archive.IngestOptions{
-		VaultRoot:      "./provenance-vault",
+		VaultRoot:      "./tansu-vault",
 		CollectionName: coll,
 		Source: archive.Source{
 			URL:       dir,
 			Kind:      archive.SourceImport,
 			Reference: dir,
 		},
-		Tool: "provenance-tui",
+		Tool: "tansu-tui",
 	}
 	return archive.IngestFromOutput(m.ctx, dir, ingestOpts)
 }
 
 func archiveImportPDFFromModel(m *model, coll, pdfPath string) (string, int, error) {
-	rev, err := importers.ImportPDF(m.ctx, "./provenance-vault", pdfPath, coll)
+	rev, err := importers.ImportPDF(m.ctx, "./tansu-vault", pdfPath, coll)
 	if err != nil {
 		return "", 0, err
 	}
 	rev.Source = archive.Source{URL: pdfPath, Kind: archive.SourceImport, Reference: coll}
-	rev.Tool = "provenance-tui"
-	if err := archive.WriteRevision("./provenance-vault", rev); err != nil {
+	rev.Tool = "tansu-tui"
+	if err := archive.WriteRevision("./tansu-vault", rev); err != nil {
 		return "", 0, err
 	}
 	return rev.ID, len(rev.Entities), nil
 }
 
 func archiveImportGitFromModel(m *model, coll, repoURL, ref string) (string, int, error) {
-	rev, err := importers.ImportGit(m.ctx, "./provenance-vault", repoURL, ref, coll)
+	rev, err := importers.ImportGit(m.ctx, "./tansu-vault", repoURL, ref, coll)
 	if err != nil {
 		return "", 0, err
 	}
 	rev.Source = archive.Source{URL: repoURL, Kind: archive.SourceImport, Reference: coll}
-	rev.Tool = "provenance-tui"
-	if err := archive.WriteRevision("./provenance-vault", rev); err != nil {
+	rev.Tool = "tansu-tui"
+	if err := archive.WriteRevision("./tansu-vault", rev); err != nil {
 		return "", 0, err
 	}
 	return rev.ID, len(rev.Entities), nil
 }
 
 func archiveImportDocsFromModel(m *model, coll, siteURL, scope string, maxPages int) (string, int, error) {
-	rev, err := importers.ImportDocs(m.ctx, "./provenance-vault", siteURL, scope, maxPages, coll)
+	rev, err := importers.ImportDocs(m.ctx, "./tansu-vault", siteURL, scope, maxPages, coll)
 	if err != nil {
 		return "", 0, err
 	}
 	rev.Source = archive.Source{URL: siteURL, Kind: archive.SourceImport, Reference: coll}
-	rev.Tool = "provenance-tui"
-	if err := archive.WriteRevision("./provenance-vault", rev); err != nil {
+	rev.Tool = "tansu-tui"
+	if err := archive.WriteRevision("./tansu-vault", rev); err != nil {
 		return "", 0, err
 	}
 	return rev.ID, len(rev.Entities), nil
 }
 
 func archiveImportOpenAPIFromModel(m *model, coll, specPath string) (string, int, error) {
-	rev, err := importers.ImportOpenAPI(m.ctx, "./provenance-vault", specPath, coll)
+	rev, err := importers.ImportOpenAPI(m.ctx, "./tansu-vault", specPath, coll)
 	if err != nil {
 		return "", 0, err
 	}
 	rev.Source = archive.Source{URL: specPath, Kind: archive.SourceImport, Reference: coll}
-	rev.Tool = "provenance-tui"
-	if err := archive.WriteRevision("./provenance-vault", rev); err != nil {
+	rev.Tool = "tansu-tui"
+	if err := archive.WriteRevision("./tansu-vault", rev); err != nil {
 		return "", 0, err
 	}
 	return rev.ID, len(rev.Entities), nil
 }
 
 func archiveImportWebFromModel(m *model, coll, url, scope string, maxPages int, screenshot bool, chromePath string) (string, int, error) {
-	rev, err := importers.ImportWeb(m.ctx, "./provenance-vault", url, scope, maxPages, screenshot, coll, chromePath)
+	rev, err := importers.ImportWeb(m.ctx, "./tansu-vault", url, scope, maxPages, screenshot, coll, chromePath)
 	if err != nil {
 		return "", 0, err
 	}
 	rev.Source = archive.Source{URL: url, Kind: archive.SourceImport, Reference: coll}
-	rev.Tool = "provenance-tui"
-	if err := archive.WriteRevision("./provenance-vault", rev); err != nil {
+	rev.Tool = "tansu-tui"
+	if err := archive.WriteRevision("./tansu-vault", rev); err != nil {
 		return "", 0, err
 	}
 	return rev.ID, len(rev.Entities), nil

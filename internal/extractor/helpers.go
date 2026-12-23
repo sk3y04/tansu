@@ -6,7 +6,7 @@ import (
 
 	"path/filepath"
 
-	"github.com/sk3y04/provenance-engine/internal/downloader"
+	"github.com/sk3y04/tansu/internal/downloader"
 )
 
 // An empty proxyURL keeps the default environment proxy behaviour; a set one

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/tansu/engine"
 )
 
 // SSE house pattern (ported from the private local-v1 contract):

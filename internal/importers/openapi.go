@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 type openAPISpec struct {
@@ -46,7 +46,7 @@ func ImportOpenAPI(ctx context.Context, vaultRoot, specPath, _ string) (*archive
 	}
 
 	bs := blobstore.New(vaultRoot)
-	rev := newRevision(specPath, "provenance-import-openapi", "1.0")
+	rev := newRevision(specPath, "tansu-import-openapi", "1.0")
 
 	blobHash, byteSize, err := storeFile(bs, specPath)
 	if err != nil {

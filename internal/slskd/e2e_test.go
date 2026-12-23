@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // fakePeer is a slskd instance good enough for the whole flow: it answers
@@ -117,7 +117,7 @@ func (f *fakePeer) handler() http.Handler {
 }
 
 // TestEndToEndSearchEnqueuePollIngest is the M2 exit gate: one flow from a search
-// to a provenance-stamped capture on disk, driven only through the public API.
+// to a tansu-stamped capture on disk, driven only through the public API.
 func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 	mount := t.TempDir()
 	peer := &fakePeer{mount: mount, filename: `music\Album\track.flac`, payload: []byte("flac-bytes-here")}

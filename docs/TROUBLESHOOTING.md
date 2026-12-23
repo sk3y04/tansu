@@ -10,14 +10,14 @@ Twitter/X requires browser cookies. Export `cookies.txt` from Chrome or Firefox 
 browser extension (see [COOKIES.md](COOKIES.md)).
 
 ```bash
-provenance grab --cookies cookies.txt https://x.com/user
+tansu grab --cookies cookies.txt https://x.com/user
 ```
 
 ### Twitter/X hashtag search
 
 ```bash
-provenance grab --cookies cookies.txt 'x:#golang'
-provenance grab --cookies cookies.txt '#golang' --limit 500
+tansu grab --cookies cookies.txt 'x:#golang'
+tansu grab --cookies cookies.txt '#golang' --limit 500
 ```
 
 - **Quote bare hashtags.** An unquoted `#` starts a shell comment. `x:#golang`
@@ -46,7 +46,7 @@ Instagram requires an authenticated session cookie. Export `cookies.txt` from yo
 after logging in to instagram.com.
 
 ```bash
-provenance grab --cookies cookies.txt https://www.instagram.com/user/
+tansu grab --cookies cookies.txt https://www.instagram.com/user/
 ```
 
 ### Instagram returns no posts or empty results
@@ -58,10 +58,10 @@ Make sure your session cookie is fresh - if it expired, re-export from your brow
 
 ### "ffmpeg not found" / audio-only fails
 
-Install ffmpeg or run `provenance install`:
+Install ffmpeg or run `tansu install`:
 
 ```bash
-provenance install
+tansu install
 # or system package manager:
 #   Linux: sudo apt install ffmpeg
 #   macOS: brew install ffmpeg
@@ -72,11 +72,11 @@ provenance install
 
 ### "unsupported URL" / generic site doesn't work
 
-provenance automatically falls back to headless Chrome for JS-heavy sites. If that also fails,
+tansu automatically falls back to headless Chrome for JS-heavy sites. If that also fails,
 try with cookies:
 
 ```bash
-provenance grab --cookies cookies.txt https://js-heavy-site.com/video
+tansu grab --cookies cookies.txt https://js-heavy-site.com/video
 ```
 
 ### Rate limited (429 errors)
@@ -84,9 +84,9 @@ provenance grab --cookies cookies.txt https://js-heavy-site.com/video
 Lower concurrency or use sessions to resume later:
 
 ```bash
-provenance grab --concurrency 1 --session my-session URL
+tansu grab --concurrency 1 --session my-session URL
 # ... wait, then ...
-provenance resume my-session
+tansu resume my-session
 ```
 
 ### "context deadline exceeded" / timeout
@@ -94,7 +94,7 @@ provenance resume my-session
 Network issues. The download likely progressed - resume the session:
 
 ```bash
-provenance resume my-session
+tansu resume my-session
 ```
 
 ### Partial download or interrupted by Ctrl+C
@@ -102,9 +102,9 @@ provenance resume my-session
 Sessions persist across interruptions. Resume from where you left off:
 
 ```bash
-provenance resume my-session
+tansu resume my-session
 # or retry only failed URLs:
-provenance retry-failed my-session
+tansu retry-failed my-session
 ```
 
 ## Docker / containerized environments
@@ -115,7 +115,7 @@ Headless Chrome requires either a working sandbox or the `--no-sandbox` flag. In
 containers without `--privileged` or seccomp profiles, run Chrome with:
 
 ```bash
-provenance grab --no-sandbox https://js-heavy-site.com/video
+tansu grab --no-sandbox https://js-heavy-site.com/video
 ```
 
 Without this flag, Chrome will fail to start inside most containers and the browser
@@ -127,7 +127,7 @@ In ephemeral containers, the auto-installed tools in `~/.cache/go-ytdlp` are los
 restart. Pre-warm the cache during image build:
 
 ```bash
-provenance install
+tansu install
 ```
 
 Or bind-mount the cache directory persistently.
@@ -137,16 +137,16 @@ Or bind-mount the cache directory persistently.
 ### Dry run to see what will download
 
 ```bash
-provenance grab --dry-run https://www.youtube.com/playlist?list=PL...
-provenance scan https://x.com/user
-provenance scan --json https://www.reddit.com/r/subreddit
+tansu grab --dry-run https://www.youtube.com/playlist?list=PL...
+tansu scan https://x.com/user
+tansu scan --json https://www.reddit.com/r/subreddit
 ```
 
 ### Scan multiple sources to JSON
 
 ```bash
-provenance scan --json URL1 URL2 URL3 > scan-report.json
-provenance scan --save report.json URL1 URL2 URL3
+tansu scan --json URL1 URL2 URL3 > scan-report.json
+tansu scan --save report.json URL1 URL2 URL3
 ```
 
 ## Reddit
@@ -159,13 +159,13 @@ Register a Reddit app and set environment variables:
 ```bash
 export REDDIT_CLIENT_ID="your-id"
 export REDDIT_CLIENT_SECRET="your-secret"
-provenance grab https://www.reddit.com/r/subreddit
+tansu grab https://www.reddit.com/r/subreddit
 ```
 
 ### `reddit status 403` / "blocked by network security"
 
 Reddit's WAF blocks cookie-authenticated requests to the `.json` API from
-non-browser clients. With a valid `--cookies` file, provenance automatically
+non-browser clients. With a valid `--cookies` file, tansu automatically
 falls back to scraping the `old.reddit.com` HTML pages, which the same cookies
 still unlock — you'll see `falling back to old.reddit.com HTML pages` and the
 download proceeds normally.
@@ -182,9 +182,9 @@ retry. NSFW subreddits require a logged-in session.
 Sessions use atomic writes with optimistic concurrency. If you experience issues:
 
 ```bash
-provenance sessions list             # check all sessions
-provenance sessions export <name>    # export before deleting
-provenance sessions clean <name>     # remove a session cleanly
+tansu sessions list             # check all sessions
+tansu sessions export <name>    # export before deleting
+tansu sessions clean <name>     # remove a session cleanly
 ```
 
 ### Session not found
@@ -192,5 +192,5 @@ provenance sessions clean <name>     # remove a session cleanly
 Session names are sanitized (spaces, slashes replaced). Use exact names from:
 
 ```bash
-provenance sessions list
+tansu sessions list
 ```

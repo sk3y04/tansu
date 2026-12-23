@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
-	"github.com/sk3y04/provenance-engine/internal/blobstore"
+	"github.com/sk3y04/tansu/internal/archive"
+	"github.com/sk3y04/tansu/internal/blobstore"
 )
 
 func copyTree(t *testing.T, src, dst string) {
@@ -137,7 +137,7 @@ func TestPagePinnedCitationKeepsChunkIDOutOfURI(t *testing.T) {
 		},
 	}
 	ref := FromDocument("papers", "rev", ent, doc)
-	if ref.String() != "provenance://papers@rev#paper.pdf" {
+	if ref.String() != "tansu://papers@rev#paper.pdf" {
 		t.Fatalf("uri = %q, want an entity-level URI", ref.String())
 	}
 	if strings.Contains(ref.String(), "b7") || strings.Contains(ref.String(), "p1") {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/archive"
+	"github.com/sk3y04/tansu/internal/archive"
 )
 
 // Reference is a stable citation pointing to one entity in an archived
@@ -29,12 +29,12 @@ type Reference struct {
 	Excerpt string           `json:"excerpt,omitempty"`
 }
 
-// Parse parses a provenance://<collection>@<revision>#<entity> reference.
+// Parse parses a tansu://<collection>@<revision>#<entity> reference.
 func Parse(s string) (*Reference, error) {
-	if !strings.HasPrefix(s, "provenance://") {
-		return nil, fmt.Errorf("invalid citation reference %q: expected provenance://<collection>@<revision>#<entity>", s)
+	if !strings.HasPrefix(s, "tansu://") {
+		return nil, fmt.Errorf("invalid citation reference %q: expected tansu://<collection>@<revision>#<entity>", s)
 	}
-	rest := strings.TrimPrefix(s, "provenance://")
+	rest := strings.TrimPrefix(s, "tansu://")
 	// Split at the first @ and the first # after it: revision ids are hex
 	// digests, while entity ids are URLs/paths that may themselves contain
 	// @ (e.g. medium.com/@user) or # (e.g. page#text).
@@ -57,9 +57,9 @@ func Parse(s string) (*Reference, error) {
 	return ref, nil
 }
 
-// Format builds a provenance://<collection>@<revision>#<entity> reference.
+// Format builds a tansu://<collection>@<revision>#<entity> reference.
 func Format(collection, revisionID, entityID string) string {
-	return fmt.Sprintf("provenance://%s@%s#%s", collection, revisionID, entityID)
+	return fmt.Sprintf("tansu://%s@%s#%s", collection, revisionID, entityID)
 }
 
 func (r *Reference) String() string {

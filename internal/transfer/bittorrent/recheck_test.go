@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/tansu/internal/manifest"
 )
 
 // recheckSnapshot records every regular file under root: digest, size and mtime.
@@ -151,7 +151,7 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	itemsBefore := recheckSnapshot(t, filepath.Join(ws, ".provenance", "items"))
+	itemsBefore := recheckSnapshot(t, filepath.Join(ws, ".tansu", "items"))
 
 	// Flip bytes without changing the length (finalized files are 0444).
 	if err := os.Chmod(payload, 0o644); err != nil {
@@ -190,7 +190,7 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 	if after, rerr := os.ReadFile(manifestPath); rerr != nil || string(after) != string(captureBefore) {
 		t.Errorf("run manifest changed during recheck (%v)", rerr)
 	}
-	if diffs := recheckDiff(itemsBefore, recheckSnapshot(t, filepath.Join(ws, ".provenance", "items"))); len(diffs) != 0 {
+	if diffs := recheckDiff(itemsBefore, recheckSnapshot(t, filepath.Join(ws, ".tansu", "items"))); len(diffs) != 0 {
 		t.Errorf("capture items changed during recheck: %v", diffs)
 	}
 
@@ -233,7 +233,7 @@ func TestRecheckNeverReportsUncheckedFilesVerified(t *testing.T) {
 	writeRoot := func(t *testing.T, selection []string, opts func(root string)) string {
 		t.Helper()
 		root := t.TempDir()
-		for _, dir := range []string{torrentStateDir, filepath.Join(".provenance", "items"), "fixture"} {
+		for _, dir := range []string{torrentStateDir, filepath.Join(".tansu", "items"), "fixture"} {
 			if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o755); err != nil {
 				t.Fatal(err)
 			}

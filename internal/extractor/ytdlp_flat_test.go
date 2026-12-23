@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sk3y04/provenance-engine/internal/resolve"
+	"github.com/sk3y04/tansu/internal/resolve"
 )
 
 const fakeYtdlpSource = `package main

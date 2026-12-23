@@ -1,15 +1,15 @@
-# GoReleaser configuration for provenance: one binary (CLI + TUI + embedded
+# GoReleaser configuration for tansu: one binary (CLI + TUI + embedded
 # Web UI) cross-compiled for native platforms, with per-archive checksums.
 # The SPA must be built into web/dist before GoReleaser runs (the release
 # workflow and `make web-build` do this).
 version: 2
 
-project_name: provenance
+project_name: tansu
 
 builds:
-  - id: provenance
-    main: ./cmd/provenance
-    binary: provenance
+  - id: tansu
+    main: ./cmd/tansu
+    binary: tansu
     env:
       - CGO_ENABLED=0
     goos:
@@ -27,19 +27,19 @@ builds:
       - -buildvcs=false
     ldflags:
       - -s -w
-      - -X github.com/sk3y04/provenance-engine/internal/version.Version={{ .Version }}
-      - -X github.com/sk3y04/provenance-engine/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/sk3y04/provenance-engine/internal/version.BuildDate={{ .CommitDate }}
+      - -X github.com/sk3y04/tansu/internal/version.Version={{ .Version }}
+      - -X github.com/sk3y04/tansu/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/sk3y04/tansu/internal/version.BuildDate={{ .CommitDate }}
 
 archives:
-  - id: provenance
+  - id: tansu
     formats:
       - tar.gz
     format_overrides:
       - goos: windows
         formats:
           - zip
-    name_template: "provenance_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "tansu_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - README.md
       - LICENSE

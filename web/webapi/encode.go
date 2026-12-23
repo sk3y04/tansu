@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
-	"github.com/sk3y04/provenance-engine/internal/event"
+	"github.com/sk3y04/tansu/internal/app"
+	"github.com/sk3y04/tansu/internal/event"
 )
 
 // Encode jobs are background tasks with their own registry and SSE event

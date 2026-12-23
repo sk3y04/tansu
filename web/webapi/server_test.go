@@ -104,6 +104,179 @@ func TestAuthRequired(t *testing.T) {
 	}
 }
 
+// TestLocalAuthTrustsLoopbackSameOrigin covers the zero-touch single-user
+// mode: loopback Host plus same-origin browser writes are accepted without a
+// bearer token, while DNS-rebinding Hosts and cross-site writes are rejected.
+func TestLocalAuthTrustsLoopbackSameOrigin(t *testing.T) {
+	s := New(Config{
+		LocalAuth:     true,
+		ListenAddr:    "127.0.0.1:8791",
+		StartedAt:     time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+		StateDir:      t.TempDir(),
+		SessionConfig: config.Config{OutputDir: t.TempDir()},
+	})
+	t.Cleanup(func() { _ = s.Close() })
+
+	req := func(method, target, host string, body io.Reader) *http.Request {
+		r := httptest.NewRequest(method, target, body)
+		r.Host = host
+		return r
+	}
+
+	for _, host := range []string{"127.0.0.1:8791", "localhost:8791", "[::1]:8791"} {
+		w := do(s, req(http.MethodGet, "/v1/version", host, nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("GET version with loopback host %q: got %d body=%s", host, w.Code, w.Body.String())
+		}
+	}
+
+	w := do(s, req(http.MethodGet, "/api/v1/health", "127.0.0.1:8791", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("local health: got %d", w.Code)
+	}
+	var health map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &health); err != nil {
+		t.Fatal(err)
+	}
+	if health["authRequired"] != false {
+		t.Errorf("local authRequired = %v want false", health["authRequired"])
+	}
+
+	for _, host := range []string{"evil.example:8791", "127.0.0.1:9999", "127.0.0.1"} {
+		w := do(s, req(http.MethodGet, "/v1/version", host, nil))
+		if w.Code != http.StatusForbidden {
+			t.Errorf("host %q: got %d want 403", host, w.Code)
+		}
+		var env errorEnvelope
+		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+			t.Fatalf("host %q: envelope decode: %v", host, err)
+		}
+		if env.Error.Code != CodeForbidden {
+			t.Errorf("host %q: code = %q want %q", host, env.Error.Code, CodeForbidden)
+		}
+	}
+
+	post := func() *http.Request {
+		r := req(http.MethodPost, "/v1/resolve", "127.0.0.1:8791", strings.NewReader(`{}`))
+		r.Header.Set("Content-Type", "application/json")
+		return r
+	}
+
+	r := post()
+	r.Header.Set("Origin", "http://localhost:8791")
+	if w := do(s, r); w.Code == http.StatusForbidden {
+		t.Errorf("same-origin POST rejected: %d %s", w.Code, w.Body.String())
+	}
+
+	for _, tc := range []struct {
+		name   string
+		origin string
+		site   string
+		refer  string
+	}{
+		{"cross-origin", "http://evil.example", "", ""},
+		{"null-origin", "null", "", ""},
+		{"cross-site-fetch", "http://127.0.0.1:8791", "cross-site", ""},
+		{"cross-origin-referer", "", "same-origin", "http://evil.example/page"},
+	} {
+		r := post()
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
+		if tc.site != "" {
+			r.Header.Set("Sec-Fetch-Site", tc.site)
+		}
+		if tc.refer != "" {
+			r.Header.Set("Referer", tc.refer)
+		}
+		w := do(s, r)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s: got %d want 403", tc.name, w.Code)
+		}
+	}
+}
+
+// TestLocalAuthSupportsPortMappedDocker covers --web-auth=local inside a
+// container listening on 0.0.0.0:8791 and published on host loopback:9000.
+// Both the container listen port (health probe) and published port (browser)
+// are accepted, while non-loopback Hosts and other ports stay rejected.
+func TestLocalAuthSupportsPortMappedDocker(t *testing.T) {
+	s := New(Config{
+		LocalAuth:  true,
+		ListenAddr: "0.0.0.0:8791",
+		PublicPort: 9000,
+		StartedAt:  time.Now(),
+		StateDir:   t.TempDir(),
+	})
+	t.Cleanup(func() { _ = s.Close() })
+
+	for _, host := range []string{"localhost:9000", "127.0.0.1:9000", "[::1]:9000", "127.0.0.1:8791", "localhost:8791"} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/version", nil)
+		r.Host = host
+		if w := do(s, r); w.Code != http.StatusOK {
+			t.Errorf("host %q: got %d want 200", host, w.Code)
+		}
+	}
+	for _, host := range []string{"evil.example:9000", "localhost:9999", "192.168.1.5:9000"} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/version", nil)
+		r.Host = host
+		if w := do(s, r); w.Code != http.StatusForbidden {
+			t.Errorf("host %q: got %d want 403", host, w.Code)
+		}
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/v1/resolve", strings.NewReader(`{}`))
+	r.Host = "localhost:9000"
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", "http://localhost:9000")
+	if w := do(s, r); w.Code == http.StatusForbidden {
+		t.Errorf("same-origin published-port POST rejected: %d %s", w.Code, w.Body.String())
+	}
+	r = httptest.NewRequest(http.MethodPost, "/v1/resolve", strings.NewReader(`{}`))
+	r.Host = "localhost:9000"
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", "http://localhost:9999")
+	if w := do(s, r); w.Code != http.StatusForbidden {
+		t.Errorf("other-port origin: got %d want 403", w.Code)
+	}
+}
+
+// TestLocalAuthFailsClosedOnInvalidListenAddr proves LocalAuth cannot be
+// miswired without a parseable listen port.
+func TestLocalAuthFailsClosedOnInvalidListenAddr(t *testing.T) {
+	s := New(Config{
+		LocalAuth:  true,
+		ListenAddr: "not-an-address",
+		StartedAt:  time.Now(),
+		StateDir:   t.TempDir(),
+	})
+	t.Cleanup(func() { _ = s.Close() })
+	r := httptest.NewRequest(http.MethodGet, "/v1/version", nil)
+	r.Host = "127.0.0.1:8791"
+	if w := do(s, r); w.Code != http.StatusForbidden {
+		t.Fatalf("got %d want 403", w.Code)
+	}
+}
+
+// TestTokenWinsOverLocalAuth proves an explicit token keeps bearer auth
+// active even when local auth was selected.
+func TestTokenWinsOverLocalAuth(t *testing.T) {
+	s := New(Config{
+		Token:      "test-token",
+		LocalAuth:  true,
+		ListenAddr: "127.0.0.1:8791",
+		StartedAt:  time.Now(),
+		StateDir:   t.TempDir(),
+	})
+	t.Cleanup(func() { _ = s.Close() })
+	if w := do(s, httptest.NewRequest(http.MethodGet, "/v1/version", nil)); w.Code != http.StatusUnauthorized {
+		t.Fatalf("without token: got %d want 401", w.Code)
+	}
+	if w := do(s, authed(httptest.NewRequest(http.MethodGet, "/v1/version", nil))); w.Code != http.StatusOK {
+		t.Fatalf("with token: got %d want 200", w.Code)
+	}
+}
+
 // TestHealthShape pins the public health payload.
 func TestHealthShape(t *testing.T) {
 	s := newTestServer(t, false)
@@ -123,6 +296,9 @@ func TestHealthShape(t *testing.T) {
 	}
 	if h["version"] == nil || h["version"] == "" {
 		t.Error("version missing")
+	}
+	if h["authRequired"] != true {
+		t.Errorf("authRequired = %v want true for token mode", h["authRequired"])
 	}
 }
 

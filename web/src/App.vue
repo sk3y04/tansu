@@ -58,11 +58,13 @@ const {
   toggleTheme,
   toggleInspector,
   openJobInJobsView,
+  refreshHealth,
   refreshShellData,
   startBackgroundSync,
   stopBackgroundSync,
 } = useAppState();
 
+const authChecked = ref(false);
 const unlocked = ref(hasToken());
 const bootState = ref<"loading" | "error" | "ready">("ready");
 const bootMessage = ref("");
@@ -106,10 +108,20 @@ function onGlobalKeyDown(e: KeyboardEvent): void {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener("keydown", onGlobalKeyDown);
   if (hasToken()) {
     unlocked.value = true;
+    authChecked.value = true;
+    void bootShell();
+    return;
+  }
+  await refreshHealth();
+  if (health.value?.authRequired === false) {
+    unlocked.value = true;
+  }
+  authChecked.value = true;
+  if (unlocked.value) {
     void bootShell();
   }
 });
@@ -121,8 +133,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <div
+    v-if="!authChecked"
+    class="pe-auth-checking"
+    role="status"
+  >
+    <span class="pe-status-sq" />
+    <span>Connecting...</span>
+  </div>
+
   <PeUnlockScreen
-    v-if="!unlocked"
+    v-else-if="!unlocked"
     @unlocked="handleUnlocked"
   />
 
@@ -481,6 +502,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.pe-auth-checking {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg-canvas);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
 .pe-shell {
   height: 100vh;
   width: 100vw;

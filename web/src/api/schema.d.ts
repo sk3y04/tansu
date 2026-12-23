@@ -1038,7 +1038,7 @@ export interface components {
                  * @description Stable machine code; maps 1:1 onto engine ErrorKinds plus web codes.
                  * @enum {string}
                  */
-                code: "validation" | "authentication_required" | "unsupported_source" | "rate_limited" | "temporary" | "canceled" | "external_tool" | "permanent" | "unauthorized" | "not_found" | "conflict" | "payload_too_large" | "internal";
+                code: "validation" | "authentication_required" | "unsupported_source" | "rate_limited" | "temporary" | "canceled" | "external_tool" | "permanent" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "payload_too_large" | "internal";
                 /** @description Human-readable, redacted — no token, no cookie values, no raw paths. */
                 message: string;
             };
@@ -1048,6 +1048,8 @@ export interface components {
             status: "ok";
             uptimeSeconds: number;
             version?: string;
+            /** @description Whether protected routes require the shared bearer token. False in local-auth mode, where loopback Host and same-origin checks guard the API. */
+            authRequired: boolean;
         };
         Version: {
             version: string;

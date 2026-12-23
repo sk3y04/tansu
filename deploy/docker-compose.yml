@@ -1,6 +1,6 @@
 # Production example: always-on tansu Web UI + runner.
 #
-#   cp .env.example .env    # optional: set TANSU_WEB_TOKEN
+#   cp .env.example .env    # optional: PUID/PGID; set TANSU_WEB_TOKEN only for token mode
 #   docker compose up -d --build
 #   docker exec -it tansu tansu tui
 #   docker exec -it tansu tansu status <session>
@@ -26,9 +26,12 @@ services:
         UID: ${PUID:-10001}
         GID: ${PGID:-10001}
     # The image ENTRYPOINT is `tansu`; CMD is `serve --host 0.0.0.0`.
-    command: ["serve", "--host", "0.0.0.0", "--port", "8791"]
+    # Single-user local mode: publish on host loopback only and trust loopback
+    # Host/Origin without a token. Setting TANSU_WEB_TOKEN switches to token
+    # mode; publish beyond loopback only when that token is set.
+    command: ["serve", "--host", "0.0.0.0", "--port", "8791", "--web-auth", "local", "--web-public-port", "${TANSU_PORT:-8791}"]
     ports:
-      - "${TANSU_PORT:-8791}:8791"
+      - "127.0.0.1:${TANSU_PORT:-8791}:8791"
     environment:
       TANSU_DATA_DIR: /data
       TANSU_WEB_TOKEN: ${TANSU_WEB_TOKEN:-}

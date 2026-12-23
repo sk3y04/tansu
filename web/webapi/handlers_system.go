@@ -24,6 +24,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		"uptimeSeconds": int64(time.Since(s.cfg.StartedAt).Seconds()),
 		"version":       version.Version,
 		"listenAddr":    s.cfg.ListenAddr,
+		"authRequired":  s.cfg.Token != "",
 	})
 }
 

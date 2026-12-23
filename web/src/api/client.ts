@@ -2,9 +2,9 @@ import createClient from "openapi-fetch";
 import type { paths } from "./schema";
 
 // The bearer token lives in memory only — never in localStorage, never in the
-// SPA bundle, never echoed by the server. The serve command prints it once at
-// startup; the operator pastes it into the unlock screen, which keeps it for
-// the tab's lifetime.
+// SPA bundle, never echoed by the server. Loopback-trusted serve needs no
+// token; when token auth is active the unlock screen keeps it for the tab's
+// lifetime.
 let token: string | null = null;
 
 export function setToken(value: string | null): void {

@@ -38,13 +38,24 @@ const (
 	webTokenFile = "web-token"
 )
 
+// webAuth is the resolved authentication mode for serve. trustLocal is the
+// zero-touch Host/Origin-checked mode; otherwise token is required on
+// protected routes.
+type webAuth struct {
+	token      string
+	source     string
+	trustLocal bool
+}
+
 var (
-	flagWebListen string
-	flagWebToken  string
-	flagWebHost   string
-	flagWebPort   int
-	flagDataDir   string
-	flagStateDir  string
+	flagWebListen     string
+	flagWebToken      string
+	flagWebAuth       string
+	flagWebPublicPort int
+	flagWebHost       string
+	flagWebPort       int
+	flagDataDir       string
+	flagStateDir      string
 )
 
 func serveCmd() *cobra.Command {
@@ -58,11 +69,16 @@ func serveCmd() *cobra.Command {
 			"(env TANSU_HOST/TANSU_PORT) are combined, defaulting to\n" +
 			"127.0.0.1:8791. --data-dir places downloads, vault, config and state\n" +
 			"under one persistent directory; --state-dir overrides only state.\n\n" +
-			"Authentication is a single shared bearer token: TANSU_WEB_TOKEN\n" +
-			"or --web-token. When neither is set, a token is generated on first run,\n" +
-			"persisted to the tansu config directory and printed once. The\n" +
-			"token is never logged, never echoed by the API and never embedded in\n" +
-			"the SPA bundle.",
+			"Authentication: --web-auth selects the mode (default auto). auto trusts\n" +
+			"loopback binds for single-user local use with no token or env var and\n" +
+			"requires the bearer token on non-loopback binds; local trusts loopback\n" +
+			"Hosts/Origins without a token and is meant for ports published on\n" +
+			"loopback only (such as Docker Compose); token always requires the\n" +
+			"bearer token. An explicit --web-token/TANSU_WEB_TOKEN always enables\n" +
+			"token mode. In token mode a missing token is generated on first run,\n" +
+			"persisted to the tansu config directory and printed once. The token\n" +
+			"is never logged, never echoed by the API and never embedded in the\n" +
+			"SPA bundle.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runServe(cmd)
 		},
@@ -70,7 +86,9 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagWebListen, "web-listen", "", "Full listen address, e.g. 127.0.0.1:8791 (overrides --host/--port; env "+webListenEnv+")")
 	cmd.Flags().StringVar(&flagWebHost, "host", "", "Listen host (default 127.0.0.1; env "+webHostEnv+")")
 	cmd.Flags().IntVar(&flagWebPort, "port", defaultWebPort, "Listen port (default 8791; env "+webPortEnv+")")
-	cmd.Flags().StringVar(&flagWebToken, "web-token", "", "Shared bearer token (env "+webAuthEnv+"); generated and persisted when unset")
+	cmd.Flags().StringVar(&flagWebToken, "web-token", "", "Shared bearer token (env "+webAuthEnv+"); loopback binds need none, non-loopback generates and persists when unset")
+	cmd.Flags().StringVar(&flagWebAuth, "web-auth", "auto", "Auth mode: auto (loopback local trust, non-loopback token), local (trust loopback Host/Origin; publish on loopback only), token (always bearer token)")
+	cmd.Flags().IntVar(&flagWebPublicPort, "web-public-port", 0, "Browser-facing port for --web-auth=local behind port mapping (defaults to listen port)")
 	cmd.Flags().StringVar(&flagDataDir, "data-dir", "", "Base directory for downloads, vault, config and state (env "+dataDirEnv+")")
 	cmd.Flags().StringVar(&flagStateDir, "state-dir", "", "Directory for server-owned state (sessions, history, watches, collections, runner lock; env "+stateDirEnv+")")
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
@@ -115,7 +133,10 @@ func runServe(cmd *cobra.Command) error {
 		applyStateDirEnv(stateDir)
 	}
 
-	token, tokenSource, err := resolveWebToken(cmd)
+	if flagWebPublicPort != 0 && (flagWebPublicPort < 1 || flagWebPublicPort > 65535) {
+		return fmt.Errorf("--web-public-port must be between 1 and 65535 (got %d)", flagWebPublicPort)
+	}
+	auth, err := resolveWebAuth(flagWebAuth, isLoopbackListen(listen))
 	if err != nil {
 		return err
 	}
@@ -160,7 +181,9 @@ func runServe(cmd *cobra.Command) error {
 		Collection:    flagArchiveCollection,
 		StateDir:      stateDir,
 		Dist:          web.Dist(),
-		Token:         token,
+		Token:         auth.token,
+		LocalAuth:     auth.trustLocal,
+		PublicPort:    flagWebPublicPort,
 		ListenAddr:    listen,
 		StartedAt:     time.Now(),
 	})
@@ -170,7 +193,7 @@ func runServe(cmd *cobra.Command) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	printServeBanner(cmd, listen, token, tokenSource)
+	printServeBanner(cmd, listen, auth)
 
 	if err := srv.ListenAndServe(ctx, listen); err != nil {
 		return fmt.Errorf("serve: %w", err)
@@ -273,15 +296,59 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// resolveWebToken picks the token: flag > env > persisted file > generate.
-// A generated token is persisted (0600) and flagged for the one-time print.
-func resolveWebToken(_ *cobra.Command) (token string, source string, err error) {
+// isLoopbackListen reports whether the listen host is an explicit loopback
+// name or IP. Empty/wildcard/LAN/public hosts fail closed to token auth.
+func isLoopbackListen(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// resolveWebAuth picks the auth mode. An explicit token (flag/env) always
+// enables token auth; otherwise mode selects local Host/Origin trust or the
+// persisted/generated token.
+func resolveWebAuth(mode string, loopback bool) (webAuth, error) {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" {
+		mode = "auto"
+	}
+	switch mode {
+	case "auto", "local", "token":
+	default:
+		return webAuth{}, fmt.Errorf("invalid --web-auth %q: must be auto, local, or token", mode)
+	}
 	if t := strings.TrimSpace(flagWebToken); t != "" {
-		return t, "flag", nil
+		return webAuth{token: t, source: "flag"}, nil
 	}
 	if t := strings.TrimSpace(os.Getenv(webAuthEnv)); t != "" {
-		return t, "env", nil
+		return webAuth{token: t, source: "env"}, nil
 	}
+	switch mode {
+	case "local":
+		return webAuth{source: "local", trustLocal: true}, nil
+	case "auto":
+		if loopback {
+			return webAuth{source: "loopback", trustLocal: true}, nil
+		}
+	}
+	token, source, err := resolvePersistedWebToken()
+	if err != nil {
+		return webAuth{}, err
+	}
+	return webAuth{token: token, source: source}, nil
+}
+
+// resolvePersistedWebToken picks the token from the persisted file or
+// generates one. A generated token is persisted (0600) and flagged for the
+// one-time print.
+func resolvePersistedWebToken() (token string, source string, err error) {
 	path, perr := webTokenPath()
 	if perr != nil {
 		// Without a config directory we cannot persist; generate an ephemeral
@@ -329,17 +396,21 @@ func generateWebToken() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// printServeBanner prints the one-time startup information: URL, token
-// source, and how to stop. The token itself is printed only when it was
+// printServeBanner prints the one-time startup information: URL, auth mode,
+// token source, and how to stop. The token itself is printed only when it was
 // generated by this run (a persisted token is assumed known).
-func printServeBanner(cmd *cobra.Command, listen, token, source string) {
+func printServeBanner(cmd *cobra.Command, listen string, auth webAuth) {
 	out := cmd.ErrOrStderr()
 	_, _ = fmt.Fprintf(out, "tansu serve listening on http://%s\n", listen)
-	_, _ = fmt.Fprintf(out, "API: http://%s/api/v1/health (no auth), healthcheck http://%s/healthz — everything else needs the bearer token\n", listen, listen)
-	if source == "generated" || source == "generated (ephemeral)" {
-		_, _ = fmt.Fprintf(out, "web token (printed once; source: %s):\n  %s\n", source, token)
+	if auth.trustLocal {
+		_, _ = fmt.Fprintf(out, "API: http://%s/api/v1/health (public) — local Host/Origin trust is active; no token needed (publish this port on loopback only)\n", listen)
 	} else {
-		_, _ = fmt.Fprintf(out, "web token: %s (not re-printed)\n", source)
+		_, _ = fmt.Fprintf(out, "API: http://%s/api/v1/health (no auth), healthcheck http://%s/healthz — everything else needs the bearer token\n", listen, listen)
+		if auth.source == "generated" || auth.source == "generated (ephemeral)" {
+			_, _ = fmt.Fprintf(out, "web token (printed once; source: %s):\n  %s\n", auth.source, auth.token)
+		} else {
+			_, _ = fmt.Fprintf(out, "web token: %s (not re-printed)\n", auth.source)
+		}
 	}
 	if web.Dist() == nil {
 		_, _ = fmt.Fprint(out, "note: no embedded SPA (web/dist is empty); run `make web-build` and rebuild to serve the UI\n")

@@ -10,6 +10,7 @@ export interface HealthInfo {
   uptimeSeconds: number;
   version: string;
   listenAddr: string;
+  authRequired: boolean;
 }
 
 export interface ToolCapability {
@@ -131,6 +132,12 @@ const degradedSubsystems = computed(() =>
   subsystems.value.filter((s) => s.state !== "ready"),
 );
 
+// Loopback-trusted serve reports authRequired=false; token mode keeps using
+// the in-memory bearer token from the unlock screen.
+function apiAllowed(): boolean {
+  return hasToken() || health.value?.authRequired === false;
+}
+
 async function refreshHealth(): Promise<boolean> {
   try {
     const { data, response } = await api.GET("/api/v1/health");
@@ -148,7 +155,7 @@ async function refreshHealth(): Promise<boolean> {
 }
 
 async function refreshCapabilities(): Promise<boolean> {
-  if (!hasToken()) return false;
+  if (!apiAllowed()) return false;
   try {
     const { data, response } = await api.GET("/api/v1/capabilities");
     if (!response.ok || !data) return false;
@@ -165,7 +172,7 @@ async function refreshCapabilities(): Promise<boolean> {
 }
 
 async function refreshJobs(): Promise<void> {
-  if (!hasToken()) return;
+  if (!apiAllowed()) return;
   try {
     const { data, response } = await api.GET("/api/v1/jobs");
     if (!response.ok || !data) return;
@@ -188,7 +195,7 @@ async function refreshJobs(): Promise<void> {
 }
 
 async function refreshVaultSummary(): Promise<void> {
-  if (!hasToken()) return;
+  if (!apiAllowed()) return;
   try {
     const { data, response } = await api.GET("/api/v1/vault", { params: { query: { limit: 1 } } });
     if (!response.ok || !data) return;
@@ -208,12 +215,9 @@ async function refreshVaultSummary(): Promise<void> {
 }
 
 async function refreshShellData(): Promise<void> {
-  await Promise.all([
-    refreshHealth(),
-    refreshCapabilities(),
-    refreshJobs(),
-    refreshVaultSummary(),
-  ]);
+  // Health publishes authRequired, which the other guards depend on.
+  await refreshHealth();
+  await Promise.all([refreshCapabilities(), refreshJobs(), refreshVaultSummary()]);
 }
 
 // Single global SSE stream on /api/v1/events keeps active job counts & status fresh
@@ -232,7 +236,7 @@ function scheduleJobRefresh(): void {
 }
 
 function connectGlobalEvents(): void {
-  if (!globalRunning || !hasToken()) return;
+  if (!globalRunning || !apiAllowed()) return;
   if (globalSseController) globalSseController.abort();
   globalSseController = new AbortController();
   const { url, headers } = eventStream("/api/v1/events");

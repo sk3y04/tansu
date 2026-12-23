@@ -392,12 +392,14 @@ and adds:
 
 | Flag | Env | Default | Notes |
 |------|-----|---------|-------|
-| `--host` | `TANSU_HOST` (or `TANSU_WEB_HOST`) | `127.0.0.1` | Docker uses `0.0.0.0` |
+| `--host` | `TANSU_HOST` (or `TANSU_WEB_HOST`) | `127.0.0.1` | Docker Compose uses `0.0.0.0` with `--web-auth local` and a loopback-only published port |
 | `--port` | `TANSU_PORT` (or `TANSU_WEB_PORT`) | `8791` | |
 | `--web-listen` | `TANSU_WEB_LISTEN` | | Full `host:port` override; wins over `--host/--port` |
 | `--data-dir` | `TANSU_DATA_DIR` | | Base dir: `downloads/`, `vault/`, `config/`, `state/`, `cache/`. When set and `--output`/`--vault` are unset, they default under this dir; `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` also default here |
 | `--state-dir` | `TANSU_STATE_DIR` | `<data-dir>/state` or XDG cache | `TANSU_SESSION_DIR`, `TANSU_HISTORY_FILE`, `TANSU_WATCH_FILE`, `TANSU_COLLECTION_FILE` default here unless already set |
-| `--web-token` | `TANSU_WEB_TOKEN` | generated + persisted | Shared bearer token for `/api/v1/...`; `/healthz` and `/api/v1/health` are public |
+| `--web-auth` | | `auto` | `auto` trusts loopback binds locally and uses tokens elsewhere; `local` trusts loopback `Host`/same-origin requests regardless of bind (publish on loopback only); `token` always requires a bearer token |
+| `--web-public-port` | | listen port | Browser-facing host port for `--web-auth=local` behind port mapping (e.g. Compose `${TANSU_PORT}`); the listen port remains accepted for health probes |
+| `--web-token` | `TANSU_WEB_TOKEN` | local modes: not needed; token mode: generated + persisted | Shared bearer token; an explicit flag/env always enables token mode. `/healthz` and `/api/v1/health` are public |
 | `--output` | | `<data-dir>/downloads` or `./downloads` | |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | |
 | `--collection` | | `default` | Vault collection for archive tasks |

@@ -40,8 +40,9 @@ web/webapi ──► engine         (public request/result/error types only)
   transport. It coordinates durable stores (`session`, `history`, `watch`,
   `collection`, `archive`, `catalog`, `torrentqueue`, `slskd`, `encode`) and
   exposes transport-neutral methods and DTOs. HTTP handlers only decode
-  requests, enforce the bearer token/body limits, call `internal/app`, and map
-  errors/results to the `/api/v1` contract.
+  requests, enforce local Host/Origin trust or the bearer token plus body
+  limits, call `internal/app`, and map errors/results to the `/api/v1`
+  contract.
 - **`web/webapi`** is the web transport: chi router, versioned JSON/SSE API
   (`/api/v1/...`; legacy `/v1` alias), lightweight `/healthz`, background job
   registry/SSE hub, and embedded SPA serving. `web/embed.go` embeds
@@ -58,8 +59,9 @@ web/webapi ──► engine         (public request/result/error types only)
 The default execution model is **local direct-to-disk**: CLI, TUI, and
 `tansu serve` construct `internal/app` in-process and read/write the
 on-disk stores under the operator's configured directories. `serve` exposes
-that same application layer over HTTP (`/api/v1/...`) with a bearer token and
-an OpenAPI contract (`contracts/openapi.yaml`).
+that same application layer over HTTP (`/api/v1/...`) with local Host/Origin
+trust or a bearer token depending on the auth mode, and an OpenAPI contract
+(`contracts/openapi.yaml`).
 
 No `--remote` flag is implemented yet. When it is added, it will be a fourth
 transport: an HTTP client that implements the same application operations over

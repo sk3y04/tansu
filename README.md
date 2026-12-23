@@ -38,12 +38,12 @@ tansu tui
 ## Quickstart: Always-on server / homelab (Docker Compose)
 
 ```bash
-cp deploy/.env.example .env    # optional: set TANSU_WEB_TOKEN, PUID/PGID
+cp deploy/.env.example .env    # optional: PUID/PGID; set TANSU_WEB_TOKEN only for token mode
 docker compose up -d --build
-# open http://localhost:8791 and paste the token printed in `docker compose logs tansu`
+# open http://localhost:8791 (local single-user mode: no token needed)
 ```
 
-The compose file persists downloads, vault, generated config/token, and runner state in named volumes under `/data`. To align file ownership with your host user, set `PUID`/`PGID` in `.env` before the first build (default `10001:10001`), or `chown -R <uid>:<gid>` any bind-mounted directories and run with a matching `user:`.
+The compose file persists downloads, vault, generated config/token, and runner state in named volumes under `/data`. It publishes the port on host `127.0.0.1` only and runs local auth, so the UI opens with no token or env var. To reach it from another machine, change the published address beyond loopback and set `TANSU_WEB_TOKEN` (which switches Compose to token mode). To align file ownership with your host user, set `PUID`/`PGID` in `.env` before the first build (default `10001:10001`), or `chown -R <uid>:<gid>` any bind-mounted directories and run with a matching `user:`.
 
 Inspect or debug the running container with the same binary:
 
@@ -153,17 +153,23 @@ runtime). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for package
 boundaries and the planned `--remote` client path.
 
 ```bash
-tansu serve   # prints the bearer token once; open the URL and paste it in
+tansu serve   # local single-user mode: open http://127.0.0.1:8791, no token needed
 ```
+
+Loopback binds require no token or env var: the server accepts only requests
+whose `Host` is loopback and rejects cross-site browser writes via
+`Origin`/`Referer` checks. Containers published on host loopback use the same
+mode explicitly (`--web-auth local --web-public-port <host-port>`). Binding
+beyond loopback (LAN, public) requires the shared bearer token instead.
 
 With Docker Compose (the root `docker-compose.yml` and `deploy/docker-compose.yml`
 are the production examples; the image is published multi-arch to
 `ghcr.io/sk3y04/tansu`):
 
 ```bash
-cp deploy/.env.example .env   # set TANSU_WEB_TOKEN (optional) and PUID/PGID
+cp deploy/.env.example .env   # optional: PUID/PGID; set TANSU_WEB_TOKEN only for token mode
 docker compose up -d --build
-# open http://localhost:8791
+# open http://localhost:8791 (no token needed by default)
 ```
 
 ### serve flags and environment
@@ -175,7 +181,9 @@ docker compose up -d --build
 | `--web-listen` | `TANSU_WEB_LISTEN` | | Full `host:port` override (wins over `--host/--port`) |
 | `--data-dir` | `TANSU_DATA_DIR` | | Base dir for `downloads/`, `vault/`, `config/`, `state/` |
 | `--state-dir` | `TANSU_STATE_DIR` | | Session/history/watch/collection/runner-lock state dir |
-| `--web-token` | `TANSU_WEB_TOKEN` | generated + persisted | Shared bearer token |
+| `--web-auth` | | `auto` | Auth mode: `auto` (loopback local trust, non-loopback token), `local` (trust loopback Host/Origin; publish on loopback only), `token` (always bearer token) |
+| `--web-public-port` | | listen port | Browser-facing host port for `--web-auth=local` behind port mapping |
+| `--web-token` | `TANSU_WEB_TOKEN` | loopback/local: not needed; token mode: generated + persisted | Shared bearer token; explicit flag/env always enables token mode |
 | `--output` | | `<data-dir>/downloads` or `./downloads` | Download output directory |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | Vault root for archive, verify, backup |
 | `--collection` | | `default` | Vault collection archive tasks write into |
@@ -195,17 +203,23 @@ forward everything. Two caveats:
   Proxies that buffer responses by default (nginx most notably) will stall
   them — set `X-Accel-Buffering: no` (nginx) or disable proxy buffering for
   `/api/v1/` so events flow as they happen.
-- **Host/Origin.** `serve` does not enforce a Host/Origin allowlist; it
-  trusts the bearer token. If you expose it beyond loopback, do the
-  allowlisting at the proxy.
+- **Host/Origin.** Local-auth mode accepts only loopback `Host` values and
+  same-origin browser writes. A reverse proxy on the same machine must
+  therefore run `serve` in token mode (`--web-auth token`, `--web-token` or
+  `TANSU_WEB_TOKEN`) and do the public host allowlisting at the proxy.
 
 ### Security posture
 
 - **Loopback by default** — `serve` binds to `127.0.0.1` unless told
-  otherwise, so it is not internet-facing out of the box.
-- **One shared bearer token** guards the API. It is never logged, never
-  echoed by the API, and never embedded in the SPA bundle. When unset it is
-  generated once, persisted to the config directory, and printed a single time.
+  otherwise, so it is not internet-facing out of the box. On loopback (and in
+  Compose, whose port is published on host loopback only) it trusts local
+  single-user requests without a token, guarded by an exact loopback `Host`
+  allowlist and same-origin checks on browser writes.
+- **Bearer token when exposed** — non-loopback binds, token mode, or an
+  explicit `--web-token`/`TANSU_WEB_TOKEN` require one shared bearer token. It
+  is never logged, never echoed by the API, and never embedded in the SPA
+  bundle. When unset in token mode it is generated once, persisted to the
+  config directory, and printed a single time.
 - **No server paths or secrets in responses** — the API carries opaque IDs,
   not filesystem paths; cookie values and API keys are write-only (redacted
   on read).

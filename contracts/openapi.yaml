@@ -23,10 +23,15 @@ info:
       `code` is stable and maps 1:1 onto the engine's typed error kinds
       (validation, authentication_required, unsupported_source, rate_limited,
       temporary, canceled, external_tool, permanent) plus web-level codes
-      (unauthorized, not_found, conflict, payload_too_large, internal).
+      (unauthorized, forbidden, not_found, conflict, payload_too_large, internal).
       No cookie values, no token, no raw filesystem paths ever appear in an
       error body.
-    - Every route except GET /healthz and GET /api/v1/health requires the bearer token.
+    - Loopback binds and explicitly configured local-auth containers published
+      on loopback are trusted for single-user local use: no bearer token is
+      required, but requests must carry a loopback Host and same-origin browser
+      Origin/Referer. Non-loopback auto binds and token mode (--web-auth token,
+      --web-token or TANSU_WEB_TOKEN) require the bearer token on every route
+      except GET /healthz and GET /api/v1/health.
     - SSE streams carry a monotonic per-job `sequence` and support
       Last-Event-ID resume; the stream ends at a terminal state.
     - Degraded subsystems are reported through /api/v1/capabilities with a
@@ -36,9 +41,13 @@ info:
 servers:
   - url: http://127.0.0.1:8791
     description: >-
-      Default loopback bind. --host / TANSU_HOST, --port /
-      TANSU_PORT, or --web-listen / TANSU_WEB_LISTEN override.
-      Docker Compose uses --host 0.0.0.0 and /healthz for health checks.
+      Default loopback bind (zero-touch local single-user mode with Host and
+      same-origin checks). --host / TANSU_HOST, --port / TANSU_PORT, or
+      --web-listen / TANSU_WEB_LISTEN override; non-loopback binds require the
+      bearer token unless --web-auth local is explicitly selected for a
+      loopback-published port. Docker Compose uses --host 0.0.0.0 with
+      --web-auth local, --web-public-port for its loopback-only published port,
+      and /healthz for health checks.
 
 security:
   - bearerAuth: []
@@ -1317,7 +1326,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Shared token (TANSU_WEB_TOKEN / --web-token). Never echoed in responses, logs or the SPA bundle.
+      description: >-
+        Shared token required in token mode: non-loopback auto binds or explicit
+        --web-auth token / TANSU_WEB_TOKEN / --web-token. Not required in
+        local-auth mode. Never echoed in responses, logs or the SPA bundle.
 
   parameters:
     JobId:
@@ -1402,6 +1414,7 @@ components:
                 - external_tool
                 - permanent
                 - unauthorized
+                - forbidden
                 - not_found
                 - conflict
                 - payload_too_large
@@ -1412,12 +1425,17 @@ components:
 
     Health:
       type: object
-      required: [status, uptimeSeconds]
+      required: [status, uptimeSeconds, authRequired]
       additionalProperties: false
       properties:
         status: {type: string, enum: [ok]}
         uptimeSeconds: {type: number}
         version: {type: string}
+        authRequired:
+          type: boolean
+          description: >-
+            Whether protected routes require the shared bearer token. False in
+            local-auth mode, where loopback Host and same-origin checks guard the API.
 
     Version:
       type: object

@@ -137,7 +137,7 @@ async function submit(): Promise<void> {
           </div>
 
           <p class="pe-unlock-hint">
-            Held in tab memory only. Never stored in localStorage or embedded in the bundle.
+            Only needed when serve requires a token (non-loopback bind or --web-token). Held in tab memory only.
           </p>
         </form>
       </section>

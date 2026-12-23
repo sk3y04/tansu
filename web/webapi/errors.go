@@ -25,6 +25,7 @@ const (
 	CodeExternalTool      = "external_tool"
 	CodePermanent         = "permanent"
 	CodeUnauthorized      = "unauthorized"
+	CodeForbidden         = "forbidden"
 	CodeNotFound          = "not_found"
 	CodeConflict          = "conflict"
 	CodePayloadTooLarge   = "payload_too_large"

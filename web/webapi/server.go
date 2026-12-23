@@ -9,9 +9,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	pathpkg "path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,9 +63,19 @@ type Config struct {
 	// Dist is the embedded SPA tree (web.Dist()); nil serves the API-only
 	// hint page at /.
 	Dist fs.FS
-	// Token is the shared bearer token. Empty means auth is disabled
-	// (explicit dev wiring only); production serve always sets one.
+	// Token is the shared bearer token. Non-empty requires Authorization:
+	// Bearer on every protected route; empty disables token auth.
 	Token string
+	// LocalAuth enables zero-touch local access when Token is empty.
+	// Requests must carry a loopback Host matching the listen or PublicPort
+	// port and, for unsafe methods, a same-origin Origin/Referer/Sec-Fetch-Site.
+	// Only safe when the effective port exposure is loopback-only. Ignored
+	// when Token is set.
+	LocalAuth bool
+	// PublicPort is the optional browser-facing host port for LocalAuth when
+	// a container is port-mapped to a different port than ListenAddr. The
+	// listen port remains accepted for in-container health probes.
+	PublicPort int
 	// ListenAddr is the bound address, echoed by /v1/health.
 	ListenAddr string
 	// StartedAt anchors uptime reporting.
@@ -115,6 +127,11 @@ type Server struct {
 	lifecycleCtx    context.Context
 	lifecycleCancel context.CancelFunc
 	tasks           sync.WaitGroup
+
+	// localHosts and localOrigins are the exact loopback authorities allowed
+	// in LocalAuth mode. Nil maps mean local access fails closed.
+	localHosts   map[string]struct{}
+	localOrigins map[string]struct{}
 }
 
 // New constructs the server and its router.
@@ -158,6 +175,9 @@ func New(cfg Config) *Server {
 	s.acquireRunnerLock()
 	if s.cfg.Subsystems == nil {
 		s.cfg.Subsystems = s.defaultSubsystems
+	}
+	if cfg.LocalAuth && cfg.Token == "" {
+		s.localHosts, s.localOrigins = loopbackAuthorities(cfg.ListenAddr, cfg.PublicPort)
 	}
 	s.router = s.buildRouter()
 	return s
@@ -319,6 +339,9 @@ func (s *Server) buildRouter() chi.Router {
 	r.Use(middleware.Recoverer)
 	r.Use(s.requestID)
 	r.Use(s.accessLog)
+	if s.cfg.Token == "" && s.cfg.LocalAuth {
+		r.Use(s.requireLocalAccess)
+	}
 
 	// Lightweight unauthenticated liveness probe for Docker/orchestrators.
 	r.Get("/healthz", s.handleHealthz)
@@ -588,6 +611,100 @@ func (r *statusRecorder) Flush() {
 }
 
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// loopbackAuthorities derives the exact Host and Origin values accepted in
+// LocalAuth mode from the listen address and optional browser-facing port.
+// An unparseable listen address yields nil maps so local access fails closed.
+func loopbackAuthorities(listenAddr string, publicPort int) (map[string]struct{}, map[string]struct{}) {
+	_, listenPort, err := net.SplitHostPort(listenAddr)
+	if err != nil || !validPort(listenPort) {
+		return nil, nil
+	}
+	ports := []string{listenPort}
+	if publicPort > 0 && publicPort <= 65535 {
+		p := strconv.Itoa(publicPort)
+		if p != listenPort {
+			ports = append(ports, p)
+		}
+	}
+	hosts := make(map[string]struct{}, len(ports)*6)
+	origins := make(map[string]struct{}, len(ports)*6)
+	for _, port := range ports {
+		for _, name := range []string{"localhost", "127.0.0.1", "::1"} {
+			withPort := net.JoinHostPort(name, port)
+			hosts[withPort] = struct{}{}
+			origins["http://"+withPort] = struct{}{}
+		}
+		// Browsers omit the default HTTP port from Host and Origin on port 80.
+		if port == "80" {
+			for _, name := range []string{"localhost", "127.0.0.1", "[::1]"} {
+				hosts[name] = struct{}{}
+				origins["http://"+name] = struct{}{}
+			}
+		}
+	}
+	return hosts, origins
+}
+
+func validPort(raw string) bool {
+	n, err := strconv.Atoi(raw)
+	return err == nil && n >= 1 && n <= 65535
+}
+
+// requireLocalAccess is the loopback-trusted gate: it rejects DNS-rebinding
+// Host headers and cross-site browser writes without requiring a token.
+func (s *Server) requireLocalAccess(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.localHostAllowed(r.Host) {
+			writeForbidden(w, "host not allowed")
+			return
+		}
+		origin := strings.TrimSpace(r.Header.Get("Origin"))
+		if origin != "" && !s.localOriginAllowed(origin) {
+			writeForbidden(w, "origin not allowed")
+			return
+		}
+		if isUnsafeMethod(r.Method) {
+			if site := strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")); site != "" && site != "same-origin" && site != "none" {
+				writeForbidden(w, "cross-site request not allowed")
+				return
+			}
+			if origin == "" {
+				if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
+					u, err := url.Parse(ref)
+					if err != nil || u.Scheme != "http" || !s.localHostAllowed(u.Host) {
+						writeForbidden(w, "origin not allowed")
+						return
+					}
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) localHostAllowed(host string) bool {
+	_, ok := s.localHosts[strings.ToLower(strings.TrimSpace(host))]
+	return ok
+}
+
+func (s *Server) localOriginAllowed(origin string) bool {
+	_, ok := s.localOrigins[strings.ToLower(strings.TrimSpace(origin))]
+	return ok
+}
+
+func isUnsafeMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	default:
+		return true
+	}
+}
+
+func writeForbidden(w http.ResponseWriter, message string) {
+	writeError(w, &APIError{Code: CodeForbidden, Message: message, Status: http.StatusForbidden})
+}
 
 // requireToken enforces the shared bearer token. Comparison is constant-time;
 // the token itself is never echoed anywhere.

@@ -14,12 +14,12 @@ import (
 
 func cookiesCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "cookies FILE",
-		Short: "Inspect a Netscape cookies.txt export",
-		Long: "Parses the cookie export the extractors use and reports what it\n" +
-			"holds: total, expired and soon-to-expire counts plus the domain spread.\n" +
-			"The first useful check when a native extractor reports an auth failure.\n" +
-			"Read-only: the file is never written back.",
+		Use:   "cookies FILE|DIR",
+		Short: "Inspect a Netscape cookie export or cookie directory",
+		Long: "Parses the cookie export or per-site cookie directory the extractors use\n" +
+			"and reports what it holds: total, expired and soon-to-expire counts plus\n" +
+			"the domain spread. The first useful check when a native extractor reports\n" +
+			"an auth failure. Read-only: files are never written back.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			summary, err := extractor.InspectCookies(args[0], flagCookiesWindow)

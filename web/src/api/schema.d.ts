@@ -965,13 +965,47 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cookie jar summary (values redacted) */
+        /** Cookie jar and per-file summaries (values redacted) */
         get: operations["listCookies"];
         put?: never;
-        /** Add a cookie to the jar */
+        /** Add a cookie to the jar (or import a file with multipart/form-data) */
         post: operations["setCookie"];
-        /** Remove one cookie or the whole jar */
+        /** Remove one cookie or the whole jar (optionally one named jar) */
         delete: operations["clearCookies"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cookies/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a Netscape cookie file or pasted export */
+        post: operations["importCookies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cookies/jars/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove one cookie jar file */
+        delete: operations["deleteCookieJar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1632,16 +1666,26 @@ export interface components {
             outputLayout?: "" | "flat" | "site" | "creator" | "date";
             autoInstall?: boolean;
         };
+        CookieDomain: {
+            domain: string;
+            count: number;
+            /** @description Cookie names only; values are redacted everywhere. */
+            names?: string[];
+            /** Format: date-time */
+            soonestExpiry?: string;
+        };
+        CookieJarFile: {
+            /** @description Cookie filename inside the configured directory. */
+            name: string;
+            /** @description Inferred or explicit site/domain scope (absent means all sites). */
+            site?: string;
+            total: number;
+            domains: components["schemas"]["CookieDomain"][];
+        };
         CookieJar: {
             total: number;
-            domains: {
-                domain: string;
-                count: number;
-                /** @description Cookie names only; values are redacted everywhere. */
-                names?: string[];
-                /** Format: date-time */
-                soonestExpiry?: string;
-            }[];
+            domains: components["schemas"]["CookieDomain"][];
+            jars: components["schemas"]["CookieJarFile"][];
         };
         CookieInput: {
             domain: string;
@@ -1651,6 +1695,26 @@ export interface components {
             path?: string;
             /** Format: date-time */
             expires?: string;
+            /** @description Target jar filename when a cookie directory is configured (defaults to cookies.txt). */
+            jar?: string;
+        };
+        CookieImport: {
+            /**
+             * Format: binary
+             * @description Netscape cookie file upload.
+             */
+            file?: string;
+            /** @description Raw Netscape cookie text; used when no file is uploaded. */
+            content?: string;
+            /** @description Target jar filename (defaults to the uploaded filename or cookies.txt). */
+            name?: string;
+            /** @description Explicit site or domain scope (e.g. reddit, instagram, x.com, or all). */
+            site?: string;
+        };
+        CookieImportJSON: {
+            content: string;
+            name?: string;
+            site?: string;
         };
         InstallEvent: {
             /** @enum {string} */
@@ -3267,7 +3331,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per-domain summaries; cookie values never appear. */
+            /** @description Per-domain and per-jar summaries; cookie values never appear. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3288,6 +3352,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CookieInput"];
+                "multipart/form-data": components["schemas"]["CookieImport"];
             };
         };
         responses: {
@@ -3301,6 +3366,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            413: components["responses"]["PayloadTooLarge"];
         };
     };
     clearCookies: {
@@ -3308,6 +3374,8 @@ export interface operations {
             query?: {
                 domain?: string;
                 name?: string;
+                /** @description Target jar filename inside a cookie directory. */
+                jar?: string;
             };
             header?: never;
             path?: never;
@@ -3316,6 +3384,57 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Jar after removal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieJar"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importCookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CookieImport"];
+                "application/json": components["schemas"]["CookieImportJSON"];
+            };
+        };
+        responses: {
+            /** @description Imported and stored; response is the redacted jar view. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieJar"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            413: components["responses"]["PayloadTooLarge"];
+        };
+    };
+    deleteCookieJar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remaining jar view. */
             200: {
                 headers: {
                     [name: string]: unknown;

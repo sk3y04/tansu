@@ -17,9 +17,17 @@ interface CookieDomain {
   soonestExpiry?: string;
 }
 
+interface CookieJarFile {
+  name: string;
+  site?: string;
+  total: number;
+  domains: CookieDomain[];
+}
+
 interface CookieJar {
   total: number;
   domains: CookieDomain[];
+  jars: CookieJarFile[];
 }
 
 const jar = ref<CookieJar | null>(null);
@@ -28,9 +36,9 @@ const loadError = ref("");
 const notice = ref("");
 const actionError = ref("");
 
-const selectedDomainName = ref<string | null>(null);
+const selectedJarName = ref<string | null>(null);
 const drawerOpen = ref(false);
-const drawerTab = ref<"single" | "paste">("single");
+const drawerTab = ref<"single" | "file" | "paste">("single");
 const clearDialogOpen = ref(false);
 const clearing = ref(false);
 
@@ -40,20 +48,35 @@ const formName = ref("");
 const formValue = ref("");
 const formPath = ref("/");
 const formExpires = ref("");
+const formJar = ref("");
 const saving = ref(false);
+
+// Cookie file upload form
+const fileInput = ref<HTMLInputElement | null>(null);
+const selectedFile = ref<File | null>(null);
+const fileJarName = ref("");
+const fileSite = ref("");
+const importingFile = ref(false);
 
 // Netscape cookies.txt paste form
 const pasteText = ref("");
+const pasteJarName = ref("");
+const pasteSite = ref("");
 const importing = ref(false);
 
-const selectedDomain = computed<CookieDomain | null>(() => {
-  const list = jar.value?.domains ?? [];
-  if (selectedDomainName.value) {
-    const match = list.find((d) => d.domain === selectedDomainName.value);
+const jars = computed<CookieJarFile[]>(() => jar.value?.jars ?? []);
+
+const selectedJar = computed<CookieJarFile | null>(() => {
+  if (selectedJarName.value) {
+    const match = jars.value.find((j) => j.name === selectedJarName.value);
     if (match) return match;
   }
-  return list[0] ?? null;
+  return jars.value[0] ?? null;
 });
+
+const defaultJarName = computed(() => jars.value[0]?.name ?? "cookies.txt");
+
+const selectedFileName = computed(() => selectedFile.value?.name ?? "");
 
 function isExpired(iso?: string): boolean {
   if (!iso) return false;
@@ -67,6 +90,34 @@ function expiryLabel(iso?: string): string {
   return formatTimestamp(iso);
 }
 
+function soonestExpiry(entry: CookieJarFile): string | undefined {
+  let best: string | undefined;
+  let bestTs = Number.POSITIVE_INFINITY;
+  for (const d of entry.domains ?? []) {
+    if (!d.soonestExpiry) continue;
+    const ts = Date.parse(d.soonestExpiry);
+    if (!Number.isNaN(ts) && ts < bestTs) {
+      bestTs = ts;
+      best = d.soonestExpiry;
+    }
+  }
+  return best;
+}
+
+function domainNames(entry: CookieJarFile): string {
+  const names = (entry.domains ?? []).map((d) => d.domain);
+  return names.length > 0 ? names.join(", ") : "—";
+}
+
+function applyJar(next: CookieJar | null, selectName?: string): void {
+  jar.value = next;
+  if (selectName) {
+    selectedJarName.value = selectName;
+  } else if (selectedJarName.value && !(next?.jars ?? []).some((j) => j.name === selectedJarName.value)) {
+    selectedJarName.value = next?.jars?.[0]?.name ?? null;
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = jar.value === null;
   loadError.value = "";
@@ -76,10 +127,7 @@ async function load(): Promise<void> {
     loadError.value = apiErrorMessage(response.status, error, `Could not load cookies (${response.status})`);
     return;
   }
-  jar.value = data as unknown as CookieJar;
-  if (!selectedDomainName.value && jar.value.domains.length > 0) {
-    selectedDomainName.value = jar.value.domains[0].domain;
-  }
+  applyJar(data as unknown as CookieJar);
 }
 
 onMounted(() => {
@@ -94,13 +142,14 @@ async function addSingleCookie(): Promise<void> {
   actionError.value = "";
   notice.value = "";
 
-  const body: { domain: string; name: string; value: string; path?: string; expires?: string } = {
+  const body: { domain: string; name: string; value: string; path?: string; expires?: string; jar?: string } = {
     domain,
     name,
     value: formValue.value,
   };
   if (formPath.value.trim()) body.path = formPath.value.trim();
   if (formExpires.value.trim()) body.expires = formExpires.value.trim();
+  if (formJar.value.trim()) body.jar = formJar.value.trim();
 
   const { data, error, response } = await api.POST("/api/v1/cookies", { body });
   saving.value = false;
@@ -108,96 +157,139 @@ async function addSingleCookie(): Promise<void> {
     actionError.value = apiErrorMessage(response.status, error, `Store cookie failed (${response.status})`);
     return;
   }
-  jar.value = data as unknown as CookieJar;
-  selectedDomainName.value = domain;
+  const next = data as unknown as CookieJar;
+  applyJar(next, formJar.value.trim() || undefined);
   notice.value = `Stored ${name} for ${domain} (value is write-only and never returned).`;
   formName.value = "";
   formValue.value = "";
 }
 
-async function importNetscapeText(): Promise<void> {
-  const raw = pasteText.value;
-  if (!raw.trim() || importing.value) return;
+function chooseFile(): void {
+  fileInput.value?.click();
+}
 
-  const parsed: { domain: string; path: string; expires?: string; name: string; value: string }[] = [];
-  for (const rawLine of raw.split(/\r?\n/)) {
-    let line = rawLine.trim();
-    if (!line) continue;
-    if (line.startsWith("#HttpOnly_")) {
-      line = line.slice("#HttpOnly_".length);
-    } else if (line.startsWith("#")) {
-      continue;
-    }
-    const parts = line.split("\t");
-    if (parts.length < 7) continue;
-    const domain = parts[0].trim();
-    const path = parts[2].trim() || "/";
-    const expSec = Number(parts[4].trim());
-    const name = parts[5].trim();
-    const value = parts[6];
-    if (!domain || !name) continue;
-    const expires =
-      Number.isFinite(expSec) && expSec > 0 ? new Date(expSec * 1000).toISOString() : undefined;
-    parsed.push({ domain, path, expires, name, value });
+function onFileSelected(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0] ?? null;
+  selectedFile.value = file;
+  if (file) fileJarName.value = file.name;
+}
+
+function expectedJarName(providedName: string, site: string, fallback: string): string {
+  let name = providedName.trim();
+  if (!name) {
+    const scope = site.trim().toLowerCase();
+    name = scope && scope !== "all" && scope !== "*" ? `${scope}.txt` : fallback;
   }
+  return name.includes(".") ? name : `${name}.txt`;
+}
 
-  if (parsed.length === 0) {
-    actionError.value = "No valid 7-column Netscape cookie lines found.";
+function findImportedJar(next: CookieJar, previous: Set<string>, expected: string): CookieJarFile | undefined {
+  return (
+    next.jars.find((j) => j.name === expected) ??
+    next.jars.find((j) => !previous.has(j.name)) ??
+    next.jars[next.jars.length - 1]
+  );
+}
+
+async function importCookieFile(): Promise<void> {
+  const file = selectedFile.value;
+  if (!file || importingFile.value) return;
+  importingFile.value = true;
+  actionError.value = "";
+  notice.value = "";
+  const previous = new Set(jars.value.map((j) => j.name));
+
+  const form = new FormData();
+  form.append("file", file, file.name);
+  if (fileJarName.value.trim()) form.append("name", fileJarName.value.trim());
+  if (fileSite.value.trim()) form.append("site", fileSite.value.trim());
+
+  type ImportBody = { file?: string; content?: string; name?: string; site?: string };
+  const { data, error, response } = await api.POST("/api/v1/cookies/import", {
+    body: form as unknown as ImportBody,
+  });
+  importingFile.value = false;
+  if (!response.ok || !data) {
+    actionError.value = apiErrorMessage(response.status, error, `Import failed (${response.status})`);
     return;
   }
+  const next = data as unknown as CookieJar;
+  const expected = expectedJarName(fileJarName.value || file.name, fileSite.value, file.name);
+  const imported = findImportedJar(next, previous, expected);
+  applyJar(next, imported?.name ?? expected);
+  notice.value = `Imported ${imported?.total ?? 0} cookie(s) from ${file.name}${imported?.site ? ` (scoped to ${imported.site})` : ""}.`;
+  selectedFile.value = null;
+  fileJarName.value = "";
+  fileSite.value = "";
+  if (fileInput.value) fileInput.value.value = "";
+  drawerOpen.value = false;
+}
 
+async function importPastedText(): Promise<void> {
+  const raw = pasteText.value;
+  if (!raw.trim() || importing.value) return;
   importing.value = true;
   actionError.value = "";
   notice.value = "";
-  let stored = 0;
-  let lastErr = "";
+  const previous = new Set(jars.value.map((j) => j.name));
 
-  for (const c of parsed) {
-    const { data, error, response } = await api.POST("/api/v1/cookies", { body: c });
-    if (response.ok && data) {
-      jar.value = data as unknown as CookieJar;
-      stored++;
-    } else {
-      lastErr = apiErrorMessage(response.status, error, `Import failed (${response.status})`);
-      // Stop early if server has no cookie file configured
-      if (response.status === 400 && lastErr.includes("no cookie file")) break;
-    }
-  }
+  const body: { content: string; name?: string; site?: string } = { content: raw };
+  if (pasteJarName.value.trim()) body.name = pasteJarName.value.trim();
+  if (pasteSite.value.trim()) body.site = pasteSite.value.trim();
 
+  const { data, error, response } = await api.POST("/api/v1/cookies/import", { body });
   importing.value = false;
-  if (stored > 0) {
-    notice.value = `Imported ${stored} of ${parsed.length} cookies.`;
-    pasteText.value = "";
-    drawerOpen.value = false;
+  if (!response.ok || !data) {
+    actionError.value = apiErrorMessage(response.status, error, `Import failed (${response.status})`);
+    return;
   }
-  if (lastErr) {
-    actionError.value = lastErr;
-  }
+  const next = data as unknown as CookieJar;
+  const expected = expectedJarName(body.name ?? "", body.site ?? "", "cookies.txt");
+  const imported = findImportedJar(next, previous, expected);
+  applyJar(next, imported?.name ?? expected);
+  notice.value = `Imported ${imported?.total ?? 0} cookie(s)${imported?.site ? ` scoped to ${imported.site}` : ""}.`;
+  pasteText.value = "";
+  pasteJarName.value = "";
+  pasteSite.value = "";
+  drawerOpen.value = false;
 }
 
-async function removeDomain(domain: string): Promise<void> {
+async function removeJar(name: string): Promise<void> {
   actionError.value = "";
-  const { data, error, response } = await api.DELETE("/api/v1/cookies", {
-    params: { query: { domain } },
+  const { data, error, response } = await api.DELETE("/api/v1/cookies/jars/{name}", {
+    params: { path: { name } },
   });
   if (!response.ok || !data) {
     actionError.value = apiErrorMessage(response.status, error, `Remove failed (${response.status})`);
     return;
   }
-  jar.value = data as unknown as CookieJar;
-  if (selectedDomainName.value === domain) selectedDomainName.value = null;
+  applyJar(data as unknown as CookieJar);
+  if (selectedJarName.value === name) selectedJarName.value = null;
 }
 
-async function removeSingleCookie(domain: string, name: string): Promise<void> {
+async function removeDomain(domain: string, jarName: string): Promise<void> {
   actionError.value = "";
   const { data, error, response } = await api.DELETE("/api/v1/cookies", {
-    params: { query: { domain, name } },
+    params: { query: { domain, jar: jarName } },
   });
   if (!response.ok || !data) {
     actionError.value = apiErrorMessage(response.status, error, `Remove failed (${response.status})`);
     return;
   }
-  jar.value = data as unknown as CookieJar;
+  applyJar(data as unknown as CookieJar, jarName);
+}
+
+async function removeSingleCookie(domain: string, name: string, jarName: string): Promise<void> {
+  actionError.value = "";
+  const { data, error, response } = await api.DELETE("/api/v1/cookies", {
+    params: { query: { domain, name, jar: jarName } },
+  });
+  if (!response.ok || !data) {
+    actionError.value = apiErrorMessage(response.status, error, `Remove failed (${response.status})`);
+    return;
+  }
+  applyJar(data as unknown as CookieJar, jarName);
 }
 
 async function clearJar(): Promise<void> {
@@ -210,8 +302,7 @@ async function clearJar(): Promise<void> {
     actionError.value = apiErrorMessage(response.status, error, `Clear failed (${response.status})`);
     return;
   }
-  jar.value = data as unknown as CookieJar;
-  selectedDomainName.value = null;
+  applyJar(data as unknown as CookieJar);
 }
 </script>
 
@@ -239,11 +330,10 @@ async function clearJar(): Promise<void> {
           name="trash"
           :size="13"
         />
-        <span>Clear jar</span>
+        <span>Clear cookies</span>
       </button>
     </Teleport>
 
-    <!-- Collapsible Add / Netscape Import Drawer -->
     <div
       v-if="drawerOpen"
       class="ck-drawer"
@@ -262,6 +352,17 @@ async function clearJar(): Promise<void> {
         </button>
         <button
           type="button"
+          :class="['pe-tab', { 'pe-tab-active': drawerTab === 'file' }]"
+          @click="drawerTab = 'file'"
+        >
+          <PeIcon
+            name="file"
+            :size="12"
+          />
+          <span>Import file</span>
+        </button>
+        <button
+          type="button"
           :class="['pe-tab', { 'pe-tab-active': drawerTab === 'paste' }]"
           @click="drawerTab = 'paste'"
         >
@@ -269,7 +370,7 @@ async function clearJar(): Promise<void> {
             name="upload"
             :size="12"
           />
-          <span>Import cookies.txt</span>
+          <span>Paste export</span>
         </button>
       </div>
 
@@ -343,6 +444,19 @@ async function clearJar(): Promise<void> {
             placeholder="optional (session)"
           >
         </div>
+        <div>
+          <label
+            class="pe-label"
+            for="ck-jar"
+          >Jar filename (optional)</label>
+          <input
+            id="ck-jar"
+            v-model="formJar"
+            class="pe-input pe-mono"
+            type="text"
+            :placeholder="defaultJarName"
+          >
+        </div>
         <div class="ck-form-btn">
           <button
             type="submit"
@@ -359,8 +473,86 @@ async function clearJar(): Promise<void> {
       </form>
 
       <div
+        v-else-if="drawerTab === 'file'"
+        class="ck-import-box"
+      >
+        <div class="ck-import-row">
+          <input
+            id="ck-file"
+            ref="fileInput"
+            class="ck-file-hidden"
+            type="file"
+            accept=".txt,.cookies,text/plain"
+            @change="onFileSelected"
+          >
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            @click="chooseFile"
+          >
+            <PeIcon
+              name="file"
+              :size="13"
+            />
+            <span>{{ selectedFile ? "Change file" : "Choose cookie file" }}</span>
+          </button>
+          <span class="pe-mono ck-muted ck-file-name">{{ selectedFileName || "No file selected" }}</span>
+        </div>
+        <div class="ck-import-fields">
+          <div>
+            <label
+              class="pe-label"
+              for="ck-file-jar"
+            >Save as jar filename</label>
+            <input
+              id="ck-file-jar"
+              v-model="fileJarName"
+              class="pe-input pe-mono"
+              type="text"
+              :placeholder="defaultJarName"
+            >
+          </div>
+          <div>
+            <label
+              class="pe-label"
+              for="ck-file-site"
+            >Site scope (optional)</label>
+            <input
+              id="ck-file-site"
+              v-model="fileSite"
+              class="pe-input pe-mono"
+              type="text"
+              list="ck-site-options"
+              placeholder="auto from filename, reddit, instagram, x.com"
+            >
+          </div>
+        </div>
+        <div class="ck-paste-actions">
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            :disabled="!selectedFile || importingFile"
+            @click="importCookieFile"
+          >
+            <PeIcon
+              name="upload"
+              :size="13"
+            />
+            <span>{{ importingFile ? "Importing..." : "Import file" }}</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-sm"
+            @click="drawerOpen = false"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+
+      <div
         v-else
-        class="ck-paste-box"
+        class="ck-import-box"
       >
         <label
           class="pe-label"
@@ -373,18 +565,58 @@ async function clearJar(): Promise<void> {
           rows="4"
           placeholder="# Netscape HTTP Cookie File..."
         />
+        <div class="ck-import-fields">
+          <div>
+            <label
+              class="pe-label"
+              for="ck-paste-jar"
+            >Save as jar filename</label>
+            <input
+              id="ck-paste-jar"
+              v-model="pasteJarName"
+              class="pe-input pe-mono"
+              type="text"
+              :placeholder="defaultJarName"
+            >
+          </div>
+          <div>
+            <label
+              class="pe-label"
+              for="ck-paste-site"
+            >Site scope (optional)</label>
+            <input
+              id="ck-paste-site"
+              v-model="pasteSite"
+              class="pe-input pe-mono"
+              type="text"
+              list="ck-site-options"
+              placeholder="auto from filename, reddit, instagram, x.com"
+            >
+          </div>
+        </div>
+        <datalist id="ck-site-options">
+          <option value="reddit" />
+          <option value="instagram" />
+          <option value="twitter" />
+          <option value="youtube" />
+          <option value="tiktok" />
+          <option value="facebook" />
+          <option value="patreon" />
+          <option value="x.com" />
+          <option value="all" />
+        </datalist>
         <div class="ck-paste-actions">
           <button
             type="button"
             class="pe-btn-primary pe-btn-sm"
             :disabled="!pasteText.trim() || importing"
-            @click="importNetscapeText"
+            @click="importPastedText"
           >
             <PeIcon
               name="upload"
               :size="13"
             />
-            <span>{{ importing ? "Importing..." : "Import lines" }}</span>
+            <span>{{ importing ? "Importing..." : "Import text" }}</span>
           </button>
           <button
             type="button"
@@ -394,6 +626,12 @@ async function clearJar(): Promise<void> {
             Cancel
           </button>
         </div>
+      </div>
+      <div
+        v-if="drawerTab !== 'single'"
+        class="ck-hint"
+      >
+        Any filename works. A filename like reddit.txt or instagram-cookies.txt scopes that jar to the site; cookies are still only sent to their own domains.
       </div>
     </div>
 
@@ -435,10 +673,10 @@ async function clearJar(): Promise<void> {
         message="Loading cookie jar..."
       />
       <PeEmpty
-        v-else-if="!jar || jar.domains.length === 0"
+        v-else-if="jars.length === 0"
         icon="cookies"
         title="Cookie jar is empty"
-        hint="Use Add / Import in the toolbar to store write-only cookies for authenticated extractors (requires --cookies on tansu serve)."
+        hint="Use Add / Import in the toolbar to upload a cookie file, paste an export, or add a cookie for authenticated extractors."
       />
       <table
         v-else
@@ -447,9 +685,12 @@ async function clearJar(): Promise<void> {
         <thead>
           <tr>
             <th style="width: 220px">
-              Domain
+              Jar file
             </th>
-            <th>Cookie names</th>
+            <th style="width: 120px">
+              Scope
+            </th>
+            <th>Domains</th>
             <th
               class="pe-num-col"
               style="width: 78px"
@@ -469,34 +710,37 @@ async function clearJar(): Promise<void> {
         </thead>
         <tbody>
           <tr
-            v-for="d in jar.domains"
-            :key="d.domain"
-            :class="['ck-row', { 'pe-row-selected': selectedDomain?.domain === d.domain }]"
+            v-for="entry in jars"
+            :key="entry.name"
+            :class="['ck-row', { 'pe-row-selected': selectedJar?.name === entry.name }]"
             tabindex="0"
-            @click="selectedDomainName = d.domain"
-            @keydown.enter.self="selectedDomainName = d.domain"
-            @keydown.space.prevent.self="selectedDomainName = d.domain"
+            @click="selectedJarName = entry.name"
+            @keydown.enter.self="selectedJarName = entry.name"
+            @keydown.space.prevent.self="selectedJarName = entry.name"
           >
             <td
               class="pe-mono"
               style="font-weight: 500"
             >
-              {{ d.domain }}
+              {{ entry.name }}
+            </td>
+            <td>
+              {{ entry.site || "All sites" }}
             </td>
             <td
               class="pe-mono ck-muted pe-truncate"
-              style="max-width: 340px"
+              style="max-width: 280px"
             >
-              {{ d.names?.join(", ") || "—" }}
+              {{ domainNames(entry) }}
             </td>
             <td class="pe-num-col">
-              {{ d.count }}
+              {{ entry.total }}
             </td>
             <td
               class="pe-tabular"
-              :style="{ color: isExpired(d.soonestExpiry) ? 'var(--err)' : d.soonestExpiry ? 'var(--ok)' : 'var(--text-2)' }"
+              :style="{ color: isExpired(soonestExpiry(entry)) ? 'var(--err)' : soonestExpiry(entry) ? 'var(--ok)' : 'var(--text-2)' }"
             >
-              {{ expiryLabel(d.soonestExpiry) }}
+              {{ expiryLabel(soonestExpiry(entry)) }}
             </td>
             <td
               class="pe-num-col"
@@ -506,7 +750,7 @@ async function clearJar(): Promise<void> {
               <button
                 type="button"
                 class="pe-btn-destructive pe-btn-xs"
-                @click="removeDomain(d.domain)"
+                @click="removeJar(entry.name)"
               >
                 <PeIcon
                   name="trash"
@@ -522,50 +766,75 @@ async function clearJar(): Promise<void> {
 
     <Teleport to="#pe-inspector-content">
       <div class="pe-insp-body">
-        <template v-if="selectedDomain">
+        <template v-if="selectedJar">
           <div class="pe-insp-header">
             <span class="pe-insp-header-title">
               <PeIcon
                 name="cookies"
                 :size="14"
               />
-              <span class="pe-mono">{{ selectedDomain.domain }}</span>
+              <span class="pe-mono">{{ selectedJar.name }}</span>
             </span>
           </div>
           <div class="pe-kv-grid ck-insp-kv">
+            <span class="pe-kv-k">Scope</span>
+            <span class="pe-kv-v">{{ selectedJar.site || "All sites" }}</span>
             <span class="pe-kv-k">Entries</span>
-            <span class="pe-kv-v pe-tabular">{{ selectedDomain.count }}</span>
+            <span class="pe-kv-v pe-tabular">{{ selectedJar.total }}</span>
             <span class="pe-kv-k">Expiry</span>
             <span
               class="pe-kv-v pe-tabular"
-              :style="{ color: isExpired(selectedDomain.soonestExpiry) ? 'var(--err)' : 'var(--ok)' }"
-            >{{ expiryLabel(selectedDomain.soonestExpiry) }}</span>
+              :style="{ color: isExpired(soonestExpiry(selectedJar)) ? 'var(--err)' : 'var(--ok)' }"
+            >{{ expiryLabel(soonestExpiry(selectedJar)) }}</span>
             <span class="pe-kv-k">Values</span>
             <span class="pe-kv-v">Write-only (redacted)</span>
           </div>
 
           <div class="pe-insp-section-title">
-            <span>Stored cookie names</span>
-            <span class="pe-tabular ck-muted">{{ selectedDomain.names?.length ?? 0 }}</span>
+            <span>Domains</span>
+            <span class="pe-tabular ck-muted">{{ selectedJar.domains.length }}</span>
           </div>
-          <div class="ck-name-list">
+          <div class="ck-domain-list">
             <div
-              v-for="cname in selectedDomain.names ?? []"
-              :key="cname"
-              class="ck-name-row"
+              v-for="domain in selectedJar.domains"
+              :key="domain.domain"
+              class="ck-domain-block"
             >
-              <span class="pe-mono pe-truncate">{{ cname }}</span>
-              <button
-                type="button"
-                class="pe-btn-ghost pe-btn-xs"
-                @click="removeSingleCookie(selectedDomain.domain, cname)"
-              >
-                <PeIcon
-                  name="trash"
-                  :size="11"
-                />
-                <span>Remove</span>
-              </button>
+              <div class="ck-domain-head">
+                <span class="pe-mono pe-truncate">{{ domain.domain }}</span>
+                <span class="pe-tabular ck-muted">{{ domain.count }}</span>
+                <button
+                  type="button"
+                  class="pe-btn-ghost pe-btn-xs"
+                  @click="removeDomain(domain.domain, selectedJar.name)"
+                >
+                  <PeIcon
+                    name="trash"
+                    :size="11"
+                  />
+                  <span>Remove</span>
+                </button>
+              </div>
+              <div class="ck-name-list">
+                <div
+                  v-for="(cname, idx) in domain.names ?? []"
+                  :key="`${domain.domain}-${cname}-${idx}`"
+                  class="ck-name-row"
+                >
+                  <span class="pe-mono pe-truncate">{{ cname }}</span>
+                  <button
+                    type="button"
+                    class="pe-btn-ghost pe-btn-xs"
+                    @click="removeSingleCookie(domain.domain, cname, selectedJar.name)"
+                  >
+                    <PeIcon
+                      name="trash"
+                      :size="11"
+                    />
+                    <span>Remove</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </template>
@@ -582,8 +851,8 @@ async function clearJar(): Promise<void> {
           <div class="pe-kv-grid ck-insp-kv">
             <span class="pe-kv-k">Stored</span>
             <span class="pe-kv-v pe-tabular">{{ jar?.total ?? 0 }}</span>
-            <span class="pe-kv-k">Domains</span>
-            <span class="pe-kv-v pe-tabular">{{ jar?.domains.length ?? 0 }}</span>
+            <span class="pe-kv-k">Jars</span>
+            <span class="pe-kv-v pe-tabular">{{ jars.length }}</span>
             <span class="pe-kv-k">Values</span>
             <span class="pe-kv-v">Write-only (redacted)</span>
           </div>
@@ -591,7 +860,7 @@ async function clearJar(): Promise<void> {
             class="ck-muted"
             style="font-size: 12px; line-height: 1.5"
           >
-            Cookie values are stored in the server Netscape jar and never echoed back by the API.
+            Cookie values are stored in the server Netscape jar files and never echoed back by the API.
           </div>
         </template>
       </div>
@@ -605,10 +874,10 @@ async function clearJar(): Promise<void> {
         Clear cookie jar
       </template>
       <template #description>
-        Remove every cookie in the configured Netscape jar.
+        Remove every cookie from all configured jars.
       </template>
       <p style="margin: 0">
-        Remove all {{ jar?.total ?? 0 }} cookies from the configured Netscape cookie jar?
+        Remove all {{ jar?.total ?? 0 }} cookies from every jar? Jar files stay in place for later imports.
       </p>
       <template #actions>
         <button
@@ -628,7 +897,7 @@ async function clearJar(): Promise<void> {
             name="trash"
             :size="13"
           />
-          <span>{{ clearing ? "Clearing..." : "Clear jar" }}</span>
+          <span>{{ clearing ? "Clearing..." : "Clear cookies" }}</span>
         </button>
       </template>
     </PeDialog>
@@ -670,15 +939,46 @@ async function clearJar(): Promise<void> {
   align-items: center;
 }
 
-.ck-paste-box {
+.ck-import-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+.ck-import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ck-file-hidden {
+  display: none;
+}
+
+.ck-file-name {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ck-import-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
 .ck-paste-actions {
   display: flex;
   gap: 8px;
+}
+
+.ck-hint {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .ck-strip {
@@ -722,10 +1022,30 @@ async function clearJar(): Promise<void> {
   margin-bottom: 14px;
 }
 
+.ck-domain-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--hairline);
+}
+
+.ck-domain-block {
+  border-bottom: 1px solid var(--hairline);
+  padding: 6px 0 4px;
+}
+
+.ck-domain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
 .ck-name-list {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--hairline);
+  margin-top: 4px;
 }
 
 .ck-name-row {

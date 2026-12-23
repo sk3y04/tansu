@@ -82,7 +82,7 @@ tansu
 │   └── uploads list|cancel|clear-completed
 ├── update-check                     Compare the installed version against the latest GitHub release
 ├── dedup DIR [--delete]              Report (or remove) byte-identical files under a directory
-├── cookies FILE [--window D]         Inspect a Netscape cookies.txt export
+├── cookies FILE|DIR [--window D]     Inspect a Netscape cookie export or directory
 └── completion <bash|zsh|fish|powershell>
 ```
 
@@ -118,7 +118,7 @@ recommended for high-volume tags.
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `-o`, `--output` | string | `./downloads` | Output directory (created if missing) |
-| `-c`, `--cookies` | string | - | Path to Netscape `cookies.txt` file |
+| `-c`, `--cookies` | string | - | Path to a Netscape cookie file or a directory of per-site cookie files (any filenames, e.g. `reddit.txt`, `instagram-cookies.txt`) |
 | `--cookies-from-browser` | string | - | Browser name for yt-dlp's built-in cookie extraction: `chrome`, `edge`, `firefox`, `brave`, `opera`, `vivaldi`, `chromium` |
 | `--concurrency` | int | `4` | Max parallel HTTP downloads and yt-dlp workers |
 | `--quality` | string | `best` | Video quality: `best`, `1080`, `720`, `480` |
@@ -219,7 +219,7 @@ ping), so it is safe to run at any time.
 | `ffmpeg` | yes | resolved from PATH; path and bounded version |
 | `ffprobe` | yes | resolved from PATH; path and bounded version |
 | `chrome` | no | browser fallback and `import-web`; path and bounded version |
-| `cookies` | no | the `--cookies` file, if given, exists and is a regular file |
+| `cookies` | no | the `--cookies` file exists and is regular, or the cookie directory exists and has files |
 | `cache` | yes | the tansu cache directory exists and is writable |
 | `database` | no | pings `TANSU_DATABASE_URL` when set (host shown, never the password) |
 
@@ -246,7 +246,7 @@ result: ok
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `-c`, `--cookies` | string | - | Path to Netscape `cookies.txt` to verify exists |
+| `-c`, `--cookies` | string | - | Path to a Netscape cookie file or directory to verify exists |
 
 `--chrome-path` (global) also applies.
 

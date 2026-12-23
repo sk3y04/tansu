@@ -536,7 +536,7 @@ async function save(): Promise<void> {
                 Cookie jar
               </div>
               <div class="set-row-desc">
-                Opaque handle for the server --cookies file (raw host path redacted)
+                Opaque handle for the server --cookies file or directory (raw host path redacted)
               </div>
             </div>
             <div class="set-readonly-ctrl">
@@ -699,7 +699,7 @@ async function save(): Promise<void> {
           <span class="pe-kv-v">{{ density === "compact" ? "Compact (28px)" : "Comfortable (38px)" }}</span>
         </div>
         <p class="set-insp-note">
-          Server paths (--output, --vault, --cookies) are fixed at startup by tansu serve flags and redacted from HTTP responses.
+          Server paths (--output, --vault, --cookies file/directory) are fixed at startup by tansu serve flags and redacted from HTTP responses.
         </p>
       </div>
     </Teleport>

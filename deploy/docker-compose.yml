@@ -48,6 +48,8 @@ services:
       - tansu-state:/data/state
       # yt-dlp/ffmpeg tool cache (TANSU_DATA_DIR puts XDG_CACHE_HOME here).
       - tansu-cache:/data/cache
+      # Netscape cookie exports (cookies.txt, reddit.txt, instagram.txt, ...).
+      - tansu-cookies:/data/cookies
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8791/healthz"]
       interval: 30s
@@ -108,5 +110,6 @@ volumes:
   tansu-config:
   tansu-state:
   tansu-cache:
+  tansu-cookies:
   postgres-data:
   slskd-data:

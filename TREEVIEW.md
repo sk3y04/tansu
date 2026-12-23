@@ -120,8 +120,8 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `instagram.go` | Instagram REST v1: profiles, posts, reels, stories, highlights; host cascade; server-rendered page fallback; cookie domain filtering |
 | `album.go` | Album sites: index resolution, signing API, CDN fetch with retry/backoff |
 | `browser.go` | Headless Chrome (chromedp): playlist link scraping, pagination, media-URL sniffing fallback |
-| `helpers.go` | Shared helpers: cookie loading/filtering, filename sanitization, error-preview truncation, file writes, `downloadClientFor` (shared proxy/speed/progress download client) |
-| `cookies.go` | `InspectCookies`: read-only Netscape export summary (total/expired/expiring counts, domain spread) |
+| `helpers.go` | Shared helpers: filename sanitization, error-preview truncation, file writes, `downloadClientFor` (shared proxy/speed/progress download client) |
+| `cookies.go` | `InspectCookies`: read-only Netscape export/directory summary (total/expired/expiring counts, domain spread); cookie loading/filtering delegates to `internal/cookies` |
 | `deps.go` | Per-engine `Deps` (HTTP client, query-ID cache, tool paths); shared concurrency-safe transport with private-network dial guard |
 | `emit.go` | `narrate`/`narratef`/`narrateOut`, cancellable `sleepCtx`, capped `retryAfterDelay`, event-backed progress adapter |
 | `events.go` | Event emission helpers and progress-reporter bridging for extractor paths |
@@ -144,6 +144,13 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `pagination_test.go` | Pagination bounds and stop conditions |
 | `deps_concurrent_test.go` | Engine-owned tool report read while `Capabilities` re-probes (race regression) |
 
+
+## `internal/cookies/` — Netscape cookie store
+
+| File | Purpose |
+|---|---|
+| `cookies.go` | Parse/encode Netscape exports; resolve a single jar or a directory of arbitrary/site-scoped jars (`reddit.txt`, `instagram-cookies.txt`, `# tansu-site:` header) into per-host cookie headers or a merged temporary file |
+| `cookies_test.go` | Parse/encode round trip, filename site inference, directory scoping, host filtering, explicit header scope, temp-file cleanup |
 
 ## `internal/downloader/` — resumable HTTP
 

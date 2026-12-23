@@ -638,7 +638,7 @@ func newDownloadForm() downloadForm {
 		url:            mk("https://...", ""),
 		output:         mk("./downloads", "./downloads"),
 		concurrency:    mk("4", "4"),
-		cookies:        mk("(optional) ctrl+f to find cookies.txt", ""),
+		cookies:        mk("(optional) cookie file or dir (ctrl+f: find)", ""),
 		sessionName:    mk("(optional) session name", ""),
 		quality:        mk40("best", "best"),
 		cookiesBrowser: mk40("e.g. chrome, firefox, brave", ""),

@@ -125,7 +125,27 @@ func cookiesCheck(path string) Check {
 	if err != nil {
 		abs = path
 	}
-	if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return Check{Name: "cookies", Status: Missing, Detail: abs + ": not found"}
+	}
+	if fi.IsDir() {
+		entries, rerr := os.ReadDir(abs)
+		if rerr != nil {
+			return Check{Name: "cookies", Status: Missing, Detail: abs + ": " + rerr.Error()}
+		}
+		count := 0
+		for _, entry := range entries {
+			if !entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
+				count++
+			}
+		}
+		if count == 0 {
+			return Check{Name: "cookies", Status: NotConfigured, Detail: abs + ": empty cookie directory"}
+		}
+		return Check{Name: "cookies", Status: OK, Detail: fmt.Sprintf("%s (%d file(s))", abs, count)}
+	}
+	if !fi.Mode().IsRegular() {
 		return Check{Name: "cookies", Status: Missing, Detail: abs + ": not a regular file"}
 	}
 	return Check{Name: "cookies", Status: OK, Detail: abs}

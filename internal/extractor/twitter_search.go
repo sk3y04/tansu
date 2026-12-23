@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/sk3y04/tansu/internal/cookies"
 	"github.com/sk3y04/tansu/internal/event"
 	"github.com/sk3y04/tansu/internal/ratelimit"
 )
@@ -21,12 +22,12 @@ func twRequireAuthCookies(cookiesFile string) error {
 	if strings.TrimSpace(cookiesFile) == "" {
 		return fmt.Errorf("cookies file is required for Twitter/X hashtag search")
 	}
-	cookies, err := loadNetscapeCookies(cookiesFile)
+	cks, err := cookies.ReadForHosts(cookiesFile, "x.com", "www.x.com", "twitter.com", "www.twitter.com")
 	if err != nil {
 		return fmt.Errorf("load cookies: %w", err)
 	}
 	var haveAuth, haveCSRF bool
-	for _, ck := range cookies {
+	for _, ck := range cks {
 		switch ck.Name {
 		case "auth_token":
 			haveAuth = strings.TrimSpace(ck.Value) != ""

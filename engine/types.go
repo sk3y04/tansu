@@ -21,7 +21,10 @@ type Config struct {
 	// A hosted caller should use a fresh, dedicated directory per operation.
 	WorkDir string
 
-	// CookiesFile is an optional path to a Netscape-format cookies file.
+	// CookiesFile is an optional path to a Netscape-format cookies file or a
+	// directory of per-site cookie files. Directory files may have any name;
+	// site/domain scopes are inferred from filenames (reddit.txt,
+	// instagram-cookies.txt, ...) or a "# tansu-site:" header comment.
 	CookiesFile string
 	// CookiesFromBrowser asks the extractor to load cookies from an installed
 	// browser (for example "chrome" or "firefox").

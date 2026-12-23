@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sk3y04/tansu/internal/config"
+	"github.com/sk3y04/tansu/internal/cookies"
 	"github.com/sk3y04/tansu/internal/downloader"
 	"github.com/sk3y04/tansu/internal/engineerr"
 	"github.com/sk3y04/tansu/internal/event"
@@ -222,6 +223,13 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 		return engineerr.New(engineerr.Validation, "classify", rawURL, err)
 	}
 
+	cookiePath, cleanupCookies, cerr := resolveCookiesForURL(opts.CookiesFile, rawURL)
+	if cerr != nil {
+		return engineerr.New(engineerr.Validation, "cookies", rawURL, cerr)
+	}
+	defer cleanupCookies()
+	opts.CookiesFile = cookiePath
+
 	// The success hook is independent of the reporter and of retries: it fires
 	// once per successfully dispatched URL, after the retry budget is spent.
 	defer func() {
@@ -269,6 +277,23 @@ func Dispatch(ctx context.Context, rawURL string, opts Options) (err error) {
 				"[tansu] transient failure, retrying (%d/%d) after %s: %v\n", attempt, attempts, wait, retryErr)
 		})
 	return err
+}
+
+// resolveCookiesForURL turns a configured cookie file or cookie directory into
+// the concrete file for this request. Directory entries scoped to other sites
+// are left out; multiple applicable jars are merged into a short-lived file.
+func resolveCookiesForURL(cookiesFile, rawURL string) (string, func(), error) {
+	if strings.TrimSpace(cookiesFile) == "" {
+		return "", func() {}, nil
+	}
+	host := ""
+	if u, err := url.Parse(rawURL); err == nil {
+		host = u.Hostname()
+	}
+	if host == "" && extractor.IsTwitterHashtagSource(rawURL) {
+		host = "x.com"
+	}
+	return cookies.ResolveForHost(cookiesFile, host)
 }
 
 // defaultRetryAttempts matches the worker pool's fixed retry budget, so a
@@ -469,6 +494,12 @@ func Scan(ctx context.Context, rawURL string, opts Options) (manifest.Manifest, 
 	emitEvent(ctx, opts.Events, event.Event{
 		Kind: event.KindStageChanged, Stage: event.StageResolving, URL: rawURL,
 	})
+	cookiePath, cleanupCookies, cerr := resolveCookiesForURL(opts.CookiesFile, rawURL)
+	if cerr != nil {
+		return manifest.Manifest{}, engineerr.New(engineerr.Validation, "cookies", rawURL, cerr)
+	}
+	defer cleanupCookies()
+	opts.CookiesFile = cookiePath
 	var m manifest.Manifest
 	switch site {
 	case SiteTwitter:
@@ -531,6 +562,12 @@ func ScanResolved(ctx context.Context, rawURL string, opts Options) (resolve.Sou
 	emitEvent(ctx, opts.Events, event.Event{
 		Kind: event.KindStageChanged, Stage: event.StageResolving, URL: rawURL,
 	})
+	cookiePath, cleanupCookies, cerr := resolveCookiesForURL(opts.CookiesFile, rawURL)
+	if cerr != nil {
+		return resolve.Source{}, engineerr.New(engineerr.Validation, "cookies", rawURL, cerr)
+	}
+	defer cleanupCookies()
+	opts.CookiesFile = cookiePath
 	switch site {
 	case SiteTwitter:
 		return extractor.ScanTwitterResolved(ctx, rawURL, opts.OutputDir, opts.CookiesFile, extractor.TwOptions{
@@ -712,7 +749,14 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 				narratef(ctx, kindInfo, reasonInfo, "", "", "[tansu] retry %d/3 for %s\n", a, link)
 			}
 
-			stderr, err := extractor.RunYtdlpCaptured(ctx, d, link, ytOpts)
+			linkOpts := ytOpts
+			linkCookies, cleanupCookies, cerr := resolveCookiesForURL(opts.CookiesFile, link)
+			if cerr != nil {
+				return worker.Permanent(cerr)
+			}
+			defer cleanupCookies()
+			linkOpts.CookiesFile = linkCookies
+			stderr, err := extractor.RunYtdlpCaptured(ctx, d, link, linkOpts)
 			if err == nil {
 				return nil
 			}

@@ -73,3 +73,22 @@ func TestInspectCookiesMissingFile(t *testing.T) {
 		t.Fatal("a missing cookie file must fail")
 	}
 }
+
+func TestInspectCookiesDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "reddit.txt"),
+		[]byte(".reddit.com\tTRUE\t/\tFALSE\t0\treddit_session\tv\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instagram.txt"),
+		[]byte(".instagram.com\tTRUE\t/\tFALSE\t0\tsessionid\tv\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := InspectCookies(dir, time.Hour)
+	if err != nil {
+		t.Fatalf("InspectCookies(dir): %v", err)
+	}
+	if summary.Total != 2 || len(summary.Domains) != 2 {
+		t.Fatalf("summary = %+v, want 2 cookies across 2 domains", summary)
+	}
+}

@@ -78,7 +78,7 @@ LABEL org.opencontainers.image.title="tansu" \
 RUN apk add --no-cache ca-certificates ffmpeg tzdata && \
     addgroup -S -g "${GID}" tansu && \
     adduser -S -D -H -u "${UID}" -h /home/tansu -s /sbin/nologin -G tansu tansu && \
-    mkdir -p /data/downloads /data/vault /data/config /data/state /data/cache /home/tansu && \
+    mkdir -p /data/downloads /data/vault /data/config /data/state /data/cache /data/cookies /home/tansu && \
     chown -R tansu:tansu /data /home/tansu
 COPY --from=build /out/tansu /usr/local/bin/tansu
 ENV HOME=/home/tansu \

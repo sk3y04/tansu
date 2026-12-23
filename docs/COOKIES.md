@@ -6,10 +6,14 @@ How authentication works across tansu's extractors.
 
 | Mechanism | Flag | Extractor support |
 |-----------|------|-------------------|
-| **Netscape cookies.txt** | `--cookies <file>` | yt-dlp, Twitter, Reddit, Instagram, Browser (chromedp) |
+| **Netscape cookies.txt** | `--cookies <file-or-directory>` | yt-dlp, Twitter, Reddit, Instagram, Browser (chromedp) |
 | **Browser cookie extraction** | `--cookies-from-browser <name>` | yt-dlp only |
 
 They can be mixed: `--cookies-from-browser chrome` for yt-dlp sites + `--cookies cookies.txt` for Twitter/Reddit/Instagram native extractors.
+
+`--cookies` also accepts a directory. Each file inside may have any name
+(`reddit.txt`, `instagram-cookies.txt`, `my-export.txt`, ...) and can be
+scoped to one site or domain. See [Per-site cookie files](#per-site-cookie-files-and-directories).
 
 ---
 
@@ -33,25 +37,69 @@ tansu grab --cookies cookies.txt https://www.instagram.com/<user>/
 tansu grab --cookies cookies.txt https://www.patreon.com/posts/...
 ```
 
+### Per-site cookie files and directories
+
+A single export often carries unrelated cookies, and one site may need a
+different account or refresh cadence. Put separate exports in one directory
+and pass the directory to `--cookies`:
+
+```text
+cookies/
+  cookies.txt              # unscoped fallback (all sites)
+  reddit.txt               # scoped to reddit.com
+  instagram-cookies.txt    # scoped to instagram.com
+  x.com_cookies.txt        # scoped to x.com / twitter.com
+  my-custom-name.txt       # unscoped unless it has a scope header
+```
+
+```bash
+tansu grab --cookies ~/.config/tansu/cookies https://www.reddit.com/r/wallpapers
+tansu grab --cookies ~/.config/tansu/cookies https://www.instagram.com/<user>/
+tansu cookies ~/.config/tansu/cookies
+```
+
+How a directory is resolved per request:
+
+- Every unscoped file applies to every site.
+- A file is scoped when its filename infers a site (`reddit.txt`,
+  `instagram-cookies.txt`, `ig.txt`, `x.com_cookies.txt`, ...). Tokens like
+  `cookies`, `cookie`, `export`, `backup`, `session`, `auth`, and `jar` are
+  ignored while inferring.
+- Any filename can carry an explicit scope in a harmless Netscape comment:
+  `# tansu-site: reddit`. `# tansu-site: all` forces an unscoped jar even when
+  the filename looks site-specific.
+- Files scoped to other sites are not selected for the request. When several
+  jars apply, they are merged into a short-lived `0600` Netscape file for that
+  request and removed afterward.
+- Cookie domains are always enforced as well: a `.reddit.com` cookie is never
+  sent to `instagram.com`, even inside an unscoped `cookies.txt`.
+
+The Web UI's **Cookies** view manages the same directory. Use **Add / Import
+→ Import file** to upload a Netscape export with its own filename (or paste
+an export), optionally set a site scope, and remove individual jars. With
+`tansu serve --data-dir <dir>` the managed directory defaults to
+`<data-dir>/cookies/`; a legacy `<data-dir>/cookies.txt` is migrated into it
+on startup. Docker Compose persists it in the `tansu-cookies` volume.
+
 ### How each extractor uses the file
 
 #### yt-dlp
 
-Passed directly: `yt-dlp --cookies cookies.txt <url>`.
+Passed directly: `yt-dlp --cookies cookies.txt <url>`. For a cookie directory, the jars applying to the request host are merged into a temporary `0600` file for the run.
 
 #### Twitter/X extractor
 
-The file is loaded into memory; cookies are sent as the `Cookie` HTTP header on every GraphQL request. Specifically, the `ct0` cookie is extracted as the CSRF token (`x-csrf-token` header). The `auth_token` cookie is required for authentication.
+The file (or matching jars) is loaded into memory; cookies are sent as the `Cookie` HTTP header on every GraphQL request, filtered to `x.com`/`twitter.com`. Specifically, the `ct0` cookie is extracted as the CSRF token (`x-csrf-token` header). The `auth_token` cookie is required for authentication.
 
 If `cookiesFile` is empty, the Twitter extractor returns an error: `"cookies file is required for Twitter/X"`.
 
 #### Reddit extractor
 
-The file is loaded and sent as the `Cookie` header on API requests. Reddit works unauthenticated but has lower rate limits (~10 req/min vs ~60 req/min with OAuth). Cookies provide session-based auth without needing OAuth credentials.
+The file (or matching jars) is loaded and sent as the `Cookie` header on API requests, filtered to Reddit hosts. Reddit works unauthenticated but has lower rate limits (~10 req/min vs ~60 req/min with OAuth). Cookies provide session-based auth without needing OAuth credentials.
 
 #### Instagram extractor
 
-The file is loaded into memory; cookies are sent as the `Cookie` HTTP header on every API request. The `sessionid` cookie is required for authentication. The `csrftoken` cookie is extracted as the CSRF token (`X-CSRFToken` header).
+The file (or matching jars) is loaded into memory; cookies are sent as the `Cookie` HTTP header on every API request, filtered to Instagram hosts. The `sessionid` cookie is required for authentication. The `csrftoken` cookie is extracted as the CSRF token (`X-CSRFToken` header).
 
 If `cookiesFile` is empty, the Instagram extractor returns an error: `"cookies file is required for Instagram"`.
 
@@ -70,7 +118,7 @@ Netscape format, one cookie per line:
 .example.com	TRUE	/	FALSE	1740899999	name	value
 ```
 
-Lines starting with `#HttpOnly_` are parsed as HTTP-only cookies (prefix stripped). Blank lines and `#`-comment lines (without the HttpOnly prefix) are skipped.
+Lines starting with `#HttpOnly_` are parsed as HTTP-only cookies (prefix stripped). Blank lines and `#`-comment lines (without the HttpOnly prefix) are skipped. A `# tansu-site: reddit` comment may scope the file to a site or domain (see [Per-site cookie files and directories](#per-site-cookie-files-and-directories)).
 
 ### Format fields
 
@@ -88,7 +136,7 @@ domain  flag  path  secure  expiration  name  value
 | `name` | Cookie name |
 | `value` | Cookie value |
 
-The `loadNetscapeCookies()` function in `internal/extractor/browser.go` is shared by all extracts.
+Parsing, directory resolution and host filtering live in `internal/cookies` and are shared by all extracts and the Web UI cookie endpoints.
 
 ---
 
@@ -115,9 +163,9 @@ tansu grab --cookies-from-browser firefox https://www.youtube.com/watch?v=...
 
 | Method | Use when |
 |--------|----------|
-| `--cookies` | You need cookies for Twitter/Reddit native extracts, or you want a single file shared across all extractors |
+| `--cookies` | You need cookies for Twitter/Reddit/Instagram native extracts, or you want a file or directory shared across extractors |
 | `--cookies-from-browser` | You only need yt-dlp sites (YouTube, Patreon, etc.) and don't want to export files |
-| Both | yt-dlp via `--cookies-from-browser chrome`, Twitter/Reddit via `--cookies cookies.txt` |
+| Both | yt-dlp via `--cookies-from-browser chrome`, Twitter/Reddit via `--cookies cookies.txt` or a cookie directory |
 
 ---
 

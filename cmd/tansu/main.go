@@ -454,7 +454,7 @@ func scanCmd() *cobra.Command {
 
 func addDownloadFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&flagOutput, "output", "o", "./downloads", "Output directory")
-	cmd.Flags().StringVarP(&flagCookies, "cookies", "c", "", "Path to Netscape cookies.txt")
+	cmd.Flags().StringVarP(&flagCookies, "cookies", "c", "", "Path to a Netscape cookie file or a directory of per-site cookie files")
 	cmd.Flags().StringVar(&flagCookiesFromBrowser, "cookies-from-browser", "", "Use yt-dlp browser cookies: chrome, edge, firefox, brave, etc.")
 	cmd.Flags().IntVar(&flagConcurrency, "concurrency", 4, "Max parallel downloads")
 	cmd.Flags().StringVar(&flagQuality, "quality", "best", "Video quality: best, 1080, 720, 480")
@@ -519,7 +519,7 @@ a required check fails.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&flagCookies, "cookies", "c", "", "Path to Netscape cookies.txt (checks the file exists)")
+	cmd.Flags().StringVarP(&flagCookies, "cookies", "c", "", "Path to a Netscape cookie file or directory (checks it exists)")
 	return cmd
 }
 

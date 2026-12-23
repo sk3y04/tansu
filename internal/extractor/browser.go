@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +13,8 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
+
+	"github.com/sk3y04/tansu/internal/cookies"
 )
 
 // BrowserOptions configures the chromedp fallback extractor.
@@ -174,51 +175,8 @@ func SniffMediaURL(ctx context.Context, pageURL string, opts BrowserOptions) (st
 	}
 }
 
-// netscapeCookie matches a single line of a Netscape cookies.txt file.
-type netscapeCookie struct {
-	Domain   string
-	Path     string
-	Secure   bool
-	HTTPOnly bool
-	Expires  int64
-	Name     string
-	Value    string
-}
-
-func loadNetscapeCookies(path string) ([]netscapeCookie, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var out []netscapeCookie
-	for _, raw := range strings.Split(string(data), "\n") {
-		line := strings.TrimRight(raw, "\r")
-		httpOnly := false
-		switch {
-		case strings.HasPrefix(line, "#HttpOnly_"):
-			httpOnly = true
-			line = strings.TrimPrefix(line, "#HttpOnly_")
-		case strings.HasPrefix(line, "#"):
-			continue
-		case strings.TrimSpace(line) == "":
-			continue
-		}
-		parts := strings.Split(line, "\t")
-		if len(parts) < 7 {
-			continue
-		}
-		expires, _ := strconv.ParseInt(strings.TrimSpace(parts[4]), 10, 64)
-		out = append(out, netscapeCookie{
-			Domain:   parts[0],
-			Path:     parts[2],
-			Secure:   strings.EqualFold(parts[3], "TRUE"),
-			HTTPOnly: httpOnly,
-			Expires:  expires,
-			Name:     parts[5],
-			Value:    parts[6],
-		})
-	}
-	return out, nil
+func loadNetscapeCookies(path string) ([]cookies.Cookie, error) {
+	return cookies.ReadAll(path)
 }
 
 // cookieHeaderForHosts builds a Cookie header value from a Netscape cookie
@@ -232,20 +190,13 @@ func cookieHeaderForHosts(cookiesFile string, hosts ...string) (string, error) {
 	if cookiesFile == "" {
 		return "", nil
 	}
-	cookies, err := loadNetscapeCookies(cookiesFile)
+	cks, err := cookies.ReadForHosts(cookiesFile, hosts...)
 	if err != nil {
 		return "", fmt.Errorf("load cookies: %w", err)
 	}
-	now := time.Now().Unix()
 	values := map[string]string{}
 	var order []string
-	for _, ck := range cookies {
-		if ck.Expires > 0 && ck.Expires < now {
-			continue
-		}
-		if !cookieAppliesToAnyHost(ck.Domain, hosts) {
-			continue
-		}
+	for _, ck := range cks {
 		if _, ok := values[ck.Name]; !ok {
 			order = append(order, ck.Name)
 		}
@@ -256,23 +207,6 @@ func cookieHeaderForHosts(cookiesFile string, hosts ...string) (string, error) {
 		cv = append(cv, name+"="+values[name])
 	}
 	return strings.Join(cv, "; "), nil
-}
-
-// cookieAppliesToAnyHost reports whether a Netscape cookie domain applies to
-// any of the given request hosts (RFC 6265 domain-match, ignoring the leading
-// dot that browser exports add to domain cookies).
-func cookieAppliesToAnyHost(domain string, hosts []string) bool {
-	d := strings.TrimPrefix(strings.ToLower(domain), ".")
-	if d == "" {
-		return false
-	}
-	for _, host := range hosts {
-		h := strings.ToLower(host)
-		if h == d || strings.HasSuffix(h, "."+d) {
-			return true
-		}
-	}
-	return false
 }
 
 // IsBrowserCandidate returns true if `pageURL` is an http(s) URL.

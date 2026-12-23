@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -134,4 +135,38 @@ func TestResolveWebAuth(t *testing.T) {
 			t.Fatal("invalid mode accepted")
 		}
 	})
+}
+
+func TestDefaultCookieStorePath(t *testing.T) {
+	dataDir := t.TempDir()
+	got := defaultCookieStorePath(dataDir)
+	want := filepath.Join(dataDir, "cookies")
+	if got != want {
+		t.Fatalf("cookie store = %q, want %q", got, want)
+	}
+	if info, err := os.Stat(want); err != nil || !info.IsDir() {
+		t.Fatalf("cookie directory not created: %v", err)
+	}
+
+	legacyDir := t.TempDir()
+	legacy := filepath.Join(legacyDir, "cookies.txt")
+	body := ".reddit.com\tTRUE\t/\tFALSE\t0\tsession\tv\n"
+	if err := os.WriteFile(legacy, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = defaultCookieStorePath(legacyDir)
+	wantDir := filepath.Join(legacyDir, "cookies")
+	if got != wantDir {
+		t.Fatalf("cookie store with legacy = %q, want %q", got, wantDir)
+	}
+	data, err := os.ReadFile(filepath.Join(wantDir, "cookies.txt"))
+	if err != nil {
+		t.Fatalf("migrated cookie file missing: %v", err)
+	}
+	if string(data) != body {
+		t.Errorf("migrated content = %q, want %q", data, body)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Errorf("legacy file still present after migration: %v", err)
+	}
 }

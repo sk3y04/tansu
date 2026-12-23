@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sk3y04/tansu/internal/cookies"
 	"github.com/sk3y04/tansu/internal/downloader"
 	"github.com/sk3y04/tansu/internal/event"
 	"github.com/sk3y04/tansu/internal/manifest"
@@ -214,12 +215,12 @@ func twClient(_ *Deps, cookiesFile string) (string, error) {
 	if cookiesFile == "" {
 		return "", fmt.Errorf("cookies file is required for Twitter/X")
 	}
-	cookies, err := loadNetscapeCookies(cookiesFile)
+	cks, err := cookies.ReadForHosts(cookiesFile, "x.com", "www.x.com", "twitter.com", "www.twitter.com")
 	if err != nil {
 		return "", fmt.Errorf("load cookies: %w", err)
 	}
 	var csrfToken string
-	for _, ck := range cookies {
+	for _, ck := range cks {
 		if strings.EqualFold(ck.Name, "ct0") {
 			csrfToken = ck.Value
 			break

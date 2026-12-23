@@ -208,16 +208,12 @@ func rdHeaders(cookiesFile, referer string) (http.Header, error) {
 	}
 
 	if cookiesFile != "" {
-		cookies, err := loadNetscapeCookies(cookiesFile)
+		cv, err := cookieHeaderForHosts(cookiesFile, "reddit.com", "www.reddit.com", "old.reddit.com", "api.reddit.com")
 		if err != nil {
-			return nil, fmt.Errorf("load cookies: %w", err)
+			return nil, err
 		}
-		cv := make([]string, 0, len(cookies))
-		for _, ck := range cookies {
-			cv = append(cv, ck.Name+"="+ck.Value)
-		}
-		if len(cv) > 0 {
-			h.Set("Cookie", strings.Join(cv, "; "))
+		if cv != "" {
+			h.Set("Cookie", cv)
 		}
 	}
 	return h, nil

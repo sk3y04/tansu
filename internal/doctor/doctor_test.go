@@ -177,6 +177,16 @@ func TestRunChecksCookiesFile(t *testing.T) {
 	if c.Required {
 		t.Fatal("cookies must not be a required check")
 	}
+
+	cookieDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cookieDir, "reddit.txt"), []byte(".reddit.com\tTRUE\t/\tFALSE\t0\ta\tb\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep = Run(context.Background(), Options{CookiesFile: cookieDir, PingTimeout: time.Second})
+	c, _ = findCheck(rep, "cookies")
+	if c.Status != OK || !strings.Contains(c.Detail, "1 file") {
+		t.Fatalf("cookie directory with a file must be ok, got %#v", c)
+	}
 }
 
 func TestRunDatabaseUnreachable(t *testing.T) {

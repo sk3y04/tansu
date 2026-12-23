@@ -94,7 +94,7 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
 	cmd.Flags().StringVar(&flagVaultRoot, "vault", "./tansu-vault", "Vault root directory for archive, verify and backup")
 	cmd.Flags().StringVar(&flagArchiveCollection, "collection", "", "Vault collection name archive tasks write into (default 'default')")
-	cmd.Flags().StringVar(&flagCookies, "cookies", "", "Path to Netscape cookies.txt backing the cookie-jar endpoints")
+	cmd.Flags().StringVar(&flagCookies, "cookies", "", "Path to a Netscape cookie file or cookie directory backing the cookie-jar endpoints (default <data-dir>/cookies)")
 	return cmd
 }
 
@@ -258,10 +258,7 @@ func applyDataDirDefaults(cmd *cobra.Command, dataDir string) {
 		flagVaultRoot = filepath.Join(dataDir, "vault")
 	}
 	if !cmd.Flags().Changed("cookies") && strings.TrimSpace(flagCookies) == "" {
-		candidate := filepath.Join(dataDir, "cookies.txt")
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			flagCookies = candidate
-		}
+		flagCookies = defaultCookieStorePath(dataDir)
 	}
 	if strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")) == "" {
 		_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dataDir, "config"))
@@ -269,6 +266,34 @@ func applyDataDirDefaults(cmd *cobra.Command, dataDir string) {
 	if strings.TrimSpace(os.Getenv("XDG_CACHE_HOME")) == "" {
 		_ = os.Setenv("XDG_CACHE_HOME", filepath.Join(dataDir, "cache"))
 	}
+}
+
+// defaultCookieStorePath chooses the managed cookie directory under dataDir,
+// migrating a legacy <data-dir>/cookies.txt into it so existing exports remain
+// visible alongside newer site-specific files.
+func defaultCookieStorePath(dataDir string) string {
+	cookieDir := filepath.Join(dataDir, "cookies")
+	legacy := filepath.Join(dataDir, "cookies.txt")
+	legacyInfo, legacyErr := os.Stat(legacy)
+	hasLegacy := legacyErr == nil && !legacyInfo.IsDir()
+	if hasLegacy {
+		if err := os.MkdirAll(cookieDir, 0o700); err != nil {
+			return legacy
+		}
+		dst := filepath.Join(cookieDir, "cookies.txt")
+		if _, err := os.Stat(dst); os.IsNotExist(err) {
+			if err := os.Rename(legacy, dst); err != nil {
+				data, rerr := os.ReadFile(legacy)
+				if rerr != nil || os.WriteFile(dst, data, 0o600) != nil {
+					return legacy
+				}
+			}
+		}
+	}
+	if err := os.MkdirAll(cookieDir, 0o700); err != nil {
+		return legacy
+	}
+	return cookieDir
 }
 
 // applyStateDirEnv points the durable stores at the state directory unless

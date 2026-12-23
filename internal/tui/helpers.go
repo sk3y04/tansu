@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/sk3y04/tansu/internal/cookies"
 )
 
 func trim(s string, n int) string {
@@ -55,7 +57,7 @@ func findCookieFiles() []string {
 		}
 		name := strings.ToLower(info.Name())
 		if strings.HasSuffix(name, ".txt") || strings.HasSuffix(name, ".json") {
-			if strings.Contains(name, "cookies") || strings.Contains(name, "cookie") {
+			if strings.Contains(name, "cookies") || strings.Contains(name, "cookie") || cookies.InferSite(name) != "" {
 				rel, err := filepath.Rel(wd, path)
 				if err == nil {
 					found = append(found, rel)

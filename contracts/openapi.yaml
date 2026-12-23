@@ -1229,10 +1229,10 @@ paths:
     get:
       tags: [settings]
       operationId: listCookies
-      summary: Cookie jar summary (values redacted)
+      summary: Cookie jar and per-file summaries (values redacted)
       responses:
         "200":
-          description: Per-domain summaries; cookie values never appear.
+          description: Per-domain and per-jar summaries; cookie values never appear.
           content:
             application/json:
               schema:
@@ -1240,13 +1240,16 @@ paths:
     post:
       tags: [settings]
       operationId: setCookie
-      summary: Add a cookie to the jar
+      summary: Add a cookie to the jar (or import a file with multipart/form-data)
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/CookieInput"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CookieImport"
       responses:
         "201":
           description: Stored.
@@ -1256,10 +1259,12 @@ paths:
                 $ref: "#/components/schemas/CookieJar"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
     delete:
       tags: [settings]
       operationId: clearCookies
-      summary: Remove one cookie or the whole jar
+      summary: Remove one cookie or the whole jar (optionally one named jar)
       parameters:
         - name: domain
           in: query
@@ -1267,9 +1272,61 @@ paths:
         - name: name
           in: query
           schema: {type: string}
+        - name: jar
+          in: query
+          description: Target jar filename inside a cookie directory.
+          schema: {type: string}
       responses:
         "200":
           description: Jar after removal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CookieJar"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/cookies/import:
+    post:
+      tags: [settings]
+      operationId: importCookies
+      summary: Import a Netscape cookie file or pasted export
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CookieImport"
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CookieImportJSON"
+      responses:
+        "201":
+          description: Imported and stored; response is the redacted jar view.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CookieJar"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/cookies/jars/{name}:
+    delete:
+      tags: [settings]
+      operationId: deleteCookieJar
+      summary: Remove one cookie jar file
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Remaining jar view.
           content:
             application/json:
               schema:
@@ -2333,26 +2390,48 @@ components:
         outputLayout: {type: string, enum: ["", flat, site, creator, date]}
         autoInstall: {type: boolean}
 
+    CookieDomain:
+      type: object
+      required: [domain, count]
+      additionalProperties: false
+      properties:
+        domain: {type: string}
+        count: {type: integer}
+        names:
+          type: array
+          items: {type: string}
+          description: Cookie names only; values are redacted everywhere.
+        soonestExpiry: {type: string, format: date-time}
+
+    CookieJarFile:
+      type: object
+      required: [name, total, domains]
+      additionalProperties: false
+      properties:
+        name: {type: string, description: Cookie filename inside the configured directory.}
+        site:
+          type: string
+          description: Inferred or explicit site/domain scope (absent means all sites).
+        total: {type: integer}
+        domains:
+          type: array
+          items:
+            $ref: "#/components/schemas/CookieDomain"
+
     CookieJar:
       type: object
-      required: [domains, total]
+      required: [domains, jars, total]
       additionalProperties: false
       properties:
         total: {type: integer}
         domains:
           type: array
           items:
-            type: object
-            required: [domain, count]
-            additionalProperties: false
-            properties:
-              domain: {type: string}
-              count: {type: integer}
-              names:
-                type: array
-                items: {type: string}
-                description: Cookie names only; values are redacted everywhere.
-              soonestExpiry: {type: string, format: date-time}
+            $ref: "#/components/schemas/CookieDomain"
+        jars:
+          type: array
+          items:
+            $ref: "#/components/schemas/CookieJarFile"
 
     CookieInput:
       type: object
@@ -2364,6 +2443,36 @@ components:
         value: {type: string, description: Write-only; never returned by GET.}
         path: {type: string}
         expires: {type: string, format: date-time}
+        jar:
+          type: string
+          description: Target jar filename when a cookie directory is configured (defaults to cookies.txt).
+
+    CookieImport:
+      type: object
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          format: binary
+          description: Netscape cookie file upload.
+        content:
+          type: string
+          description: Raw Netscape cookie text; used when no file is uploaded.
+        name:
+          type: string
+          description: Target jar filename (defaults to the uploaded filename or cookies.txt).
+        site:
+          type: string
+          description: Explicit site or domain scope (e.g. reddit, instagram, x.com, or all).
+
+    CookieImportJSON:
+      type: object
+      required: [content]
+      additionalProperties: false
+      properties:
+        content: {type: string}
+        name: {type: string}
+        site: {type: string}
 
     InstallEvent:
       type: object

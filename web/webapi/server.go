@@ -456,7 +456,9 @@ func (s *Server) mountAPIRoutes(r chi.Router) {
 		r.Patch("/settings", s.handlePatchSettings)
 		r.Get("/cookies", s.handleListCookies)
 		r.Post("/cookies", s.handleSetCookie)
+		r.Post("/cookies/import", s.handleImportCookies)
 		r.Delete("/cookies", s.handleDeleteCookie)
+		r.Delete("/cookies/jars/{name}", s.handleDeleteCookieJar)
 	})
 }
 

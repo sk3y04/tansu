@@ -79,8 +79,9 @@ and on the package documentation page.
 upper bound applied to a request's `Limit`, so a hosted caller always gets
 bounded work even if a client sends an unbounded request.
 
-`Config` covers the supported facade options: `CookiesFile`,
-`CookiesFromBrowser`, `Quality`, `AudioOnly`, `Concurrency`, `SpeedLimit`,
+`Config` covers the supported facade options: `CookiesFile` (a Netscape
+cookie file or directory of per-site cookie files), `CookiesFromBrowser`,
+`Quality`, `AudioOnly`, `Concurrency`, `SpeedLimit`,
 `MaxItems`, `Timeout`, `NoArchive`, `OutputLayout`, `ChromePath`, `ProxyURL`,
 `WriteSubs`, `SubLangs`, `RetryAttempts`, `OnSuccess`, `AutoInstall`,
 `IsolatedWorkspace`, and `DisableHistory`. `ProxyURL`, when set, must be an

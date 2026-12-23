@@ -187,7 +187,7 @@ docker compose up -d --build
 | `--output` | | `<data-dir>/downloads` or `./downloads` | Download output directory |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | Vault root for archive, verify, backup |
 | `--collection` | | `default` | Vault collection archive tasks write into |
-| `--cookies` | | | Netscape cookies.txt backing the cookie-jar endpoints |
+| `--cookies` | | `<data-dir>/cookies/` | Cookie file or directory of per-site cookie files backing the cookie-jar endpoints |
 
 Capture settings (quality, concurrency, subtitle handling, output layout) are
 surfaced and editable from the UI's Settings view; per-job overrides are

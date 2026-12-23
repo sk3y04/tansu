@@ -7,7 +7,7 @@ Every `config.Config` field, its corresponding CLI flag, environment variable, a
 ```go
 type Config struct {
     OutputDir          string                     // Base output directory
-    CookiesFile        string                     // Netscape cookies.txt path
+    CookiesFile        string                     // Netscape cookie file or cookie directory path
     Concurrency        int                        // Max parallel downloads
     Quality            string                     // Video quality selector
     AudioOnly          bool                       // Extract audio only
@@ -84,14 +84,21 @@ Base output directory for all downloaded files. Created if it doesn't exist. Eac
 | Default | (empty) |
 | Env var | none |
 
-Path to a Netscape-format `cookies.txt` file. Used by:
+Path to a Netscape-format cookie file, or a directory containing multiple
+cookie files with arbitrary filenames (for example `reddit.txt`,
+`instagram-cookies.txt`, `x.com.txt`, and an unscoped `cookies.txt`). Used by:
 
-- **yt-dlp**: passed via `--cookies`
-- **Twitter extractor**: loaded directly, `auth_token` cookie required
-- **Reddit extractor**: loaded directly (optional)
+- **yt-dlp**: passed via `--cookies` (per-request scoped jars are merged into a temporary file when several apply)
+- **Twitter extractor**: loaded directly, `auth_token` cookie required; cookies are filtered to X/Twitter hosts
+- **Reddit extractor**: loaded directly (optional); cookies are filtered to Reddit hosts
+- **Instagram extractor**: loaded directly, `sessionid` cookie required; cookies are filtered to Instagram hosts
 - **Browser extractor (chromedp)**: injected via `network.SetCookie`
 
-The same file is shared across all extractors. See [`docs/COOKIES.md`](COOKIES.md).
+In directory mode a file's filename infers its site scope (`reddit.txt`,
+`instagram-cookies.txt`, `ig.txt`, `x.com_cookies.txt`, ...), or a
+`# tansu-site: <site>` comment sets it explicitly; `# tansu-site: all` (or an
+unrecognised filename) applies to all sites. Domain matching is still enforced
+for every cookie. See [`docs/COOKIES.md`](COOKIES.md).
 
 ### `Concurrency`
 
@@ -403,7 +410,7 @@ and adds:
 | `--output` | | `<data-dir>/downloads` or `./downloads` | |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | |
 | `--collection` | | `default` | Vault collection for archive tasks |
-| `--cookies` | | `<data-dir>/cookies.txt` if present | Cookie jar path |
+| `--cookies` | | `<data-dir>/cookies/` (legacy `cookies.txt` migrated) | Cookie file or managed cookie directory backing the cookie-jar endpoints |
 | `TANSU_DATABASE_URL` | | | Optional PostgreSQL for FTS/search |
 
 The Docker image sets `TANSU_DATA_DIR=/data`; compose mounts separate

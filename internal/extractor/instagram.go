@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sk3y04/tansu/internal/cookies"
 	"github.com/sk3y04/tansu/internal/downloader"
 	"github.com/sk3y04/tansu/internal/event"
 	"github.com/sk3y04/tansu/internal/manifest"
@@ -192,12 +193,12 @@ func igClient(_ *Deps, cookiesFile string) (string, error) {
 	if cookiesFile == "" {
 		return "", fmt.Errorf("cookies file is required for Instagram (sessionid cookie needed; export from browser with an extension)")
 	}
-	cookies, err := loadNetscapeCookies(cookiesFile)
+	cks, err := cookies.ReadForHosts(cookiesFile, "instagram.com", "www.instagram.com", "i.instagram.com")
 	if err != nil {
 		return "", fmt.Errorf("load cookies: %w", err)
 	}
 	var csrfToken string
-	for _, ck := range cookies {
+	for _, ck := range cks {
 		if strings.EqualFold(ck.Name, "csrftoken") {
 			csrfToken = ck.Value
 			break

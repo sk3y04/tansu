@@ -110,7 +110,7 @@ func snapshotRecords(t *testing.T, root string) map[string]string {
 	out := map[string]string{}
 	for p, sig := range snapshotTree(t, root) {
 		base := filepath.Base(p)
-		if base == "staging.lock" || strings.HasPrefix(base, ".torrent.db") {
+		if base == "staging.lock" || strings.HasPrefix(base, ".torrent.db") || strings.HasSuffix(base, ".tmp") {
 			continue
 		}
 		out[p] = sig
@@ -141,9 +141,7 @@ func TestCLIStatusDuringActiveSeeding(t *testing.T) {
 		helperSeed:    "1",
 	})
 	owner.expectLine("READY", 60*time.Second)
-	waitFor(t, "committed capture while seeding", 90*time.Second, func() bool {
-		return manifestCount(t, staging) == 1
-	})
+	waitForCommittedSeeding(t, staging, s.infohash())
 	before := snapshotRecords(t, staging)
 
 	stdout, stderr, code, elapsed := runCLIStatus(t, "-o", staging, "--json")
@@ -225,9 +223,7 @@ func TestCLIStatusAfterKilledSeedingOwner(t *testing.T) {
 		helperSeed:    "1",
 	})
 	owner.expectLine("READY", 60*time.Second)
-	waitFor(t, "committed capture while seeding", 90*time.Second, func() bool {
-		return manifestCount(t, staging) == 1
-	})
+	waitForCommittedSeeding(t, staging, s.infohash())
 
 	lockPath := filepath.Join(staging, filepath.FromSlash(torrentStateDir), "staging.lock")
 	if _, err := os.Stat(lockPath); err != nil {

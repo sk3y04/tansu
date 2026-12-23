@@ -183,9 +183,7 @@ func TestSeedingOwnerStaysExclusiveUntilCancelled(t *testing.T) {
 		helperSeed:    "1",
 	})
 	owner.expectLine("READY", 60*time.Second)
-	waitFor(t, "committed capture while seeding", 90*time.Second, func() bool {
-		return manifestCount(t, staging) == 1
-	})
+	waitForCommittedSeeding(t, staging, s.infohash())
 
 	// The capture is visible to downstream readers while seeding continues.
 	cm := captureManifests(t, staging)[0]

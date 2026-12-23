@@ -206,31 +206,21 @@ func waitLog(t *testing.T, b *logBuffer, want string, limit time.Duration) {
 	t.Fatalf("the runner never logged %q", want)
 }
 
-// breakEntriesDir replaces the queue's entry directory with a regular file so
-// the next store read fails the way a real I/O error would on every platform.
-// The returned function restores the directory and is safe to call twice.
+// breakEntriesDir plants a malformed entry so the next store read fails on
+// every platform, without relying on POSIX directory permissions. The returned
+// function removes it and is safe to call twice.
 func breakEntriesDir(t *testing.T, root string) func() {
 	t.Helper()
 	dir := filepath.Join(root, ".provenance", "torrent", "queue", "entries")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("setup: mkdir entries: %v", err)
 	}
-	backup := dir + ".broken"
-	_ = os.RemoveAll(backup)
-	if err := os.Rename(dir, backup); err != nil {
-		t.Fatalf("setup: move entries aside: %v", err)
-	}
-	if err := os.WriteFile(dir, []byte("not a directory"), 0o600); err != nil {
-		_ = os.Rename(backup, dir)
-		t.Fatalf("setup: break entries dir: %v", err)
+	broken := filepath.Join(dir, "00-broken.json")
+	if err := os.WriteFile(broken, []byte("{"), 0o600); err != nil {
+		t.Fatalf("setup: write broken entry: %v", err)
 	}
 	var once sync.Once
-	return func() {
-		once.Do(func() {
-			_ = os.Remove(dir)
-			_ = os.Rename(backup, dir)
-		})
-	}
+	return func() { once.Do(func() { _ = os.Remove(broken) }) }
 }
 
 type watchSession struct {

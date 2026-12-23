@@ -212,6 +212,22 @@ func diffSnapshots(before, after map[string]string) string {
 	return b.String()
 }
 
+// waitForCommittedSeeding waits until both the capture manifest and the job
+// record reflect a committed, actively seeding job. The manifest is written
+// before the job record, so waiting on the manifest alone races the final job
+// state update.
+func waitForCommittedSeeding(t *testing.T, staging, infohash string) {
+	t.Helper()
+	path := filepath.Join(staging, filepath.FromSlash(torrentStateDir), jobID(infohash)+".job.json")
+	waitFor(t, "committed capture while seeding", 90*time.Second, func() bool {
+		if manifestCount(t, staging) != 1 {
+			return false
+		}
+		job, err := readJob(path)
+		return err == nil && job.State.Capture == CaptureCommitted && job.State.Seeding == SeedingActive
+	})
+}
+
 func manifestCount(t *testing.T, staging string) int {
 	t.Helper()
 	return len(captureManifests(t, staging))

@@ -12,7 +12,7 @@ replace github.com/sk3y04/tansu => ..
 require (
 	github.com/anacrolix/torrent v1.66.2
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/sk3y04/tansu v0.0.0-00010101000000-000000000000
+	github.com/sk3y04/tansu v0.13.0
 )
 
 require (

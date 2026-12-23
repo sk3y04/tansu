@@ -41,9 +41,13 @@ GoReleaser and a multi-arch container image on GHCR
 
 ## Tag and publish
 
+The root, CLI, and web modules are tagged together on the same commit:
+
 ```bash
 git tag -a vX.Y.Z -m "vX.Y.Z"
-git push origin master --tags
+git tag -a cmd/tansu/vX.Y.Z -m "cmd/tansu/vX.Y.Z"
+git tag -a web/vX.Y.Z -m "web/vX.Y.Z"
+git push origin master vX.Y.Z cmd/tansu/vX.Y.Z web/vX.Y.Z
 ```
 
 The `Release` workflow (`.github/workflows/release.yml`) runs on `v*` tags and
@@ -75,8 +79,9 @@ The `Release` workflow (`.github/workflows/release.yml`) runs on `v*` tags and
    docker run --rm -d -p 8791:8791 ghcr.io/sk3y04/tansu:vX.Y.Z
    curl -fsS http://127.0.0.1:8791/healthz
    ```
-3. **Go module / docs** (root, CLI, and web modules share the version tag):
-   confirm `pkg.go.dev/github.com/sk3y04/tansu/engine` and
+3. **Go module / docs** (root, CLI, and web modules are tagged together as
+   `vX.Y.Z`, `cmd/tansu/vX.Y.Z`, and `web/vX.Y.Z`): confirm
+   `pkg.go.dev/github.com/sk3y04/tansu/engine` and
    `go install github.com/sk3y04/tansu/cmd/tansu@vX.Y.Z`
    resolve.
 

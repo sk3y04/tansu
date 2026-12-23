@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
 ### Added
 
 - **Self-hosted web UI — `tansu serve`.** A new command serves the REST
@@ -46,6 +48,12 @@
 
 ### Changed
 
+- **Renamed to tansu (breaking import path).** The repository, Go modules
+  (`github.com/sk3y04/tansu`, `github.com/sk3y04/tansu/cmd/tansu`, and
+  `github.com/sk3y04/tansu/web`), CLI binary and command (`tansu`), Web UI
+  branding, `TANSU_*` environment variables, `.tansu/` runtime state, release
+  archives, GitHub Container Registry image (`ghcr.io/sk3y04/tansu`), and
+  documentation are now `tansu`. See `docs/MIGRATION.md`.
 - **The web UI design system is replaced.** The ported "capture bench" system
   (oklch token set, per-extractor accent spectrum, `Pv*` primitives) gives way
   to a matte graphite desktop workstation: a locked `100vh` split-pane shell

@@ -5,7 +5,7 @@
 #
 # Build:
 #   docker build -t tansu:local .
-#   docker build --build-arg VERSION=0.12.0 --build-arg COMMIT="$(git rev-parse --short HEAD)" \
+#   docker build --build-arg VERSION=0.13.0 --build-arg COMMIT="$(git rev-parse --short HEAD)" \
 #     --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t tansu:local .
 #
 # Run:

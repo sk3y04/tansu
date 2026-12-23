@@ -8,8 +8,8 @@ go 1.27.5
 
 require (
 	github.com/anacrolix/torrent v1.66.2
-	github.com/sk3y04/tansu v0.12.0
-	github.com/sk3y04/tansu/web v0.0.0
+	github.com/sk3y04/tansu v0.13.0
+	github.com/sk3y04/tansu/web v0.13.0
 	github.com/spf13/cobra v1.10.2
 )
 

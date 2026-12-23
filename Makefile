@@ -2,7 +2,7 @@
 
 # Version stamped into release artifact names. Falls back to "dev" outside a
 # tagged checkout; the release workflow passes the pushed tag.
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION ?= $(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo dev)
 # Binary version stamp: the same value without the leading "v", injected into
 # internal/version so `tansu --version` matches the release tag.
 RELEASE_VERSION := $(patsubst v%,%,$(VERSION))

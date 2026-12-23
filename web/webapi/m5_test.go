@@ -274,6 +274,7 @@ func TestInstallReprobesServerEngine(t *testing.T) {
 		VaultRoot:     filepath.Join(dir, "vault"),
 		StartedAt:     time.Now(),
 	})
+	t.Cleanup(func() { _ = s.Close() })
 
 	w := post(s, "/v1/install", "")
 	if w.Code != http.StatusOK {

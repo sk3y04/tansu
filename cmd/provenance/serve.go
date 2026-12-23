@@ -112,6 +112,8 @@ func runServe(cmd *cobra.Command) error {
 		StartedAt:     time.Now(),
 	})
 
+	defer func() { _ = srv.Close() }()
+
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -191,7 +192,7 @@ func TestTorrentInspect(t *testing.T) {
 	dir := t.TempDir()
 	torrentPath := writeTestTorrent(t, dir, "fixture", []byte("hello torrent payload"))
 
-	w := post(s, "/v1/torrents/inspect?source="+torrentPath, "")
+	w := post(s, "/v1/torrents/inspect?source="+url.QueryEscape(torrentPath), "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("inspect: got %d body=%s", w.Code, w.Body.String())
 	}

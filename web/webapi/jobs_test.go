@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -137,6 +138,7 @@ func newTestServerWithEngine(t *testing.T, fe *fakeEngine) *Server {
 		StateDir:      t.TempDir(),
 		StartedAt:     time.Now(),
 	})
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -403,8 +405,12 @@ func TestCookieConsentPersistence(t *testing.T) {
 		t.Errorf("consent domains = %+v", job.CookieConsent.Domains)
 	}
 
-	cookies := t.TempDir() + "/cookies.txt"
-	w = post(s, "/v1/jobs/"+ref.JobID+"/confirm-cookie", `{"cookiesFile":"`+cookies+`"}`)
+	cookies := filepath.Join(t.TempDir(), "cookies.txt")
+	cookieBody, err := json.Marshal(map[string]string{"cookiesFile": cookies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = post(s, "/v1/jobs/"+ref.JobID+"/confirm-cookie", string(cookieBody))
 	if w.Code != http.StatusOK {
 		t.Fatalf("confirm-cookie: got %d body=%s", w.Code, w.Body.String())
 	}
@@ -444,6 +450,7 @@ func TestViewOnlyWhenRunnerLockHeld(t *testing.T) {
 	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
 
 	owner := New(Config{Token: "test-token", Engine: &fakeEngine{}, StateDir: stateDir, StartedAt: time.Now()})
+	t.Cleanup(func() { _ = owner.Close() })
 	w := get(owner, "/v1/capabilities")
 	caps := decode[capabilitiesResponse](t, w)
 	if len(caps.Subsystem) == 0 || caps.Subsystem[0].State != "ready" {
@@ -451,6 +458,7 @@ func TestViewOnlyWhenRunnerLockHeld(t *testing.T) {
 	}
 
 	other := New(Config{Token: "test-token", Engine: &fakeEngine{}, StateDir: stateDir, StartedAt: time.Now()})
+	t.Cleanup(func() { _ = other.Close() })
 	w = get(other, "/v1/capabilities")
 	caps = decode[capabilitiesResponse](t, w)
 	if len(caps.Subsystem) == 0 || caps.Subsystem[0].State != "view_only" {

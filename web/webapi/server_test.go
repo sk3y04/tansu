@@ -37,6 +37,7 @@ func newTestServer(t *testing.T, withDist bool) *Server {
 		// A temp output dir keeps the torrent/soulseek roots off the test CWD.
 		SessionConfig: config.Config{OutputDir: t.TempDir()},
 	})
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -158,6 +159,7 @@ func TestVersionAndCapabilities(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2 := New(Config{Token: "test-token", Engine: eng, StartedAt: time.Now()})
+	t.Cleanup(func() { _ = s2.Close() })
 	w = do(s2, authed(httptest.NewRequest(http.MethodGet, "/v1/capabilities", nil)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("capabilities with engine: got %d", w.Code)

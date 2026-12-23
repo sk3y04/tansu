@@ -278,6 +278,18 @@ func (s *Server) defaultSubsystems() []SubsystemState {
 	return out
 }
 
+// Close releases resources New acquired, notably the foreground job runner
+// lock so another server can start against the same state directory.
+func (s *Server) Close() error {
+	if s.runnerLock == nil {
+		return nil
+	}
+	err := s.runnerLock.Release()
+	s.runnerLock = nil
+	s.runnerLockHeld = false
+	return err
+}
+
 // Hub exposes the SSE hub (used by handlers and tests).
 func (s *Server) Hub() *Hub { return s.hub }
 

@@ -64,6 +64,7 @@ func newLibTestServer(t *testing.T) (*Server, string, string) {
 		StateDir:             filepath.Join(dir, "state"),
 		StartedAt:            time.Now(),
 	})
+	t.Cleanup(func() { _ = s.Close() })
 	return s, outDir, vaultRoot
 }
 

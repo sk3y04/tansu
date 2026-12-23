@@ -28,10 +28,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/sk3y04/provenance-engine/internal/atomicfile"
 	"github.com/sk3y04/provenance-engine/internal/filelock"
 )
 
@@ -839,7 +841,7 @@ func (s *Store) LockRunner() (*filelock.Lock, error) {
 // used by the runner (to resolve an entry) and by nothing that prints.
 func (s *Store) RestrictedSource(id string) (raw string, peers []string, err error) {
 	path := filepath.Join(s.restrictedDir(), id+".json")
-	data, rerr := os.ReadFile(path)
+	data, rerr := readFileStable(path)
 	if rerr != nil {
 		if errors.Is(rerr, os.ErrNotExist) {
 			return "", nil, fmt.Errorf("%w: %s has no restricted source record", ErrEntryNotFound, id)
@@ -862,8 +864,27 @@ func (s *Store) entryPath(id string) string {
 	return filepath.Join(s.entriesDir(), id+".json")
 }
 
+// readFileStable retries the brief Windows sharing window during an atomic
+// replace: the writer retries its rename, and a reader that lands in the gap
+// must not report a spurious error.
+func readFileStable(path string) ([]byte, error) {
+	if runtime.GOOS != "windows" {
+		return os.ReadFile(path)
+	}
+	var err error
+	for range 20 {
+		var data []byte
+		data, err = os.ReadFile(path)
+		if err == nil {
+			return data, nil
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return nil, err
+}
+
 func (s *Store) readEntry(path string) (Entry, error) {
-	data, err := os.ReadFile(path)
+	data, err := readFileStable(path)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -923,5 +944,5 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.Chmod(name, mode); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	return atomicfile.Replace(name, path)
 }

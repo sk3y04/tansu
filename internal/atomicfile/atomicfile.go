@@ -39,7 +39,7 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("close: %w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := Replace(tmp, path); err != nil {
 		return fmt.Errorf("rename: %w", err)
 	}
 	done = true

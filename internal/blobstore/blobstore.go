@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/sk3y04/provenance-engine/internal/atomicfile"
 )
 
 // ErrExists reports that a blob with the same content hash is already stored.
@@ -98,9 +100,14 @@ func (s *Store) Put(srcPath string) (string, error) {
 	}
 
 	// If a concurrent Put already stored the same hash, the rename replaces
-	// it with byte-identical content, which is harmless.
-	if err := os.Rename(tmp, dst); err != nil {
+	// it with byte-identical content, which is harmless. If Windows still
+	// refuses the replace, the destination was published by the concurrent
+	// writer and reports ErrExists.
+	if err := atomicfile.Replace(tmp, dst); err != nil {
 		_ = os.Remove(tmp)
+		if _, statErr := os.Stat(dst); statErr == nil {
+			return hash, ErrExists
+		}
 		return "", fmt.Errorf("rename blob: %w", err)
 	}
 

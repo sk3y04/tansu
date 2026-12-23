@@ -119,7 +119,6 @@ func TestLiveStoppingHeldAtClose(t *testing.T) {
 	}
 
 	sess := newBarrierSession("live", entry.ID)
-	t.Cleanup(func() { sess.release(t, "cleanup") })
 	opener := &barrierOpener{Adapter: realAdapter(), sess: sess}
 	ctx, cancel := context.WithCancel(context.Background())
 	runnerDone := make(chan struct{})
@@ -127,7 +126,14 @@ func TestLiveStoppingHeldAtClose(t *testing.T) {
 		defer close(runnerDone)
 		_, _ = NewRunner(store, opener, Options{MaxActive: 1, MaxSeeds: 1, PollInterval: 20 * time.Millisecond, Log: os.Stderr}).Run(ctx)
 	}()
-	t.Cleanup(func() { cancel(); <-runnerDone })
+	t.Cleanup(func() {
+		sess.release(t, "cleanup")
+		cancel()
+		select {
+		case <-runnerDone:
+		case <-time.After(20 * time.Second):
+		}
+	})
 
 	waitSeedPhase(t, store, entry.ID, SeedServing, 90*time.Second)
 	if _, serr := store.SetSeedIntent(entry.ID, false); serr != nil {

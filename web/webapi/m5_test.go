@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,7 +28,18 @@ func patch(s *Server, path, body string) *httptest.ResponseRecorder {
 	return w
 }
 
+func requireEncodeTools(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not on PATH; skipping encode endpoint test (external prerequisite)")
+	}
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe not on PATH; skipping encode endpoint test (external prerequisite)")
+	}
+}
+
 func TestEncodeBackends(t *testing.T) {
+	requireEncodeTools(t)
 	s, _, _ := newLibTestServer(t)
 	w := get(s, "/v1/encode/backends")
 	if w.Code != http.StatusOK {
@@ -54,6 +66,7 @@ func TestEncodeBackends(t *testing.T) {
 }
 
 func TestEncodeDryRun(t *testing.T) {
+	requireEncodeTools(t)
 	s, outDir, _ := newLibTestServer(t)
 	if err := os.WriteFile(filepath.Join(outDir, "clip.mp4"), []byte("vid"), 0o644); err != nil {
 		t.Fatal(err)

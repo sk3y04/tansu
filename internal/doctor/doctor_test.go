@@ -15,6 +15,14 @@ import (
 var (
 	fakeExeMu    sync.Mutex
 	fakeExeCache = map[string][]byte{}
+	// Captured before any test narrows PATH to a fake-tool directory.
+	fakeGoBinary = func() string {
+		p, err := exec.LookPath("go")
+		if err != nil {
+			return "go"
+		}
+		return p
+	}()
 )
 
 func windowsFakeExe(t *testing.T, source string) []byte {
@@ -34,7 +42,7 @@ func windowsFakeExe(t *testing.T, source string) []byte {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "fake.exe")
-	if b, err := exec.Command("go", "build", "-o", out, src).CombinedOutput(); err != nil {
+	if b, err := exec.Command(fakeGoBinary, "build", "-o", out, src).CombinedOutput(); err != nil {
 		t.Fatalf("build fake tool: %v\n%s", err, b)
 	}
 	b, err := os.ReadFile(out)

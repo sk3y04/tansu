@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-23
+
+### Fixed
+
+- **Release workflow clean-tree and container fallback.** Restore the tracked
+  `web/dist/.gitkeep` after the release SPA build and keep generated release
+  notes outside the checkout so GoReleaser sees a clean working tree; install
+  `git` in the Docker build stage so the `GOPROXY` direct fallback works when a
+  freshly pushed module tag has not reached the proxy yet.
+- **Module requirements and checksums.** Point the CLI and web modules at
+  `v0.13.2` and refresh their module sums.
+
 ## [0.13.1] - 2026-12-23
 
 ### Fixed

@@ -2,7 +2,7 @@ go 1.27.5
 
 // The workspace exists so the external-consumer module under engine/externaltest
 // compiles against the working-tree facade (including unreleased changes) without
-// a replace directive or a pinned require. Published tags exist (v0.7.0-v0.13.1);
+// a replace directive or a pinned require. Published tags exist (v0.7.0-v0.13.2);
 // real consumers pin a tag directly. See docs/RELEASING.md.
 //
 // Since the web-UI split the workspace also carries the CLI composition root

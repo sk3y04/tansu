@@ -5,7 +5,7 @@
 #
 # Build:
 #   docker build -t tansu:local .
-#   docker build --build-arg VERSION=0.13.1 --build-arg COMMIT="$(git rev-parse --short HEAD)" \
+#   docker build --build-arg VERSION=0.13.2 --build-arg COMMIT="$(git rev-parse --short HEAD)" \
 #     --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t tansu:local .
 #
 # Run:
@@ -37,6 +37,9 @@ RUN npm run build
 # server), so every go.mod/go.sum and go.work must be present for the
 # workspace-aware build.
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+# git enables the GOPROXY direct fallback when a fresh tag has not yet reached
+# the module proxy.
+RUN apk add --no-cache ca-certificates git
 WORKDIR /src
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64

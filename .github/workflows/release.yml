@@ -76,6 +76,11 @@ jobs:
       - name: Build web dist
         run: |
           cd web && npm ci --ignore-scripts && npm run build
+          test -f dist/.gitkeep || printf '%s\n' \
+            '# Placeholder so the embed directory exists before the first SPA build;' \
+            '# `//go:embed all:dist` in web/webapi requires at least one file in dist/.' \
+            '# `vite build` (emptyOutDir) removes it; `make web-build` restores it.' \
+            > dist/.gitkeep
 
       - name: Extract release notes from CHANGELOG.md
         if: github.ref_type == 'tag'
@@ -87,9 +92,9 @@ jobs:
             index($0, header) == 1 { capture = 1; next }
             capture && /^## \[/ { exit }
             capture { print }
-          ' CHANGELOG.md > release-notes.md
-          if [[ ! -s release-notes.md ]]; then
-            echo "_No CHANGELOG.md section found for ${GITHUB_REF_NAME}._" > release-notes.md
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if [[ ! -s "$RUNNER_TEMP/release-notes.md" ]]; then
+            echo "_No CHANGELOG.md section found for ${GITHUB_REF_NAME}._" > "$RUNNER_TEMP/release-notes.md"
           fi
 
       - name: Publish GitHub Release (GoReleaser)
@@ -98,7 +103,7 @@ jobs:
         with:
           distribution: goreleaser
           version: '~> v2'
-          args: release --clean --release-notes release-notes.md
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}

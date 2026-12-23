@@ -8,7 +8,7 @@ import "strings"
 // builds report conservative placeholders rather than empty strings.
 var (
 	// Version is the release version without a leading "v".
-	Version = "0.13.1"
+	Version = "0.13.2"
 	// Commit is the source revision the binary was built from.
 	Commit = "unknown"
 	// BuildDate is the UTC timestamp of the build.

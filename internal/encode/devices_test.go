@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// buildNodeTree creates a fake /dev/dri + /sys layout where each render node
-// name is backed by a DRM card whose PCI vendor ID is given in vendors
-// (e.g. "0x8086" for Intel). It returns the dri and sys roots.
 func buildNodeTree(t *testing.T, vendors map[string]string) (string, string) {
 	t.Helper()
 	dri := t.TempDir()
@@ -72,25 +69,25 @@ func TestDetectRenderNodesSymlinkedCards(t *testing.T) {
 	// detection must not rely on DirEntry.IsDir().
 	dri := t.TempDir()
 	sys := t.TempDir()
-	real := t.TempDir()
+	realDir := t.TempDir()
 
 	if err := os.WriteFile(filepath.Join(dri, "renderD129"), []byte(""), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(real, "device", "drm"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(realDir, "device", "drm"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(real, "device", "vendor"), []byte("0x8086"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(realDir, "device", "vendor"), []byte("0x8086"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(real, "device", "drm", "renderD129"), []byte(""), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(realDir, "device", "drm", "renderD129"), []byte(""), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	classDrm := filepath.Join(sys, "class", "drm")
 	if err := os.MkdirAll(classDrm, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(classDrm, "card1")); err != nil {
+	if err := os.Symlink(realDir, filepath.Join(classDrm, "card1")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -103,7 +100,6 @@ func TestDetectRenderNodesSymlinkedCards(t *testing.T) {
 func TestDetectRenderNodesUnresolvableVendor(t *testing.T) {
 	dri := t.TempDir()
 	sys := t.TempDir()
-	// Node exists but no card claims it: vendor stays empty.
 	if err := os.WriteFile(filepath.Join(dri, "renderD128"), []byte(""), 0o644); err != nil {
 		t.Fatal(err)
 	}

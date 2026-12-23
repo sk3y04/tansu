@@ -85,29 +85,24 @@ func TestEncodeDryRun(t *testing.T) {
 		if len(ref.Commands) == 0 {
 			t.Errorf("dry-run returned no commands")
 		}
-		// A dry run never registers a job.
 		list := decode[encodeJobListDTO](t, get(s, "/v1/encode/jobs"))
 		if len(list.Jobs) != 0 {
 			t.Errorf("dry-run registered a job: %+v", list.Jobs)
 		}
-	} else {
+	} else if w.Code != http.StatusBadRequest {
 		// No hardware AV1 encoder: the dry run surfaces the resolver error.
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("no-encoder dry-run: got %d want 400", w.Code)
-		}
+		t.Errorf("no-encoder dry-run: got %d want 400", w.Code)
 	}
 }
 
 func TestSettingsPatch(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
-	// unknown key -> validation (not invalid_json).
 	w := patch(s, "/v1/settings", `{"quality":"best","bogus":1}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("unknown key: got %d want 400", w.Code)
 	} else if !strings.Contains(w.Body.String(), "validation") {
 		t.Errorf("unknown key code = %s", w.Body.String())
 	}
-	// invalid value -> 422.
 	w = patch(s, "/v1/settings", `{"quality":"ultra"}`)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("bad quality: got %d want 422", w.Code)
@@ -116,7 +111,6 @@ func TestSettingsPatch(t *testing.T) {
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("bad concurrency: got %d want 422", w.Code)
 	}
-	// valid patch -> 200 + applied.
 	w = patch(s, "/v1/settings", `{"quality":"720","concurrency":4,"writeSubs":true}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("valid patch: got %d body=%s", w.Code, w.Body.String())
@@ -125,12 +119,10 @@ func TestSettingsPatch(t *testing.T) {
 	if dto.Quality != "720" || dto.Concurrency != 4 || !dto.WriteSubs {
 		t.Errorf("patched = %+v", dto)
 	}
-	// GET reflects the patch.
 	got := decode[settingsDTO](t, get(s, "/v1/settings"))
 	if got.Quality != "720" {
 		t.Errorf("GET after patch quality = %q", got.Quality)
 	}
-	// malformed JSON -> invalid_json.
 	w = patch(s, "/v1/settings", `{not json}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("malformed: got %d want 400", w.Code)
@@ -142,12 +134,10 @@ func TestCookieCRUD(t *testing.T) {
 	cookiePath := filepath.Join(t.TempDir(), "cookies.txt")
 	s.cfg.SessionConfig.CookiesFile = cookiePath
 
-	// empty jar.
 	jar := decode[cookieJarDTO](t, get(s, "/v1/cookies"))
 	if jar.Total != 0 || len(jar.Domains) != 0 {
 		t.Errorf("empty jar = %+v", jar)
 	}
-	// set a cookie.
 	w := post(s, "/v1/cookies", fmt.Sprintf(`{"domain":".youtube.com","name":"SID","value":%q,"path":"/","expires":"2030-01-01T00:00:00Z"}`, "cv123"))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("set cookie: got %d body=%s", w.Code, w.Body.String())
@@ -164,7 +154,6 @@ func TestCookieCRUD(t *testing.T) {
 	if !strings.Contains(body, "SID") || !strings.Contains(body, ".youtube.com") {
 		t.Errorf("cookie names/domain missing: %s", body)
 	}
-	// the file holds the value (Netscape format).
 	onDisk, err := os.ReadFile(cookiePath)
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +161,6 @@ func TestCookieCRUD(t *testing.T) {
 	if !strings.Contains(string(onDisk), "cv123") {
 		t.Errorf("cookie file missing the value: %s", onDisk)
 	}
-	// delete one cookie.
 	w = del(s, "/v1/cookies?domain=.youtube.com&name=SID")
 	if w.Code != http.StatusOK {
 		t.Errorf("delete cookie: got %d", w.Code)
@@ -181,7 +169,6 @@ func TestCookieCRUD(t *testing.T) {
 	if jar.Total != 0 {
 		t.Errorf("jar after delete = %+v", jar)
 	}
-	// delete a missing cookie -> 404.
 	w = del(s, "/v1/cookies?domain=.example.com&name=nope")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("delete missing: got %d want 404", w.Code)
@@ -214,7 +201,6 @@ func TestUpdateCheck(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
 	current := strings.TrimPrefix(version.Version, "v")
 
-	// A newer release.
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"tag_name":"v99.0.0"}`))
 	}))
@@ -225,7 +211,6 @@ func TestUpdateCheck(t *testing.T) {
 		t.Errorf("update_available = %+v", dto)
 	}
 
-	// Up to date.
 	fake2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `{"tag_name":"v%s"}`, current)
 	}))
@@ -236,7 +221,6 @@ func TestUpdateCheck(t *testing.T) {
 		t.Errorf("up_to_date = %+v", dto)
 	}
 
-	// A failed lookup is check_failed, never a 5xx.
 	s.updateCheckEndpoint = "http://127.0.0.1:1/nope"
 	dto = decode[updateCheckDTO](t, post(s, "/v1/update-check", ""))
 	if dto.State != "check_failed" {
@@ -272,7 +256,7 @@ func TestInstallReprobesServerEngine(t *testing.T) {
 	s := New(Config{
 		Token:         "test-token",
 		Engine:        cce,
-		NewEngine:     func(cfg engine.Config) (Engine, error) { return cce, nil },
+		NewEngine:     func(_ engine.Config) (Engine, error) { return cce, nil },
 		SessionConfig: config.Config{OutputDir: outDir, Quality: "best"},
 		VaultRoot:     filepath.Join(dir, "vault"),
 		StartedAt:     time.Now(),

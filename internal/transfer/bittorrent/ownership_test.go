@@ -106,7 +106,6 @@ func TestIndependentRootsRunConcurrently(t *testing.T) {
 	rootB := t.TempDir()
 
 	sessA := newTestSession(t, rootA, s.peer())
-	// rootB is opened while rootA is owned: it must succeed.
 	sessB := newTestSession(t, rootB, s.peer())
 
 	ctx, cancel := waitCtx(t)

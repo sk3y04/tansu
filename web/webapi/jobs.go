@@ -24,6 +24,7 @@ type Engine interface {
 // JobStatus is the ADR-004 house spelling (completed/cancelled, double-l).
 type JobStatus string
 
+// Job lifecycle states reported by the job registry.
 const (
 	JobQueued    JobStatus = "queued"
 	JobRunning   JobStatus = "running"
@@ -381,7 +382,6 @@ func (s *Server) runJobURL(ctx context.Context, j *Job, sess *session.Session, u
 			j.mu.Lock()
 			j.consentRequired = false
 			j.mu.Unlock()
-			// Consent granted: retry with the operator's cookie file.
 			res, err = s.engineForRequest(j).Download(ctx, req, sink)
 		}
 	}
@@ -445,8 +445,6 @@ func (j *Job) awaitConsent(ctx context.Context) bool {
 	}
 }
 
-// Server-side helpers used by the job runner. The engine field is wired in
-// jobs_wiring.go to keep this file focused on job semantics.
 func appendUnique(s []string, v string) []string {
 	for _, x := range s {
 		if x == v {

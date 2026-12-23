@@ -10,6 +10,8 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/archive"
 )
 
+// PruneRevisions removes the oldest revisions of a collection beyond keep and
+// returns the removed revision IDs.
 func PruneRevisions(vaultRoot, collectionName string, keep int) ([]string, error) {
 	revs, err := ListRevisions(vaultRoot)
 	if err != nil {

@@ -15,7 +15,9 @@ import (
 
 var wsRE = regexp.MustCompile(`\s+`)
 
-func ImportDocs(ctx context.Context, vaultRoot, siteURL, scope string, maxPages int, collectionName string) (*archive.Revision, error) {
+// ImportDocs crawls a documentation site within scope and writes a revision to
+// the vault.
+func ImportDocs(ctx context.Context, vaultRoot, siteURL, scope string, maxPages int, _ string) (*archive.Revision, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -1,8 +1,5 @@
 package dispatcher
 
-// runHookCommand tests. The command strings are picked per platform so one
-// test exercises the same behavior the production shell choice produces.
-
 import (
 	"context"
 	"errors"
@@ -13,7 +10,6 @@ import (
 	"time"
 )
 
-// platformCommand renders the same intent on both supported shells.
 func platformCommand(t *testing.T, shCmd, cmdCmd string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {

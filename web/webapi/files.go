@@ -22,7 +22,6 @@ func encodeFileID(rootID, relPath string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(rootID + ":" + relPath))
 }
 
-// decodeFileID reverses encodeFileID. It reports false for malformed ids.
 func decodeFileID(id string) (relPath, rootID string, ok bool) {
 	raw, err := base64.RawURLEncoding.DecodeString(id)
 	if err != nil {

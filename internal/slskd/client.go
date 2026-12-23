@@ -297,10 +297,6 @@ func (e *TransportError) Error() string { return "slskd " + e.Op + ": " + e.msg 
 
 func (e *TransportError) Unwrap() error { return e.Err }
 
-// ---------------------------------------------------------------------------
-// Health, server, options
-// ---------------------------------------------------------------------------
-
 // Ping checks reachability with the cheapest endpoint available.
 func (c *Client) Ping(ctx context.Context) error {
 	var raw string
@@ -372,10 +368,6 @@ func (c *Client) RaiseEvent(ctx context.Context, eventType string) (*Event, erro
 	return &ev, nil
 }
 
-// ---------------------------------------------------------------------------
-// Search
-// ---------------------------------------------------------------------------
-
 // CreateSearch starts a search. slskd allows exactly one concurrent search per
 // instance and answers 429 otherwise; the coordinator in search.go serialises
 // this call.
@@ -422,10 +414,6 @@ func (c *Client) ListSearches(ctx context.Context) ([]Search, error) {
 	}
 	return out, nil
 }
-
-// ---------------------------------------------------------------------------
-// Downloads
-// ---------------------------------------------------------------------------
 
 // EnqueueBatch enqueues a batch of downloads. A 207 is a partial success: the
 // returned response carries the failures and err is nil. A 200 means every file
@@ -511,10 +499,6 @@ func (c *Client) ClearCompletedDownloads(ctx context.Context) error {
 	return err
 }
 
-// ---------------------------------------------------------------------------
-// Uploads
-// ---------------------------------------------------------------------------
-
 // ListUploads returns every upload transfer.
 func (c *Client) ListUploads(ctx context.Context) ([]Transfer, error) {
 	var out []Transfer
@@ -538,10 +522,6 @@ func (c *Client) ClearCompletedUploads(ctx context.Context) error {
 	_, err := c.do(ctx, "clear completed uploads", c.timeout(c.cfg.MutationTimeout, DefaultMutationTimeout), http.MethodDelete, "/api/v0/transfers/uploads/all/completed", nil, nil, nil)
 	return err
 }
-
-// ---------------------------------------------------------------------------
-// Shares and files
-// ---------------------------------------------------------------------------
 
 // ListShares returns configured shares. The map key is "local" for local
 // shares, not the alias, so callers must iterate values rather than index by
@@ -608,10 +588,6 @@ func (c *Client) DeleteDownloadedFile(ctx context.Context, relPath string) error
 	_, err := c.do(ctx, "delete downloaded file", c.timeout(c.cfg.MutationTimeout, DefaultMutationTimeout), http.MethodDelete, "/api/v0/files/downloads/files/"+url.PathEscape(enc), nil, nil, nil)
 	return err
 }
-
-// ---------------------------------------------------------------------------
-// Users (remote peer inspection)
-// ---------------------------------------------------------------------------
 
 // UserStatus returns a peer's presence and privilege.
 func (c *Client) UserStatus(ctx context.Context, username string) (*UserStatus, error) {

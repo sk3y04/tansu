@@ -8,6 +8,7 @@ import (
 // Stage is the coarse phase of an operation.
 type Stage string
 
+// Stage values identify the coarse phase of an operation.
 const (
 	StageResolving   Stage = "resolving"
 	StageDownloading Stage = "downloading"
@@ -19,6 +20,7 @@ const (
 // EventKind is the type of a structured Event.
 type EventKind string
 
+// EventKind values identify the type of a structured event.
 const (
 	EventStageChanged EventKind = "stage_changed"
 	EventProgress     EventKind = "progress"

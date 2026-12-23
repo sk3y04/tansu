@@ -10,7 +10,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/blobstore"
 )
 
-// putBlob stores content in the vault's blob store and returns its hash.
 func putBlob(t *testing.T, vaultRoot, content string) string {
 	t.Helper()
 	src := filepath.Join(t.TempDir(), "f.bin")
@@ -24,8 +23,6 @@ func putBlob(t *testing.T, vaultRoot, content string) string {
 	return h
 }
 
-// refRevision writes a revision whose artifact list references the given blob
-// hashes.
 func refRevision(t *testing.T, vaultRoot, id string, hashes ...string) {
 	t.Helper()
 	arts := make([]archive.Artifact, 0, len(hashes))
@@ -44,8 +41,7 @@ func refRevision(t *testing.T, vaultRoot, id string, hashes ...string) {
 	}
 }
 
-// TestGarbageCollectDeletesOnlyOrphans: the core vault invariant - a blob
-// referenced by any revision must survive GC; unreferenced blobs go.
+// A blob referenced by any revision must survive GC; unreferenced blobs go.
 func TestGarbageCollectDeletesOnlyOrphans(t *testing.T) {
 	vault := t.TempDir()
 	refA, refB, orphan := putBlob(t, vault, "a"), putBlob(t, vault, "b"), putBlob(t, vault, "c")
@@ -68,7 +64,6 @@ func TestGarbageCollectDeletesOnlyOrphans(t *testing.T) {
 	}
 }
 
-// TestGarbageCollectDryRunReportsButRemovesNothing.
 func TestGarbageCollectDryRunReportsButRemovesNothing(t *testing.T) {
 	vault := t.TempDir()
 	refA, orphan := putBlob(t, vault, "a"), putBlob(t, vault, "b")
@@ -87,8 +82,6 @@ func TestGarbageCollectDryRunReportsButRemovesNothing(t *testing.T) {
 	}
 }
 
-// TestGarbageCollectEmptyVaultTreatsAllBlobsAsOrphans: with no revisions at
-// all, every blob is unreferenced.
 func TestGarbageCollectEmptyVaultTreatsAllBlobsAsOrphans(t *testing.T) {
 	vault := t.TempDir()
 	only := putBlob(t, vault, "orphan")

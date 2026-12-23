@@ -58,7 +58,6 @@ func TestCaptureExternalIDsAreStableAndUnique(t *testing.T) {
 	if firstID != secondID {
 		t.Fatal("capture external id is not deterministic")
 	}
-	// No media id: distinct URLs still get distinct identities.
 	c := manifest.Item{Source: "twitter", PostID: "111", URL: "https://cdn/c.jpg?token=x"}
 	d := manifest.Item{Source: "twitter", PostID: "111", URL: "https://cdn/d.jpg?token=y"}
 	if captureExternalID(c) == captureExternalID(d) {
@@ -89,14 +88,14 @@ func TestSyncSameCollectionIsSerialized(t *testing.T) {
 	}
 	started := make(chan struct{})
 	release := make(chan struct{})
-	scanFn = func(ctx context.Context, rawURL string, opts dispatcher.Options) (manifest.Manifest, error) {
+	scanFn = func(_ context.Context, rawURL string, _ dispatcher.Options) (manifest.Manifest, error) {
 		close(started)
 		<-release
 		return manifest.New(rawURL, "generic", []manifest.Item{{
 			URL: "https://cdn.example/a.jpg", Filename: "a.jpg", Source: "generic", ID: "a",
 		}}), nil
 	}
-	downloadFn = func(ctx context.Context, urls []string, batch string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, urls []string, _ string, opts dispatcher.Options) error {
 		return downloadFilesAndReport(t, opts, urls)
 	}
 
@@ -123,10 +122,10 @@ func TestSyncCaptureFailureLeavesItemRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanFn = fakeScan([]manifest.Item{{URL: "https://cdn.example/a.jpg", Filename: "a.jpg", Source: "generic", ID: "a"}})
-	downloadFn = func(ctx context.Context, urls []string, batch string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, urls []string, _ string, opts dispatcher.Options) error {
 		return downloadFilesAndReport(t, opts, urls)
 	}
-	recordCaptureFn = func(c Collection, sess string, items map[string]manifest.Item) ([]string, error) {
+	recordCaptureFn = func(_ Collection, _ string, _ map[string]manifest.Item) ([]string, error) {
 		return nil, errors.New("disk full while writing manifest")
 	}
 
@@ -156,10 +155,10 @@ func TestSyncSeenWriteFailureKeepsCommittedCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanFn = fakeScan([]manifest.Item{{URL: "https://cdn.example/a.jpg", Filename: "a.jpg", Source: "generic", ID: "a"}})
-	downloadFn = func(ctx context.Context, urls []string, batch string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, urls []string, _ string, opts dispatcher.Options) error {
 		return downloadFilesAndReport(t, opts, urls)
 	}
-	addSeenFn = func(name string, ids ...string) error { return errors.New("seen store busy") }
+	addSeenFn = func(_ string, _ ...string) error { return errors.New("seen store busy") }
 
 	if _, err := Sync(context.Background(), "feed", SyncOptions{Record: true}); err == nil {
 		t.Fatal("sync succeeded although the seen write failed")
@@ -198,10 +197,10 @@ func TestSyncResultWriteFailureKeepsSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanFn = fakeScan([]manifest.Item{{URL: "https://cdn.example/a.jpg", Filename: "a.jpg", Source: "generic", ID: "a"}})
-	downloadFn = func(ctx context.Context, urls []string, batch string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, urls []string, _ string, opts dispatcher.Options) error {
 		return downloadFilesAndReport(t, opts, urls)
 	}
-	recordSyncFn = func(name string, result SyncResult) error { return errors.New("result store busy") }
+	recordSyncFn = func(_ string, _ SyncResult) error { return errors.New("result store busy") }
 
 	if _, err := Sync(context.Background(), "feed", SyncOptions{Record: true}); err == nil {
 		t.Fatal("sync succeeded although the result write failed")
@@ -226,7 +225,7 @@ func TestSyncRecordsOnlyFullySucceededPosts(t *testing.T) {
 		{URL: "https://cdn.example/a2.jpg", Filename: "a2.jpg", Source: "twitter", ID: "A_1", PostID: "A"},
 		{URL: "https://cdn.example/b1.jpg", Filename: "b1.jpg", Source: "twitter", ID: "B_0", PostID: "B"},
 	})
-	downloadFn = func(ctx context.Context, urls []string, batch string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, urls []string, _ string, opts dispatcher.Options) error {
 		for _, raw := range urls {
 			name := filepath.Base(raw)
 			if name == "a2.jpg" {

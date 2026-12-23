@@ -44,15 +44,15 @@ func (v Version) String() string {
 	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
 }
 
-// AtLeast reports whether v is greater than or equal to min.
-func (v Version) AtLeast(min Version) bool {
-	if v.Major != min.Major {
-		return v.Major > min.Major
+// AtLeast reports whether v is greater than or equal to minVersion.
+func (v Version) AtLeast(minVersion Version) bool {
+	if v.Major != minVersion.Major {
+		return v.Major > minVersion.Major
 	}
-	if v.Minor != min.Minor {
-		return v.Minor > min.Minor
+	if v.Minor != minVersion.Minor {
+		return v.Minor > minVersion.Minor
 	}
-	return v.Patch >= min.Patch
+	return v.Patch >= minVersion.Patch
 }
 
 // parseVersion accepts a dotted numeric prefix and ignores any suffix, so
@@ -63,7 +63,6 @@ func parseVersion(raw string) (Version, error) {
 	if s == "" {
 		return Version{}, errors.New("empty version")
 	}
-	// Cut at the first character that cannot be part of a numeric version.
 	end := 0
 	for end < len(s) {
 		c := s[end]
@@ -98,10 +97,6 @@ func parseVersion(raw string) (Version, error) {
 	}
 	return v, nil
 }
-
-// ---------------------------------------------------------------------------
-// Search
-// ---------------------------------------------------------------------------
 
 // SearchRequest is the POST /api/v0/searches body.
 //
@@ -163,10 +158,6 @@ type File struct {
 	Length     *int   `json:"length,omitempty"`
 	IsLocked   bool   `json:"isLocked,omitempty"`
 }
-
-// ---------------------------------------------------------------------------
-// Transfers
-// ---------------------------------------------------------------------------
 
 // EnqueueBatchRequest is the POST /api/v0/transfers/downloads/batches body.
 type EnqueueBatchRequest struct {
@@ -336,10 +327,6 @@ func truncateForMessage(s string) string {
 	return s[:40] + "..."
 }
 
-// ---------------------------------------------------------------------------
-// Health / server / application
-// ---------------------------------------------------------------------------
-
 // Application is GET /api/v0/application.
 type Application struct {
 	Version struct {
@@ -406,10 +393,6 @@ type Event struct {
 	Type      string    `json:"type"`
 	Version   int       `json:"version"`
 }
-
-// ---------------------------------------------------------------------------
-// Shares, files and uploads
-// ---------------------------------------------------------------------------
 
 // Share is one configured share as reported by GET /api/v0/shares. The endpoint
 // returns a map keyed "local", not by alias.

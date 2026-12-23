@@ -61,6 +61,12 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `types.go` | Facade DTOs: `Config`, `ResolveRequest`, `DownloadRequest`, `FilterOptions`, `Source`/`Item`/`MediaAsset`/`TextContent`, `Artifact`, `Counts`, `Result`, defaults |
 | `event.go` | Public `Event`/`EventKind`/`Stage`/`EventSink`, `NopSink`, `SinkFunc`; internal↔public event mapping |
 | `errors.go` | Public `*Error` with stable `ErrorKind`s; `ErrorKindOf`/`IsErrorKind`; cancellation never re-categorized |
+| `encode.go` | Encode facade: `EncodeRequest`/`EncodeOptions`/`EncodeResult`, `EncodeCapabilities`, `Encode` |
+| `soulseek.go` | Soulseek health/search facade: `SoulseekProfile`, `SoulseekQuery`, `CheckSoulseek`, `SoulseekSearch`, profile loading |
+| `soulseek_jobs.go` | Durable Soulseek jobs: `SoulseekEnqueue`, `SoulseekJobs`, `SoulseekCancel`, `SoulseekPoll`, `SoulseekIngest` |
+| `subscriptions.go` | Read-only `Collections` and `Watches` summaries |
+| `torrent.go` | Torrent facade: `InspectTorrent`, `FetchTorrent`, discovery options, typed errors |
+| `vault.go` | Read-only vault facade: `VaultBrowse`, `VaultSearch`, collection/capture DTOs |
 | `engine_test.go` | Public API behavior (hermetic) |
 | `engine_internal_test.go` | Mapping, artifact scan, error categorization, sinks |
 | `example_test.go` | Compile-time external usage examples |
@@ -293,7 +299,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `types.go` | `ArchiveCollection`, `Source`, `Revision`, `Entity`, `Artifact`, `Document`, `Relation` |
+| `types.go` | `Collection`, `Source`, `Revision`, `Entity`, `Artifact`, `Document`, `Relation` |
 | `ingest.go` | Capture-manifest ingest: path-traversal rejection, hash verification, dedupe, deterministic revision IDs, `WriteRevision` |
 | `diff.go` | Field-level entity diffing between revisions |
 | `ingest_test.go` / `diff_test.go` | Ingest invariants (traversal, hash mismatch, missing files, dedupe, round trip); diff behavior |
@@ -315,7 +321,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `interface.go` | `CatalogStore` interface; process-global `SetStore`/`Store` (CLI-local) |
+| `interface.go` | `Backend` interface; process-global `SetStore`/`Store` (CLI-local) |
 | `catalog.go` | JSON filesystem adapter |
 | `pg.go` | PostgreSQL adapter: transactional revision inserts, GIN tsvector search, FK-ordered cascade deletes |
 | `migrations.go` | Embedded schema migration |

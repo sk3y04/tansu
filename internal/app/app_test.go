@@ -32,8 +32,6 @@ func TestDownloadLegacyPrintsToStderr(t *testing.T) {
 	}
 }
 
-// TestDownloadRecordsHistory: a completed CLI run must leave a history
-// entry with its URLs, outcome counts, and any error.
 func TestDownloadRecordsHistory(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	started := time.Now()
@@ -66,7 +64,6 @@ func TestDownloadRecordsHistory(t *testing.T) {
 	}
 }
 
-// TestDownloadDryRunSkipsHistory: dry runs must not leave history entries.
 func TestDownloadDryRunSkipsHistory(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	_ = Download(context.Background(), []string{"http://[::1"}, "", dispatcher.Options{DryRun: true})
@@ -79,8 +76,6 @@ func TestDownloadDryRunSkipsHistory(t *testing.T) {
 	}
 }
 
-// TestBatchDownloadRecordsHistoryFromBatchFile: a batch run is recorded with
-// the batch file as title and its URLs as the run's URL list.
 func TestBatchDownloadRecordsHistoryFromBatchFile(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	batch := filepath.Join(t.TempDir(), "urls.txt")

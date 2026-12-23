@@ -15,10 +15,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/watch"
 )
 
-// ---------------------------------------------------------------------------
-// Watches
-// ---------------------------------------------------------------------------
-
 func (m *model) loadWatchesCmd() tea.Cmd {
 	return func() tea.Msg {
 		subs, err := watch.List()
@@ -189,11 +185,10 @@ func (m *model) updateWatchAdd(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			var cmd tea.Cmd
 			f.name, cmd = f.name.Update(msg)
 			return m, cmd
-		} else {
-			var cmd tea.Cmd
-			f.url, cmd = f.url.Update(msg)
-			return m, cmd
 		}
+		var cmd tea.Cmd
+		f.url, cmd = f.url.Update(msg)
+		return m, cmd
 	}
 	return m, nil
 }

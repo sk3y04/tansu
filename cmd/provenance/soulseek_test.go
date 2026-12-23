@@ -11,7 +11,6 @@ import (
 	"testing"
 )
 
-// runSoulseek executes a soulseek subcommand with stdout captured.
 func runSoulseek(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	cmd := soulseekCmd()
@@ -112,8 +111,6 @@ func TestSoulseekSettingsRoundTripKeepsMaskedSecret(t *testing.T) {
 	}
 }
 
-// TestSoulseekHealthStates drives the CLI against a fake slskd for the healthy
-// and unreachable states, and asserts the exit error names the state.
 func TestSoulseekHealthStates(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

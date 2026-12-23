@@ -9,10 +9,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/history"
 )
 
-// ---------------------------------------------------------------------------
-// History
-// ---------------------------------------------------------------------------
-
 func (m *model) loadHistoryCmd() tea.Cmd {
 	return func() tea.Msg {
 		runs, err := history.List()

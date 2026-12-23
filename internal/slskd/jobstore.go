@@ -42,22 +42,22 @@ const (
 type JobStatus string
 
 const (
-	// JobQueued: persisted, enqueue request either in flight or accepted.
+	// JobQueued is persisted when an enqueue request is either in flight or accepted.
 	JobQueued JobStatus = "QUEUED"
-	// JobInProgress: slskd reports at least one transfer still moving or queued.
+	// JobInProgress means slskd reports at least one transfer still moving or queued.
 	JobInProgress JobStatus = "IN_PROGRESS"
-	// JobCompletedPendingImport: bytes are on disk, ingestion has not run yet.
+	// JobCompletedPendingImport means bytes are on disk, ingestion has not run yet.
 	JobCompletedPendingImport JobStatus = "COMPLETED_PENDING_IMPORT"
-	// JobImported: a verified capture exists for every item.
+	// JobImported means a verified capture exists for every item.
 	JobImported JobStatus = "IMPORTED"
-	// JobFailed: every item failed at the transport layer.
+	// JobFailed means every item failed at the transport layer.
 	JobFailed JobStatus = "FAILED"
-	// JobImportFailed: bytes arrived but could not be ingested; staging is kept.
+	// JobImportFailed means bytes arrived but could not be ingested; staging is kept.
 	JobImportFailed JobStatus = "IMPORT_FAILED"
-	// JobInterrupted: slskd no longer knows the job and no bytes are on disk
+	// JobInterrupted means slskd no longer knows the job and no bytes are on disk
 	// (a volatile restart). It can be re-enqueued in one action.
 	JobInterrupted JobStatus = "INTERRUPTED"
-	// JobCancelled: cancelled by the user.
+	// JobCancelled means cancelled by the user.
 	JobCancelled JobStatus = "CANCELLED"
 )
 

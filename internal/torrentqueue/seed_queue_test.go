@@ -1,7 +1,5 @@
 package torrentqueue
 
-// BT-08d.3: managed seeding inside the foreground queue.
-
 import (
 	"context"
 	"net"
@@ -14,6 +12,7 @@ import (
 
 	at "github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
+
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
@@ -54,7 +53,6 @@ func (w *watchedSeed) Close() error {
 	return w.SeedSession.Close()
 }
 
-// seedWatchingAdapter wraps the real adapter and hands back watched sessions.
 type seedWatchingAdapter struct {
 	Adapter
 	addr     chan string
@@ -72,7 +70,6 @@ func (a *seedWatchingAdapter) OpenSeed(entry Entry, req Request) (SeedSession, e
 	return &watchedSeed{SeedSession: sess, addr: a.addr, uploaded: a.uploaded, closed: a.closed}, nil
 }
 
-// peerAddr is a torrent.PeerRemoteAddr for a loopback seed.
 type peerAddr struct {
 	host string
 	port int
@@ -81,7 +78,6 @@ type peerAddr struct {
 func (p peerAddr) Network() string { return "tcp" }
 func (p peerAddr) String() string  { return net.JoinHostPort(p.host, strconv.Itoa(p.port)) }
 
-// leechFrom pulls the whole torrent from one seed and reports its own verdict.
 func leechFrom(t *testing.T, addr string, mi *metainfo.MetaInfo, dir string) (*at.Torrent, *at.Client) {
 	t.Helper()
 	cfg := at.NewDefaultClientConfig()
@@ -295,8 +291,6 @@ func seedMetainfo(t *testing.T, s *loopbackSeeder) *metainfo.MetaInfo {
 	return &cp
 }
 
-// torBytes is what a leecher has read as payload.
-// torComplete reports whether every piece of a torrent is present.
 func torComplete(tor *at.Torrent) bool {
 	for i := 0; i < tor.NumPieces(); i++ {
 		if !tor.Piece(i).State().Complete {
@@ -311,14 +305,12 @@ func torBytes(tor *at.Torrent) int64 {
 	return stats.BytesReadUsefulData.Int64()
 }
 
-// assertLockFree proves the workspace is acquirable again after a seed stopped.
 func assertLockFree(t *testing.T, store *Store, entry Entry) {
 	t.Helper()
 	ws, err := bittorrent.WorkspacePathForJob(store.Root(), entry.JobID)
 	if err != nil {
 		t.Fatalf("workspace path: %v", err)
 	}
-	// The lock file must not be held: a probe acquire must not report ErrLocked.
 	probe, perr := os.OpenFile(filepath.Join(ws, ".provenance", "torrent", "staging.lock"), os.O_RDWR|os.O_CREATE, 0o600)
 	if perr != nil {
 		return // no lock file at all is also free

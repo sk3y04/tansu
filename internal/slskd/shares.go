@@ -37,7 +37,7 @@ const ShareFormat = "provenance/slskd-share+1"
 // into the share root. It is deliberately broad: sharing a private key, a
 // database or an editor config by accident is not recoverable.
 var DefaultDenyPatterns = []string{
-	`(^|/|\\)\.`, // dotfiles and dot-directories
+	`(^|/|\\)\.`,
 	`(?i)\.ini$`,
 	`(?i)thumbs\.db$`,
 	`(?i)\.ds_store$`,

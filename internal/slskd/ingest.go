@@ -1,7 +1,5 @@
 package slskd
 
-// Ingestion: turning a completed slskd download into a provenance capture.
-//
 // slskd has no byte-stream download API, so the only way to read a finished file
 // is the shared volume mount. That means the ingest path is: map the remote
 // destination onto the local mount, enumerate it defensively, verify size and
@@ -411,7 +409,6 @@ func missingItems(job Job, found []LocatedFile) []string {
 	return missing
 }
 
-// tiedSuffix matches the "_{ticks}" rename slskd applies on a collision.
 var tiedSuffix = regexp.MustCompile(`_\d{6,}$`)
 
 func (i *Ingestor) failImport(job Job, cause error) (Job, error) {
@@ -442,7 +439,6 @@ func (i *Ingestor) storeUpdate(job Job, mutate func(*Job)) (Job, error) {
 // AttachStore wires the ingestor to a job store.
 func (i *Ingestor) AttachStore(s *JobStore) { i.store = s }
 
-// uniqueRunPath keeps the chronological run name and adds the job id.
 func uniqueRunPath(root, jobID string) string {
 	base := manifest.RunPath(root)
 	return strings.TrimSuffix(base, ".json") + "-" + jobID + ".json"
@@ -493,7 +489,6 @@ func (i *Ingestor) cleanup(ctx context.Context, job Job, found []LocatedFile) (J
 	return i.storeUpdate(job, func(j *Job) { j.CleanedUp = true })
 }
 
-// soulseekURL is the capture's source URL: one Soulseek peer, one job.
 func soulseekURL(job Job) string {
 	u := url.URL{Scheme: "soulseek", Host: job.Peer, Path: "/" + job.ID}
 	return u.String()
@@ -506,7 +501,6 @@ func soulseekFileURL(job Job, remote string) string {
 	return u.String()
 }
 
-// rawMetadata records the Soulseek provenance of one file.
 func rawMetadata(job Job, it Item) json.RawMessage {
 	payload := map[string]any{
 		"source":            "soulseek",

@@ -200,7 +200,7 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 	root.PersistentFlags().StringVar(&flagConfigPath, "config", "", "Path to a JSON flag-defaults file applied to flags not set on the command line (default: $XDG_CONFIG_HOME/provenance/config.json)")
 
 	// Always make sure yt-dlp + ffmpeg are installed before any subcommand runs.
-	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		// Flag defaults first: they may change the values commands read.
 		warnings, err := applyFlagDefaults(cmd, flagConfigPath)
 		if err != nil {
@@ -223,9 +223,9 @@ search. No runtime dependencies beyond yt-dlp + ffmpeg.`,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-
-	if err := root.ExecuteContext(ctx); err != nil {
+	err := root.ExecuteContext(ctx)
+	cancel()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		if hint := diagnose.Hint(err); hint != "" {
 			fmt.Fprintln(os.Stderr, "hint:", hint)
@@ -485,7 +485,7 @@ func installCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "install",
 		Short: "Install yt-dlp and ffmpeg into the local cache",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			fmt.Println("Installing yt-dlp and ffmpeg...")
 			if err := extractor.EnsureInstalled(ctx); err != nil {
@@ -527,7 +527,7 @@ a required check fails.`,
 // goes through app.Download (CLI grab, watch runs, collection sync) records
 // one entry, so this shows what actually happened on this machine.
 func historyCmd() *cobra.Command {
-	listE := func(cmd *cobra.Command, args []string) error {
+	listE := func(_ *cobra.Command, _ []string) error {
 		runs, err := history.List()
 		if err != nil {
 			return err
@@ -560,7 +560,7 @@ func historyCmd() *cobra.Command {
 		Use:   "show ID",
 		Short: "Show one run's details (ID or unique prefix)",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			run, err := resolveHistoryID(args[0])
 			if err != nil {
 				return err
@@ -615,7 +615,7 @@ func historyCmd() *cobra.Command {
 		Use:   "delete ID",
 		Short: "Delete one run (ID or unique prefix)",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			run, err := resolveHistoryID(args[0])
 			if err != nil {
 				return err
@@ -631,7 +631,7 @@ func historyCmd() *cobra.Command {
 		Use:   "clear",
 		Short: "Delete all recorded runs",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			if !flagHistoryClearYes {
 				runs, err := history.List()
 				if err != nil {
@@ -651,7 +651,6 @@ func historyCmd() *cobra.Command {
 	return cmd
 }
 
-// resolveHistoryID resolves a full or unique-prefix run ID.
 func resolveHistoryID(idOrPrefix string) (history.Run, error) {
 	idOrPrefix = strings.TrimSpace(idOrPrefix)
 	if idOrPrefix == "" {
@@ -679,7 +678,6 @@ func resolveHistoryID(idOrPrefix string) (history.Run, error) {
 	return *match, nil
 }
 
-// historyTitle picks the best one-line label for a run.
 func historyTitle(run history.Run) string {
 	title := strings.TrimSpace(run.Title)
 	if title == "" && len(run.URLs) > 0 {
@@ -691,7 +689,6 @@ func historyTitle(run history.Run) string {
 	return title
 }
 
-// cliHumanBytes renders a byte count for terminal output.
 func cliHumanBytes(n int64) string {
 	const unit = 1024
 	if n < unit {
@@ -710,7 +707,7 @@ func statusCmd() *cobra.Command {
 		Use:   "status SESSION",
 		Short: "Show progress for a saved download session",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			s, err := session.Load(args[0])
 			if err != nil {
 				return err
@@ -781,7 +778,7 @@ func sessionsCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List saved sessions",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			infos, err := session.List()
 			if err != nil {
 				return err
@@ -807,7 +804,7 @@ func sessionsCmd() *cobra.Command {
 		Use:   "export SESSION FILE",
 		Short: "Export a session JSON file",
 		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			s, err := session.Load(args[0])
 			if err != nil {
 				return err
@@ -823,7 +820,7 @@ func sessionsCmd() *cobra.Command {
 		Use:   "clean SESSION",
 		Short: "Delete a saved session",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			return session.Delete(args[0])
 		},
 	})
@@ -831,7 +828,7 @@ func sessionsCmd() *cobra.Command {
 		Use:   "failed SESSION [FILE]",
 		Short: "Print or save failed URLs from a session",
 		Args:  cobra.RangeArgs(1, 2),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			s, err := session.Load(args[0])
 			if err != nil {
 				return err
@@ -860,7 +857,7 @@ func watchCmd() *cobra.Command {
 		Use:   "add NAME URL",
 		Short: "Add or update a watch subscription",
 		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			opts, err := buildOptions(false)
 			if err != nil {
 				return err
@@ -878,7 +875,7 @@ func watchCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List watch subscriptions",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			subs, err := watch.List()
 			if err != nil {
 				return err
@@ -902,7 +899,7 @@ func watchCmd() *cobra.Command {
 		Use:   "remove NAME",
 		Short: "Remove a watch subscription",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			return watch.Remove(args[0])
 		},
 	})
@@ -1004,7 +1001,7 @@ func collectCmd() *cobra.Command {
 		Use:   "add NAME URL",
 		Short: "Add or update a collection source",
 		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			opts, err := buildOptions(false)
 			if err != nil {
 				return err
@@ -1034,7 +1031,7 @@ func collectCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List collection sources",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			cols, err := collection.List()
 			if err != nil {
 				return err
@@ -1064,7 +1061,7 @@ func collectCmd() *cobra.Command {
 		Use:   "show NAME",
 		Short: "Show collection details and last sync result",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := collection.Get(args[0])
 			if err != nil {
 				return err
@@ -1097,7 +1094,7 @@ func collectCmd() *cobra.Command {
 		Use:   "remove NAME",
 		Short: "Remove a collection source",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			return collection.Remove(args[0])
 		},
 	})
@@ -1167,7 +1164,7 @@ func manifestCmd() *cobra.Command {
 		Use:   "show PATH",
 		Short: "Display a capture manifest JSON file",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			data, err := os.ReadFile(args[0])
 			if err != nil {
 				return fmt.Errorf("read manifest: %w", err)
@@ -1185,7 +1182,7 @@ func manifestCmd() *cobra.Command {
 		Use:   "verify DIR",
 		Short: "Verify all files against recorded SHA-256 hashes",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			results, err := manifest.VerifyCaptureDir(args[0])
 			if err != nil {
 				return err
@@ -1196,12 +1193,13 @@ func manifestCmd() *cobra.Command {
 			}
 			ok, fail, missing := 0, 0, 0
 			for _, r := range results {
-				if r.Missing {
+				switch {
+				case r.Missing:
 					fmt.Printf("MISSING  %s\n", r.Path)
 					missing++
-				} else if r.OK {
+				case r.OK:
 					ok++
-				} else {
+				default:
 					fmt.Printf("FAIL     %s\n", r.Path)
 					fmt.Printf("  expected: %s\n", r.Expected)
 					fmt.Printf("  actual:   %s\n", r.Actual)
@@ -1270,7 +1268,7 @@ func archiveCmd() *cobra.Command {
 			"the vault is healthy, so this can gate a backup/restore drill.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			report, err := archive.VerifyVault(flagVaultRoot)
 			if err != nil {
 				return err
@@ -1520,7 +1518,7 @@ func ingestRuns(ctx context.Context, outputDir string, runs []string, src archiv
 	}
 
 	now := time.Now()
-	col := archive.ArchiveCollection{
+	col := archive.Collection{
 		Name:      flagArchiveCollection,
 		VaultRoot: flagVaultRoot,
 		CreatedAt: now,
@@ -1592,7 +1590,7 @@ func vaultCmd() *cobra.Command {
 		Use:   "init",
 		Short: "Initialize the vault and PostgreSQL schema",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			store, err := catalog.NewPgStore(cmd.Context(), os.Getenv("PROVENANCE_DATABASE_URL"))
 			if err != nil {
 				return fmt.Errorf("connect to PostgreSQL: %w\nhint: set PROVENANCE_DATABASE_URL=postgres://user:pass@localhost/dbname", err)
@@ -1744,7 +1742,7 @@ func exportCmd() *cobra.Command {
 			"Each record carries a separate pinned provenance URI for audits; the URI is not\n" +
 			"the citation key and never contains a passage/chunk id.",
 		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			rev, err := archive.ReadRevision(flagVaultRoot, args[0])
 			if err != nil {
 				return err
@@ -1785,16 +1783,16 @@ func diffCmd() *cobra.Command {
 		Use:   "diff ID_A ID_B",
 		Short: "Diff two revisions",
 		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			old, err := archive.ReadRevision(flagVaultRoot, args[0])
 			if err != nil {
 				return fmt.Errorf("read revision A: %w", err)
 			}
-			new, err := archive.ReadRevision(flagVaultRoot, args[1])
+			newer, err := archive.ReadRevision(flagVaultRoot, args[1])
 			if err != nil {
 				return fmt.Errorf("read revision B: %w", err)
 			}
-			diff := archive.DiffRevisions(old, new)
+			diff := archive.DiffRevisions(old, newer)
 			fmt.Printf("Diff %s -> %s\n\n", args[0][:12], args[1][:12])
 			fmt.Printf("Added:    %d\n", len(diff.Added))
 			fmt.Printf("Removed:  %d\n", len(diff.Removed))
@@ -1822,7 +1820,7 @@ func gcCmd() *cobra.Command {
 		Use:   "gc",
 		Short: "Garbage-collect orphaned blobs",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			orphans, err := catalog.GarbageCollect(flagVaultRoot, flagDryRun)
 			if err != nil {
 				return err
@@ -1851,7 +1849,7 @@ func retentionCmd() *cobra.Command {
 		Use:   "prune",
 		Short: "Prune old revisions keeping the last N",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			if flagSearchCollection == "" || flagKeep == 0 {
 				return fmt.Errorf("--collection and --keep are required")
 			}
@@ -1951,7 +1949,7 @@ func tuiCmd() *cobra.Command {
 		Use:   "tui",
 		Short: "Launch the interactive terminal UI",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			return tui.Run(cmd.Context())
 		},
 	}

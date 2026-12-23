@@ -49,7 +49,7 @@ func TestRetryAfterDelay(t *testing.T) {
 func rateLimitServer(t *testing.T, retryAfter string) (*httptest.Server, <-chan struct{}) {
 	t.Helper()
 	hit := make(chan struct{}, 64)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", retryAfter)
 		w.WriteHeader(http.StatusTooManyRequests)
 		fmt.Fprint(w, `{"error":"rate limited"}`)
@@ -92,7 +92,7 @@ func TestRateLimitBackoffHonorsCancellation(t *testing.T) {
 				rdAPIBase = u
 				t.Cleanup(func() { rdAPIBase = old })
 			},
-			call: func(ctx context.Context, d *Deps, u string) error {
+			call: func(ctx context.Context, d *Deps, _ string) error {
 				_, _, err := fetchRdPage(ctx, d, "", RdTarget{Name: "test", IsSubreddit: true}, "", nil)
 				return err
 			},
@@ -112,7 +112,7 @@ func TestRateLimitBackoffHonorsCancellation(t *testing.T) {
 				twAPIBase = u
 				t.Cleanup(func() { twAPIBase = old })
 			},
-			call: func(ctx context.Context, d *Deps, u string) error {
+			call: func(ctx context.Context, d *Deps, _ string) error {
 				_, err := fetchTwTweetByRestID(ctx, d, "", "csrf", "1234567890123456789", nil)
 				return err
 			},
@@ -125,7 +125,7 @@ func TestRateLimitBackoffHonorsCancellation(t *testing.T) {
 				twSearchAPIBase = u
 				t.Cleanup(func() { twSearchAPIBase = old })
 			},
-			call: func(ctx context.Context, d *Deps, u string) error {
+			call: func(ctx context.Context, d *Deps, _ string) error {
 				_, _, err := fetchTwSearchPage(ctx, d, "", "csrf", "#golang", "", nil)
 				return err
 			},
@@ -163,10 +163,9 @@ func TestRateLimitBackoffHonorsCancellation(t *testing.T) {
 	}
 }
 
-// TestServerErrorBackoffHonorsCancellation covers the 5xx retry sleep seam.
 func TestServerErrorBackoffHonorsCancellation(t *testing.T) {
 	hit := make(chan struct{}, 64)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprint(w, `{"error":"boom"}`)
 		select {
@@ -198,8 +197,6 @@ func TestServerErrorBackoffHonorsCancellation(t *testing.T) {
 	}
 }
 
-// TestRateLimitCapEmitsWarning proves an over-cap Retry-After is clipped to the
-// documented maximum and surfaced as a stable retry_after_capped warning.
 func TestRateLimitCapEmitsWarning(t *testing.T) {
 	srv, _ := rateLimitServer(t, "999999")
 
@@ -256,7 +253,7 @@ func TestRateLimitCapEmitsWarning(t *testing.T) {
 // stable status fact — never the platform response body — when a sink is set.
 func TestResponseEventsCarryStableFacts(t *testing.T) {
 	const canary = "CANARYBODYSECRET auth_token=CANARYTOKEN"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		fmt.Fprintf(w, `{"errors":[{"message":%q}]}`, canary)
 	}))

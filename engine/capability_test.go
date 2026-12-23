@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestCapabilitiesIsSideEffectFree proves a health/capability check cannot
-// install a tool: the probe only resolves names.
 func TestCapabilitiesIsSideEffectFree(t *testing.T) {
 	e, err := New(Config{WorkDir: t.TempDir()})
 	if err != nil {

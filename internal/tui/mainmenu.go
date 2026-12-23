@@ -22,10 +22,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/session"
 )
 
-// ---------------------------------------------------------------------------
-// Main menu
-// ---------------------------------------------------------------------------
-
 var mainItems = []string{
 	"New grab",
 	"Scan & pick",
@@ -312,12 +308,12 @@ func (m *model) archiveImportDocsCmd() tea.Cmd {
 	m.archiveRunning = true
 	m.archiveResult = nil
 	return func() tea.Msg {
-		var max int
+		var maxResults int
 		if maxPages != "" {
-			_, err := fmt.Sscanf(maxPages, "%d", &max)
+			_, err := fmt.Sscanf(maxPages, "%d", &maxResults)
 			_ = err
 		}
-		revID, entities, err := archiveImportDocsFromModel(m, coll, url, scope, max)
+		revID, entities, err := archiveImportDocsFromModel(m, coll, url, scope, maxResults)
 		return archiveDoneMsg{revID: revID, entities: entities, err: err}
 	}
 }
@@ -350,12 +346,12 @@ func (m *model) archiveImportWebCmd() tea.Cmd {
 	m.archiveRunning = true
 	m.archiveResult = nil
 	return func() tea.Msg {
-		var max int
+		var maxResults int
 		if maxPages != "" {
-			_, err := fmt.Sscanf(maxPages, "%d", &max)
+			_, err := fmt.Sscanf(maxPages, "%d", &maxResults)
 			_ = err
 		}
-		revID, entities, err := archiveImportWebFromModel(m, coll, url, scope, max, m.archiveImportWebScreenshot, chromePath)
+		revID, entities, err := archiveImportWebFromModel(m, coll, url, scope, maxResults, m.archiveImportWebScreenshot, chromePath)
 		return archiveDoneMsg{revID: revID, entities: entities, err: err}
 	}
 }
@@ -410,11 +406,12 @@ func (m *model) manifestVerifyCmd() tea.Cmd {
 		}
 		ok, fail, missing := 0, 0, 0
 		for _, r := range results {
-			if r.Missing {
+			switch {
+			case r.Missing:
 				missing++
-			} else if r.OK {
+			case r.OK:
 				ok++
-			} else {
+			default:
 				fail++
 			}
 		}

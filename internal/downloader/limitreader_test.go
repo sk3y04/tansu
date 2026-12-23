@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// TestLimitReaderHonorsCancellation proves a canceled download aborts during
-// the speed-limit wait instead of sleeping it out.
 func TestLimitReaderHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -34,7 +32,6 @@ func TestLimitReaderHonorsCancellation(t *testing.T) {
 	}
 }
 
-// TestLimitReaderStillThrottles proves the rate limiting itself is unchanged.
 func TestLimitReaderStillThrottles(t *testing.T) {
 	data := bytes.Repeat([]byte("x"), 4096)
 	r := newLimitReader(context.Background(), bytes.NewReader(data), 200) // 200 B/s

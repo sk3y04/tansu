@@ -55,7 +55,7 @@ func TestClassifyNativeError(t *testing.T) {
 		{"post not found", errors.New("twitter: post not found: 123"), engineerr.Permanent},
 		{"instagram 404", errors.New("instagram status 404"), engineerr.Permanent},
 		{"not a reddit url", errors.New("not a reddit url: https://example.com"), engineerr.Validation},
-		{"invalid shortcode", errors.New("invalid instagram shortcode: !!"), engineerr.Validation},
+		{"invalid shortcode", errors.New("invalid instagram shortcode: bad"), engineerr.Validation},
 		{"unknown stays uncategorized", errors.New("album page listed no files (structure may have changed): x"), ""},
 	}
 	for _, tc := range cases {

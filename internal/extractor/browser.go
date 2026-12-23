@@ -24,7 +24,6 @@ type BrowserOptions struct {
 	ChromePath  string
 }
 
-// mediaURLPatterns are substrings that indicate the response is a media stream.
 var mediaURLPatterns = []string{
 	".m3u8", ".mpd", ".mp4", ".mkv",
 	"/hls/", "/dash/", "/stream/", "/video/",
@@ -53,6 +52,8 @@ var chromeCandidates = []string{
 	"microsoft-edge",
 }
 
+// FindChromeExecutable returns the path to a Chrome-compatible browser, or an
+// empty string when none is available.
 func FindChromeExecutable() string {
 	if p := os.Getenv("CHROME_PATH"); p != "" {
 		return p
@@ -290,7 +291,7 @@ type ResolvedTarget struct {
 }
 
 // SniffOrFallback runs the sniffer and packages the result.
-func SniffOrFallback(ctx context.Context, d *Deps, pageURL, cookiesFile, chromePath string) (ResolvedTarget, error) {
+func SniffOrFallback(ctx context.Context, _ *Deps, pageURL, cookiesFile, chromePath string) (ResolvedTarget, error) {
 	media, err := SniffMediaURL(ctx, pageURL, BrowserOptions{
 		CookiesFile: cookiesFile,
 		Timeout:     30 * time.Second,
@@ -391,7 +392,7 @@ func ScrapeVideoLinks(ctx context.Context, pageURL, cookiesFile string, timeout 
 		if !match {
 			continue
 		}
-		// Strip fragments / tracking query params for dedup.
+		// Strip the fragment for dedup.
 		hu.Fragment = ""
 		clean := hu.String()
 		if _, ok := seen[clean]; ok {
@@ -416,7 +417,7 @@ func ScrapeVideoLinks(ctx context.Context, pageURL, cookiesFile string, timeout 
 // A single browser instance is reused for the whole crawl. `perPageTimeout`
 // bounds how long we wait for each page transition. `maxPages` is a hard cap
 // on the number of distinct pages visited.
-func ScrapePlaylistVideoLinks(ctx context.Context, d *Deps, pageURL, cookiesFile, chromePath string, perPageTimeout time.Duration, maxPages int) ([]string, error) {
+func ScrapePlaylistVideoLinks(ctx context.Context, _ *Deps, pageURL, cookiesFile, chromePath string, perPageTimeout time.Duration, maxPages int) ([]string, error) {
 	if perPageTimeout == 0 {
 		perPageTimeout = 30 * time.Second
 	}
@@ -481,10 +482,6 @@ func ScrapePlaylistVideoLinks(ctx context.Context, d *Deps, pageURL, cookiesFile
 	seenVideos := map[string]bool{}
 	var allVideos []string
 
-	// Helpers ---------------------------------------------------------------
-
-	// scrapeVideoHrefs returns the set of href values on the current page that
-	// look like individual video pages on the same host.
 	scrapeVideoHrefs := func() ([]string, error) {
 		hrefs, err := runChromedpWithTimeout(ctx, browserCtx, perPageTimeout, "scrape hrefs",
 			chromedp.Evaluate[[]string](`Array.from(document.querySelectorAll('a[href]')).map(a => a.href)`),
@@ -588,8 +585,6 @@ func ScrapePlaylistVideoLinks(ctx context.Context, d *Deps, pageURL, cookiesFile
 		)
 	}
 
-	// waitForChange polls the page fingerprint until it differs from `prev`
-	// or the timeout fires. Returns the new fingerprint.
 	waitForChange := func(prev string) (string, error) {
 		deadline := time.Now().Add(perPageTimeout)
 		for time.Now().Before(deadline) {
@@ -609,15 +604,12 @@ func ScrapePlaylistVideoLinks(ctx context.Context, d *Deps, pageURL, cookiesFile
 		return "", fmt.Errorf("timed out waiting for next page to load")
 	}
 
-	// Crawl loop -----------------------------------------------------------
-
 	pageNum := 0
 	prevFingerprint := ""
 
 	for pageNum < maxPages {
 		pageNum++
 
-		// Harvest video links from the current page.
 		hrefs, err := scrapeVideoHrefs()
 		if err != nil {
 			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("page %d scrape failed", pageNum), "[provenance] page %d scrape failed: %v\n", pageNum, err)
@@ -639,17 +631,14 @@ func ScrapePlaylistVideoLinks(ctx context.Context, d *Deps, pageURL, cookiesFile
 		}
 		narrateOut(ctx, kindInfo, reasonInfo, "", "", "[provenance]   page %d: +%d videos (total: %d)\n", pageNum, newVideos, len(allVideos))
 
-		// Try to advance to the next page.
 		clicked, err := clickNext()
 		if err != nil {
 			narratef(ctx, kindInfo, reasonInfo, "", "click next failed", "[provenance] click next failed: %v\n", err)
 			break
 		}
 		if !clicked {
-			// No next button → we're done.
 			break
 		}
-		// Wait for the DOM/URL to actually change.
 		newFp, err := waitForChange(fp)
 		if err != nil {
 			narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("stopping at page %d", pageNum), "[provenance] %v (stopping at page %d)\n", err, pageNum)
@@ -668,7 +657,6 @@ func ScrapePlaylistVideoLinks(ctx context.Context, d *Deps, pageURL, cookiesFile
 	return allVideos, nil
 }
 
-// matchesAny returns true if `s` contains any of the given substrings.
 func matchesAny(s string, subs []string) bool {
 	for _, p := range subs {
 		if strings.Contains(s, p) {
@@ -678,10 +666,6 @@ func matchesAny(s string, subs []string) bool {
 	return false
 }
 
-// runChromedpWithTimeout runs the given chromedp actions with a per-call wall
-// clock timeout by deriving a child context from chromeCtx. chromedp.Run
-// respects context cancellation, so when the timeout fires chromedp stops
-// cleanly without leaking goroutines or browser targets.
 func runChromedpWithTimeout[T any](parent context.Context, chromeCtx context.Context, timeout time.Duration, label string, action chromedp.Action[T]) (T, error) {
 	var zero T
 	if timeout <= 0 {

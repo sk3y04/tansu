@@ -22,8 +22,10 @@ import (
 
 var storeMu sync.Mutex
 
+// DefaultLimit is the number of runs kept when no explicit limit is given.
 const DefaultLimit = 25
 
+// File records the outcome of downloading one file in a run.
 type File struct {
 	URL     string `json:"url,omitempty"`
 	Path    string `json:"path"`
@@ -32,6 +34,7 @@ type File struct {
 	Error   string `json:"error,omitempty"`
 }
 
+// Run is the persisted record of one completed download run.
 type Run struct {
 	ID          string        `json:"id"`
 	Title       string        `json:"title"`
@@ -48,10 +51,12 @@ type Run struct {
 	Error       string        `json:"error,omitempty"`
 }
 
+// Store is the on-disk history document.
 type Store struct {
 	Runs []Run `json:"runs"`
 }
 
+// List returns all recorded runs, newest first.
 func List() ([]Run, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -69,10 +74,13 @@ func List() ([]Run, error) {
 	return out, nil
 }
 
+// Add records run using DefaultLimit and returns the normalized run.
 func Add(run Run) (Run, error) {
 	return AddWithLimit(run, DefaultLimit)
 }
 
+// AddWithLimit records run, keeping at most limit runs, and returns the
+// normalized run. A non-positive limit uses DefaultLimit.
 func AddWithLimit(run Run, limit int) (Run, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -96,7 +104,8 @@ func AddWithLimit(run Run, limit int) (Run, error) {
 			filtered = append(filtered, existing)
 		}
 	}
-	s.Runs = append(filtered, run)
+	filtered = append(filtered, run)
+	s.Runs = filtered
 	sortRuns(s.Runs)
 	if len(s.Runs) > limit {
 		s.Runs = s.Runs[:limit]
@@ -104,6 +113,7 @@ func AddWithLimit(run Run, limit int) (Run, error) {
 	return run, save(s)
 }
 
+// Get returns the run with the given ID, or os.ErrNotExist when none matches.
 func Get(id string) (Run, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -128,6 +138,7 @@ func Get(id string) (Run, error) {
 	return Run{}, os.ErrNotExist
 }
 
+// Delete removes the run with the given ID.
 func Delete(id string) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -154,6 +165,7 @@ func Delete(id string) error {
 	return save(s)
 }
 
+// Clear removes the persisted history file.
 func Clear() error {
 	storeMu.Lock()
 	defer storeMu.Unlock()

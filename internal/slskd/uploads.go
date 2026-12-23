@@ -1,7 +1,5 @@
 package slskd
 
-// Upload visibility: what peers are pulling from this instance.
-
 import (
 	"context"
 	"sort"

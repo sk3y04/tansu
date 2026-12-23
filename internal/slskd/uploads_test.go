@@ -28,7 +28,6 @@ func TestUploadsDedupeQueuedLocally(t *testing.T) {
 	if len(out) != 4 {
 		t.Fatalf("%d uploads after dedupe, want 4: %+v", len(out), out)
 	}
-	// The earliest of the duplicate pair survives.
 	for _, tr := range out {
 		if tr.ID == "a2" {
 			t.Fatal("the later duplicate was kept instead of the earlier one")

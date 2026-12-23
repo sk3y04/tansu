@@ -38,7 +38,6 @@ func TestFacadeDownloadWritesCLIHistoryByDefault(t *testing.T) {
 	}
 }
 
-// TestFacadeDisableHistoryLeavesHistoryFileUntouched is the Phase 1 adapter gate.
 // An embedded caller (the desktop shell, the headless agent) performs a real
 // download on the CLI user's behalf, so it must not append to that user's
 // history file.

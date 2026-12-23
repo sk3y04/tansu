@@ -92,9 +92,6 @@ func TestRemove(t *testing.T) {
 	}
 }
 
-// TestPutConcurrentSameContent proves parallel Puts of identical content never
-// corrupt the blob or each other's in-progress temp files, and leave no temp
-// files behind.
 func TestPutConcurrentSameContent(t *testing.T) {
 	root := t.TempDir()
 	s := New(root)
@@ -142,15 +139,13 @@ func TestPutConcurrentSameContent(t *testing.T) {
 		t.Fatalf("blob content corrupted: %q, err %v", got, err)
 	}
 
-	// No temp files may survive the concurrent puts.
 	leftovers, err := filepath.Glob(filepath.Join(root, "blobs", "sha256", "*", "*.tmp-*"))
 	if err != nil || len(leftovers) != 0 {
 		t.Fatalf("temp files left behind: %v (err %v)", leftovers, err)
 	}
 }
 
-// TestListSkipsNonBlobEntries proves List (and therefore GC) ignores temp
-// files and stray entries instead of treating them as orphan blobs.
+// List feeds GC, so stray entries must not look like orphan blobs.
 func TestListSkipsNonBlobEntries(t *testing.T) {
 	root := t.TempDir()
 	s := New(root)

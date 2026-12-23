@@ -4,6 +4,7 @@ package config
 
 import "github.com/sk3y04/provenance-engine/internal/manifest"
 
+// Config is the serializable download configuration shared across packages.
 type Config struct {
 	OutputDir          string                 `json:"output_dir"`
 	CookiesFile        string                 `json:"cookies_file,omitempty"`
@@ -46,6 +47,7 @@ type Config struct {
 	OnSuccess string `json:"on_success,omitempty"`
 }
 
+// CaptureOptionsFromConfig projects Config onto the capture manifest options.
 func CaptureOptionsFromConfig(cfg Config) manifest.CaptureOptions {
 	return manifest.CaptureOptions{
 		OutputDir:          cfg.OutputDir,

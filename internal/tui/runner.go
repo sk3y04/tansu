@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 	"github.com/gen2brain/beeep"
+
 	"github.com/sk3y04/provenance-engine/internal/app"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
 	"github.com/sk3y04/provenance-engine/internal/event"
@@ -16,10 +17,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/render"
 	"github.com/sk3y04/provenance-engine/internal/session"
 )
-
-// ---------------------------------------------------------------------------
-// Runner: live download view
-// ---------------------------------------------------------------------------
 
 func (m *model) updateRunner(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
@@ -33,8 +30,6 @@ func (m *model) updateRunner(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// startRunner sets up the runner view and kicks off the download in a
-// goroutine that streams events back to the TUI.
 func (m *model) startRunner(title string, urls []string, opts dispatcher.Options, sess *session.Session) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.view = viewRunner
@@ -79,9 +74,6 @@ func (m *model) startRunner(title string, urls []string, opts dispatcher.Options
 	return tickEvery(time.Second)
 }
 
-// sampleThroughput updates speedBps based on bytes written across all
-// in-flight + recently completed files since the previous tick.
-// It also computes per-file speeds stored in fileProgress.fileSpeedBps.
 func (m *model) sampleThroughput() {
 	var total int64
 	for _, fp := range m.runner.files {
@@ -106,7 +98,6 @@ func (m *model) sampleThroughput() {
 	m.runner.lastSampleAt = now
 	m.runner.lastSampleBytes = total
 
-	// Per-file speed calculation.
 	for _, fp := range m.runner.files {
 		if fp == nil || fp.done {
 			continue
@@ -317,7 +308,6 @@ func newTeaSink(prog *tea.Program) *teaSink {
 
 func (s *teaSink) Emit(ctx context.Context, e event.Event) { s.r.Emit(ctx, e) }
 
-// lineWriter forwards each written line to the TUI as a runner log line.
 type lineWriter struct{ prog *tea.Program }
 
 func (w lineWriter) Write(p []byte) (int, error) {

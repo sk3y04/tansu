@@ -1,8 +1,5 @@
 package archive
 
-// The vault backup: content fidelity, the manifest a restore reads, the
-// self-containment guard and atomic publication.
-
 import (
 	"archive/tar"
 	"bytes"
@@ -76,7 +73,6 @@ func TestBackupVaultRoundTrip(t *testing.T) {
 		t.Errorf("source name = %q", manifest.SourceName)
 	}
 
-	// Content fidelity: every regular file must come back byte-identical.
 	f, err := os.Open(dest)
 	if err != nil {
 		t.Fatal(err)

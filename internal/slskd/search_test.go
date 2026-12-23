@@ -34,8 +34,8 @@ func (s *searchServer) handler() http.Handler {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/api/v0/searches"):
 			cur := atomic.AddInt32(&s.concurrent, 1)
 			for {
-				max := atomic.LoadInt32(&s.maxConcurrent)
-				if cur <= max || atomic.CompareAndSwapInt32(&s.maxConcurrent, max, cur) {
+				currentMax := atomic.LoadInt32(&s.maxConcurrent)
+				if cur <= currentMax || atomic.CompareAndSwapInt32(&s.maxConcurrent, currentMax, cur) {
 					break
 				}
 			}

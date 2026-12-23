@@ -84,7 +84,6 @@ func TestEnqueuePartialBatchSettlesInsteadOfStalling(t *testing.T) {
 		t.Fatalf("job reason = %q, want the refused file named", res.Job.FailureReason)
 	}
 
-	// A later poll must not resurrect it.
 	ts.mu.Lock()
 	ts.transfers = []Transfer{{
 		ID: "t-ok", BatchID: res.Job.BatchID, Username: "peer1",
@@ -355,7 +354,7 @@ func TestQueuePositionThrottleOnlyAfterSuccess(t *testing.T) {
 // Swagger says the position endpoint returns a Transfer, so the place arrives in
 // placeInQueue; decoding a "position" field would succeed and always read zero.
 func TestQueuePositionUsesTheTransferShape(t *testing.T) {
-	withPlace := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	withPlace := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"id": "t1", "placeInQueue": 12, "state": "Queued, Remotely"})
 	}))
 	defer withPlace.Close()
@@ -372,7 +371,7 @@ func TestQueuePositionUsesTheTransferShape(t *testing.T) {
 	}
 
 	// A peer that has not answered yet must not read as position zero.
-	noPlace := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	noPlace := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"id": "t1", "state": "Queued, Remotely"})
 	}))
 	defer noPlace.Close()

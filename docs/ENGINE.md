@@ -1,24 +1,31 @@
 # Engine API
 
-`github.com/sk3y04/provenance-engine/engine` is the stable, importable facade
-over the provenance engine. It exists so a server-side worker (or any Go
-program) can resolve and download supported public sources **in-process**
-without invoking the CLI, initializing the TUI, or touching a terminal.
+[`github.com/sk3y04/provenance-engine/engine`](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine)
+is the stable, importable facade over the provenance engine. It exists so a
+server-side worker (or any Go program) can resolve and download supported public
+sources **in-process** without invoking the CLI, initializing the TUI, or
+touching a terminal.
 
 The CLI and TUI are adapters over the same internals. The facade wraps
 `internal/*`; it does not copy extractors.
 
 ## Scope
 
-The first release exposes exactly two operations:
+The facade exposes these surfaces:
 
-| Operation | Purpose |
-|-----------|---------|
-| `Engine.Resolve` | Discover a supported public source and its items without downloading. |
-| `Engine.Download` | Resolve as needed, write artifacts under `Config.WorkDir`, and report typed metadata. |
+| Surface | Entry points | Purpose |
+|-----------|--------------|---------|
+| Core download | `Engine.Resolve`, `Engine.Download` | Discover a source and write artifacts under `Config.WorkDir`. |
+| Torrent | `InspectTorrent`, `FetchTorrent` | Inspect metadata or fetch explicitly selected files. |
+| Vault | `VaultBrowse`, `VaultSearch` | Read collections, revisions, and capture manifests from disk. |
+| Encode | `EncodeCapabilities`, `Encode` | Probe AV1 backends and transcode local video files. |
+| Soulseek | `CheckSoulseek`, `SoulseekSearch`, `SoulseekEnqueue`, `SoulseekJobs`, `SoulseekCancel`, `SoulseekPoll`, `SoulseekIngest`, `LoadSoulseekProfile`, `DefaultSoulseekProfilePath` | Talk to an external `slskd` instance and manage durable jobs. |
+| Subscriptions | `Collections`, `Watches` | Read configured collection/watch summaries. |
 
-Archive, vault, collection, encode, and import functionality remain CLI-local
-until a private consumer needs them.
+They follow the same rules: facade-owned DTOs, typed errors, no `internal/*`
+types in signatures, and no terminal requirement. Import, archive mutation,
+and watch/collection editing remain CLI-local until a private consumer needs
+them.
 
 ## CLI consumption
 
@@ -62,24 +69,38 @@ if err != nil {
 }
 ```
 
+Runnable compile-only examples are in [`engine/example_test.go`](../engine/example_test.go)
+and on the package documentation page.
+
 ## Configuration
 
-`New` validates `Config` and applies safe defaults; `WorkDir` is required.
-Defaults: `Quality` `"best"`, `Concurrency` `4`, `MaxItems` `1000`. `MaxItems`
-is the hard upper bound applied to a request's `Limit`, so a hosted caller
-always gets bounded work even if a client sends an unbounded request.
-`ProxyURL`, when set, must be an absolute `scheme://host[:port]` URL, and
-`RetryAttempts` must not be negative; a zero retry budget keeps the product
-default (three attempts for transient failures).
+`New` validates `Config` and applies defaults; `WorkDir` is required. Defaults:
+`Quality` `"best"`, `Concurrency` `4`, `MaxItems` `1000`. `MaxItems` is the hard
+upper bound applied to a request's `Limit`, so a hosted caller always gets
+bounded work even if a client sends an unbounded request.
+
+`Config` covers the supported facade options: `CookiesFile`,
+`CookiesFromBrowser`, `Quality`, `AudioOnly`, `Concurrency`, `SpeedLimit`,
+`MaxItems`, `Timeout`, `NoArchive`, `OutputLayout`, `ChromePath`, `ProxyURL`,
+`WriteSubs`, `SubLangs`, `RetryAttempts`, `OnSuccess`, `AutoInstall`,
+`IsolatedWorkspace`, and `DisableHistory`. `ProxyURL`, when set, must be an
+absolute `scheme://host[:port]` URL, routes downloads through that proxy, and
+lifts private-network guards because an explicit proxy is operator intent.
+`RetryAttempts` must not be negative; zero keeps the product default (three
+attempts for transient failures), one disables retrying. Setting `OnSuccess`
+runs a shell command after a successful operation with `PROVENANCE_URL`,
+`PROVENANCE_OUTPUT_DIR`, and `PROVENANCE_SITE` in the environment.
 
 The facade deliberately does **not** expose raw yt-dlp arguments, output
-templates, proxy addresses, browser executable paths, or arbitrary headers.
+templates, or arbitrary headers.
 
 `AutoInstall` is false by default: a hosted operation must not mutate the
 filesystem, so a missing tool is reported as an `external_tool` failure. The CLI
 sets it to preserve its historical behavior. `IsolatedWorkspace` gives each
 operation its own subdirectory under `WorkDir`; a long-lived agent or worker
-sharing one work directory should set it.
+sharing one work directory should set it. `DisableHistory` suppresses the CLI
+history entry an embedded caller would otherwise append to the user's history
+file.
 
 ## Lifecycle and concurrency
 
@@ -166,5 +187,10 @@ filesystem, so a health check has no side effects. Auto-install happens only whe
 
 ```bash
 go doc github.com/sk3y04/provenance-engine/engine
+make check            # formatting, vet, lint, and race tests
 make engine-example   # compiles a standalone external-consumer module
 ```
+
+The generated reference is published at
+<https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine>; pkg.go.dev
+updates after a tagged release is pushed.

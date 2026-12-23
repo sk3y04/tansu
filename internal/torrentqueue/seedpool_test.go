@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// poolSession is a seed whose Close signals and then blocks.
 type poolSession struct {
 	serveEntered chan struct{}
 	closeEntered chan struct{}
@@ -86,7 +85,6 @@ func TestSeedPoolJoinsClosingAttempt(t *testing.T) {
 		t.Fatal("the pool never dispatched the seed")
 	}
 
-	// Ask it to stop: Serve returns, Close blocks.
 	if _, serr := store.SetSeedIntent(entry.ID, false); serr != nil {
 		t.Fatalf("unseed: %v", serr)
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
+// IngestOptions configures how a capture manifest is archived into a vault.
 type IngestOptions struct {
 	VaultRoot      string
 	CollectionName string
@@ -33,6 +34,8 @@ type IngestOptions struct {
 	CaptureDir string
 }
 
+// IngestCaptureManifest verifies and stores the files named by a capture
+// manifest, returning the committed content-addressed revision.
 func IngestCaptureManifest(bs *blobstore.Store, opts IngestOptions, cm *manifest.CaptureManifest) (*Revision, error) {
 	outputDir, err := resolveCaptureDir(opts, cm)
 	if err != nil {
@@ -218,6 +221,7 @@ func WriteRevision(vaultRoot string, rev *Revision) error {
 	return nil
 }
 
+// ReadRevision loads a committed revision manifest by ID.
 func ReadRevision(vaultRoot, id string) (*Revision, error) {
 	if !validRevisionID(id) {
 		return nil, fmt.Errorf("invalid revision id %q", id)
@@ -309,7 +313,7 @@ func writeJSONLines(path string, items interface{}) error {
 // count. Returning only the last id (as this once did) loses revisions: one output
 // directory can hold several runs, and a caller that wants to cite or verify what
 // was archived needs all of them.
-func IngestFromOutput(ctx context.Context, outputDir string, opts IngestOptions) ([]string, int, error) {
+func IngestFromOutput(_ context.Context, outputDir string, opts IngestOptions) ([]string, int, error) {
 	bs := blobstore.New(opts.VaultRoot)
 	// Every manifest here was found under outputDir, so that directory — not the
 	// manifest's own claim — decides where item paths resolve.

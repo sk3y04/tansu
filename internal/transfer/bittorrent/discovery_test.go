@@ -366,12 +366,12 @@ func TestDirectIgnoresMagnetPeerAddresses(t *testing.T) {
 	})
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := viaFlag.Fetch(ctx2, magnet, []string{"fixture/a.bin"})
+	captured, err := viaFlag.Fetch(ctx2, magnet, []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("Fetch with --peer: %v", err)
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].Path != "fixture/a.bin" {
-		t.Fatalf("captured %+v, want one fixture/a.bin asset", cap.Assets)
+	if len(captured.Assets) != 1 || captured.Assets[0].Path != "fixture/a.bin" {
+		t.Fatalf("captured %+v, want one fixture/a.bin asset", captured.Assets)
 	}
 }
 
@@ -540,7 +540,6 @@ func TestDirectFetchNeverUsesWebseed(t *testing.T) {
 	}
 }
 
-// mustIdentity derives the typed identity of a metainfo.
 func mustIdentity(t *testing.T, mi *metainfo.MetaInfo) Identity {
 	t.Helper()
 	id, err := IdentityFromMetaInfo(mi)
@@ -780,7 +779,6 @@ func discSession(t *testing.T, cfg Config) *Session {
 	return sess
 }
 
-// listenerIP extracts the IP of a listener address, or nil.
 func listenerIP(addr net.Addr) net.IP {
 	switch a := addr.(type) {
 	case *net.TCPAddr:
@@ -803,7 +801,6 @@ func listenerAddrs(c *at.Client) []string {
 	return out
 }
 
-// jobFiles lists the job records in a staging root.
 func jobFiles(t *testing.T, staging string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(staging, filepath.FromSlash(torrentStateDir)))
@@ -819,7 +816,6 @@ func jobFiles(t *testing.T, staging string) []string {
 	return out
 }
 
-// corruptAt flips one byte of a file at the given offset.
 func corruptAt(t *testing.T, path string, offset int64) {
 	t.Helper()
 	f, err := os.OpenFile(path, os.O_RDWR, 0)

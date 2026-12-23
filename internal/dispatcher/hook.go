@@ -20,9 +20,8 @@ import (
 // hookTimeout bounds one hook invocation. A variable so tests can compress it.
 var hookTimeout = 60 * time.Second
 
-// runHookCommand executes a shell command string with the process environment
-// plus the run's variables, bounded by hookTimeout. The shell is sh on unix and
-// cmd on windows, mirroring what operators type into their own terminal.
+// The shell is sh on unix and cmd on windows, mirroring what operators type
+// into their own terminal.
 func runHookCommand(ctx context.Context, command string, env ...string) ([]byte, error) {
 	var name string
 	var args []string
@@ -47,7 +46,6 @@ func runHookCommand(ctx context.Context, command string, env ...string) ([]byte,
 	return out, err
 }
 
-// runSuccessHook runs the operator's on-success command for one dispatched URL.
 // Failure is narrated as a warning; the download's outcome is already decided,
 // and a successful hook stays quiet unless it wrote something.
 func runSuccessHook(ctx context.Context, rawURL string, opts Options, site Site) {

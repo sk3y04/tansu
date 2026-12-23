@@ -37,7 +37,6 @@ func TestEncodeRejectsBadInputBeforeProbingFFmpeg(t *testing.T) {
 	}
 }
 
-// TestEncodeRejectsBadOptionsBeforeProbingFFmpeg covers the option vocabulary.
 func TestEncodeRejectsBadOptionsBeforeProbingFFmpeg(t *testing.T) {
 	dir := t.TempDir()
 	cases := []struct {
@@ -69,8 +68,6 @@ func TestEncodeRejectsBadOptionsBeforeProbingFFmpeg(t *testing.T) {
 	}
 }
 
-// TestNormalizeEncodeDevicesAcceptsRealDevices pins the device grammar: render
-// nodes and bare GPU indices pass, everything else is refused.
 func TestNormalizeEncodeDevicesAcceptsRealDevices(t *testing.T) {
 	got, err := normalizeEncodeDevices([]string{"/dev/dri/renderD128", " 0 ", "/dev/dri/card0"})
 	if err != nil {
@@ -87,22 +84,25 @@ func TestNormalizeEncodeDevicesAcceptsRealDevices(t *testing.T) {
 	}
 }
 
-// TestNormalizeEncodeEncoder maps the CLI vocabulary and refuses the rest.
 func TestNormalizeEncodeEncoder(t *testing.T) {
-	for in, want := range map[string]string{
-		"":          "auto",
-		"auto":      "auto",
-		"QSV":       "qsv",
-		"av1_qsv":   "av1_qsv",
-		"nvenc":     "nvenc",
-		" av1_amf ": "av1_amf",
-	} {
-		got, err := normalizeEncodeEncoder(in)
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", "auto"},
+		{"auto", "auto"},
+		{"QSV", "qsv"},
+		{"av1_qsv", "av1_qsv"},
+		{"nvenc", "nvenc"},
+		{" av1_amf ", "av1_amf"},
+	}
+	for _, tc := range cases {
+		got, err := normalizeEncodeEncoder(tc.in)
 		if err != nil {
-			t.Fatalf("%q: %v", in, err)
+			t.Fatalf("%q: %v", tc.in, err)
 		}
-		if got != want {
-			t.Fatalf("normalizeEncodeEncoder(%q) = %q, want %q", in, got, want)
+		if got != tc.want {
+			t.Fatalf("normalizeEncodeEncoder(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 	if _, err := normalizeEncodeEncoder("hevc"); !errors.Is(err, ErrEncodeOptions) {
@@ -110,8 +110,6 @@ func TestNormalizeEncodeEncoder(t *testing.T) {
 	}
 }
 
-// TestNormalizeEncodeExtensionsStripsDots proves the filter accepts "mp4" and
-// ".MP4" alike and normalizes to lowercase.
 func TestNormalizeEncodeExtensionsStripsDots(t *testing.T) {
 	got, err := normalizeEncodeExtensions([]string{"MP4", ".mkv", " webm "})
 	if err != nil {

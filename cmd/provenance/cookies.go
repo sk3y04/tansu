@@ -1,8 +1,7 @@
 package main
 
-// cookies inspects a Netscape cookie export: what it holds, what has expired
-// and what is about to. Read-only; the extractors reload the file per request
-// anyway, so there is nothing to refresh or persist here.
+// Read-only; the extractors reload the file per request anyway, so there is
+// nothing to refresh or persist here.
 
 import (
 	"fmt"
@@ -22,7 +21,7 @@ func cookiesCmd() *cobra.Command {
 			"The first useful check when a native extractor reports an auth failure.\n" +
 			"Read-only: the file is never written back.",
 		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			summary, err := extractor.InspectCookies(args[0], flagCookiesWindow)
 			if err != nil {
 				return err

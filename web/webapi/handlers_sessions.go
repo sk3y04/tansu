@@ -53,7 +53,7 @@ type sessionListDTO struct {
 	Sessions []sessionDTO `json:"sessions"`
 }
 
-func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleListSessions(w http.ResponseWriter, _ *http.Request) {
 	infos, err := session.List()
 	if err != nil {
 		writeError(w, &APIError{Code: CodeInternal, Message: "list sessions: " + err.Error(), Status: http.StatusInternalServerError})

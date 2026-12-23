@@ -52,8 +52,8 @@ func twSearchQueryIDError() error {
 	return fmt.Errorf("twitter search query id unavailable: set TWITTER_QUERY_SEARCH_TIMELINE or allow query-id discovery to reach x.com (SearchTimeline rotates independently and has no hard-coded fallback)")
 }
 
-// twSearchPage is one decoded SearchTimeline response. Pointers distinguish an
-// absent (malformed/changed) wrapper from a legitimately empty timeline.
+// Pointers distinguish an absent (malformed/changed) wrapper from a
+// legitimately empty timeline.
 type twSearchResponse struct {
 	Data struct {
 		SearchByRawQuery *struct {
@@ -220,14 +220,14 @@ func twSearchErrorMessages(errs []struct {
 	return strings.Join(msgs, "; ")
 }
 
-// FetchAllTwSearchPosts pages the Latest hashtag search timeline until the
+// fetchAllTwSearchPosts pages the Latest hashtag search timeline until the
 // cursor is exhausted, the limit is reached, context is cancelled, or a
 // repeated cursor / repeated no-progress page is detected. Posts are
 // deduplicated by post ID. A rate-limit mid-scan returns the posts collected so
 // far (matching the profile extractor's convention); any other failure after
 // results were collected returns them alongside an explicit error so a partial
 // scan is never reported as complete.
-func FetchAllTwSearchPosts(ctx context.Context, d *Deps, cookiesFile, csrfToken, query string, limit int, rl *ratelimit.Manager) ([]twTweetResult, error) {
+func fetchAllTwSearchPosts(ctx context.Context, d *Deps, cookiesFile, csrfToken, query string, limit int, rl *ratelimit.Manager) ([]twTweetResult, error) {
 	var all []twTweetResult
 	seen := map[string]bool{}
 	seenCursors := map[string]bool{}

@@ -1,4 +1,3 @@
-// Package bittorrent is a selective BitTorrent adapter.
 package bittorrent
 
 // Isolated workspaces (BT-05).
@@ -253,12 +252,8 @@ func openWorkspace(root string, id Identity, cfg Config) (*Session, error) {
 	return openWorkspaceAt(ws, id, cfg)
 }
 
-// openWorkspaceAt opens a workspace whose directory is already known, taking its
-// lock and validating any existing record. Seeds use it for an existing workspace;
-// everything else goes through openWorkspace, which derives the path first.
 // openWorkspaceBare takes ownership of a workspace and validates its job record,
-// without opening storage or starting a client. The caller holds the lock and must
-// release it through Session.Close, which tolerates a session that never had a client.
+// without opening storage or starting a client.
 func openWorkspaceBare(ws string, id Identity, cfg Config) (*Session, error) {
 	peers, err := parsePeers(cfg.Peers)
 	if err != nil {

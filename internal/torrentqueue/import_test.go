@@ -221,7 +221,7 @@ func TestQueueRunnerImportsAfterCaptureAndKeepsCaptureOnImportFailure(t *testing
 	}
 
 	fake := newFakeTransfer()
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(_ context.Context, req Request) (Outcome, error) {
 		out := successOutcome(req)
 		ws := filepath.Join(req.Root, filepath.FromSlash(out.Workspace))
 		if err := os.MkdirAll(filepath.Join(ws, "fixture"), 0o755); err != nil {

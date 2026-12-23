@@ -11,8 +11,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/slskd"
 )
 
-// slskd settings flags. The values are pointers so "not supplied" is
-// distinguishable from "set to empty".
 var (
 	flagSlskdBaseURL   string
 	flagSlskdURLBase   string
@@ -68,7 +66,7 @@ func soulseekSettingsCmd() *cobra.Command {
 		Use:   "show",
 		Short: "Print the stored profile with secrets masked",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			s, err := loadSlskdSettings()
 			if err != nil {
 				return err
@@ -89,7 +87,7 @@ func soulseekSettingsCmd() *cobra.Command {
 		Use:   "set",
 		Short: "Update the stored profile (secrets are written 0600)",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := slskdSettingsPath()
 			if err != nil {
 				return err
@@ -174,7 +172,7 @@ func soulseekHealthCmd() *cobra.Command {
 		Use:   "health",
 		Short: "Probe slskd and print the four-state health report",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := loadSlskdSettings()
 			if err != nil {
 				return err
@@ -196,7 +194,7 @@ func soulseekTestCmd() *cobra.Command {
 		Use:   "test",
 		Short: "Test the connection using the stored profile",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := loadSlskdSettings()
 			if err != nil {
 				return err

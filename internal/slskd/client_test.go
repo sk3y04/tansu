@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// newTestClient builds a Client pointed at an httptest server.
 func newTestClient(t *testing.T, srv *httptest.Server, mutate func(*Config)) *Client {
 	t.Helper()
 	cfg := Config{BaseURL: srv.URL, APIKey: "test-api-key-0123456789"}
@@ -109,7 +108,7 @@ func TestClientRejectsMalformedBaseURL(t *testing.T) {
 // TestClientAPIErrorClassification proves a 401 becomes a typed error the health
 // probe can classify without string matching.
 func TestClientAPIErrorClassification(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "invalid API key", http.StatusUnauthorized)
 	}))
 	defer srv.Close()
@@ -135,7 +134,7 @@ func TestClientAPIErrorClassification(t *testing.T) {
 func TestClientRedactsSecretsFromErrors(t *testing.T) {
 	const key = "super-secret-api-key-value"
 	const secret = "super-secret-webhook-value"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "rejected key "+key+" and secret "+secret, http.StatusForbidden)
 	}))
 	defer srv.Close()
@@ -160,7 +159,7 @@ func TestClientRedactsSecretsFromErrors(t *testing.T) {
 // explicit opt-in: a self-signed slskd behind a reverse proxy is a real
 // deployment, but trusting it silently is not acceptable.
 func TestClientTLSVerification(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, "0.26.0.0")
 	}))
 	defer srv.Close()
@@ -180,7 +179,7 @@ func TestClientTLSVerification(t *testing.T) {
 // instead of hanging the caller.
 func TestClientPerOperationTimeouts(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		<-release
 	}))
 	defer func() { close(release); srv.Close() }()
@@ -238,7 +237,7 @@ func TestClientBatchEnqueueOutcomes(t *testing.T) {
 		{200, `{"failures":[{"filename":"x.flac","message":"peer rejected"}]}`, true, 1},
 	}
 	for _, tc := range cases {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, tc.status, json.RawMessage(tc.body))
 		}))
 		resp, err := newTestClient(t, srv, nil).EnqueueBatch(context.Background(), EnqueueBatchRequest{
@@ -261,7 +260,7 @@ func TestClientBatchEnqueueOutcomes(t *testing.T) {
 // TestClientNoContentResponses proves 204 endpoints (DELETE/PUT) decode cleanly
 // instead of failing on an empty body.
 func TestClientNoContentResponses(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer srv.Close()
@@ -281,7 +280,7 @@ func TestClientNoContentResponses(t *testing.T) {
 // TestClientBodyIsBounded proves a hostile or broken slskd cannot make the client
 // buffer unbounded memory.
 func TestClientBodyIsBounded(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(200)
 		chunk := strings.Repeat("a", 1<<16)
@@ -360,7 +359,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // TestClientConcurrentUse proves one Client is safe for concurrent readers; the
 // reconciler and the UI poll simultaneously.
 func TestClientConcurrentUse(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"state": "None"})
 	}))
 	defer srv.Close()

@@ -1,7 +1,5 @@
 package tui
 
-// BT-10f: the async boundaries, pinned through top-level Update.
-
 import (
 	"strings"
 	"testing"
@@ -18,19 +16,16 @@ func TestQueueActionResultAcceptedAfterReadsAndPoll(t *testing.T) {
 	m.queue.root = root
 	m.queue.gen = 1
 
-	// A poll refresh is in flight.
 	refresh := m.refreshQueue()
 	if refresh == nil {
 		t.Fatal("no refresh command")
 	}
-	_, cmd := m.Update(key("e")) // the write starts
+	_, cmd := m.Update(key("e"))
 	if cmd == nil {
 		t.Fatal("no action command")
 	}
-	// Both read results for the pre-write snapshot arrive first.
 	_, _ = m.Update(queueDurableMsg{gen: 1, seq: 1, root: root, entries: m.queue.entries})
 	_, _ = m.Update(queueLiveMsg{gen: 1, root: root, err: torrentqueue.ErrNoLiveRunner})
-	// Then the action result.
 	for _, msg := range drainCmd(t, cmd) {
 		_, follow := m.Update(msg)
 		// The post-write refresh must have been scheduled, not dropped.
@@ -59,7 +54,6 @@ func TestQueueStaleReadCannotOverwriteNewer(t *testing.T) {
 	m.queue.gen = 1
 
 	m.refreshQueue() // seq 1
-	// A newer read is applied first and shows the saved state.
 	if _, uerr := store.EnableSeed(id); uerr != nil {
 		t.Fatalf("enable: %v", uerr)
 	}
@@ -68,7 +62,6 @@ func TestQueueStaleReadCannotOverwriteNewer(t *testing.T) {
 	if m.queueRows()[0].SeedDesired != torrentqueue.SeedOn {
 		t.Fatal("the newer read was not applied")
 	}
-	// The older read (pre-write contents) arrives late.
 	stale := fresh
 	stale.SeedDesired = ""
 	stale.SeedPhase = ""
@@ -104,7 +97,6 @@ func TestQueuePostWriteRefreshNotLostDuringPoll(t *testing.T) {
 	if !deferred {
 		t.Fatal("the post-write refresh was not deferred behind the in-flight poll")
 	}
-	// Draining the poll now must hand back the owed refresh.
 	_, follow := m.Update(queueLiveMsg{gen: 1, root: root, err: torrentqueue.ErrNoLiveRunner})
 	_, follow2 := m.Update(queueDurableMsg{gen: 1, seq: 1, root: root, entries: m.queue.entries})
 	cmd2 := follow
@@ -140,7 +132,6 @@ func TestQueueReentryReadsCommittedWriteFromDisk(t *testing.T) {
 	// The program runs the command immediately: the write commits now, but its message
 	// is delivered later (after navigation).
 	pending := drainCmd(t, cmd)
-	// Leave the view before the result arrives, then come back.
 	m.view = viewMain
 	_, _ = m.Update(key("esc"))
 	_, reopen := m.openQueueView()
@@ -154,7 +145,6 @@ func TestQueueReentryReadsCommittedWriteFromDisk(t *testing.T) {
 	if strings.Contains(m.queue.status, "saved seed intent") {
 		t.Fatal("an obsolete action result touched the new view")
 	}
-	// The write is still on disk and the new view reads it.
 	rows := m.queueRows()
 	if len(rows) != 1 || rows[0].SeedDesired != torrentqueue.SeedOn {
 		t.Fatalf("re-entry did not read the committed write from disk: %+v", rows)

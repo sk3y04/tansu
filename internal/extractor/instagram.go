@@ -75,7 +75,6 @@ func igLooksLikeHTML(contentType string, body string) bool {
 	return len(trimmed) > 0 && trimmed[0] == '<'
 }
 
-// igAPIHostFromBase extracts the rate-limit key (host) from an API base URL.
 func igAPIHostFromBase(base string) string {
 	if u, err := url.Parse(base); err == nil && u.Host != "" {
 		return u.Host
@@ -112,6 +111,7 @@ func igShortcodeToID(shortcode string) int64 {
 	return id
 }
 
+// IgOptions configures Instagram scanning and downloading.
 type IgOptions struct {
 	CookiesFile  string
 	Filter       manifest.FilterOptions
@@ -129,6 +129,7 @@ type IgOptions struct {
 	Deps *Deps
 }
 
+// IgTarget is a parsed Instagram URL target.
 type IgTarget struct {
 	Type        string // "profile", "post", "reel", "stories", "highlight"
 	Username    string
@@ -136,6 +137,7 @@ type IgTarget struct {
 	HighlightID string // only for /stories/highlights/<id>/
 }
 
+// ParseIgURL parses an Instagram profile, post, reel, stories, or highlight URL.
 func ParseIgURL(rawURL string) (IgTarget, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -186,7 +188,7 @@ func ParseIgURL(rawURL string) (IgTarget, error) {
 	return IgTarget{Type: "profile", Username: name}, nil
 }
 
-func igClient(d *Deps, cookiesFile string) (string, error) {
+func igClient(_ *Deps, cookiesFile string) (string, error) {
 	if cookiesFile == "" {
 		return "", fmt.Errorf("cookies file is required for Instagram (sessionid cookie needed; export from browser with an extension)")
 	}
@@ -423,39 +425,39 @@ func resolveIgUserID(ctx context.Context, d *Deps, cookiesFile, csrfToken, usern
 
 	narratef(ctx, kindInfo, reasonInfo, "", "api lookup failed, trying web scrape", "[instagram] api lookup failed (%v), trying web scrape ...\n", lastErr)
 
-	if userID, err := resolveIgUserIDFromWeb(ctx, d, cookiesFile, username); err == nil {
+	userID, err := resolveIgUserIDFromWeb(ctx, d, cookiesFile, username)
+	if err == nil {
 		narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] resolved user @%s -> %s via web scrape\n", username, userID)
 		return userID, nil
-	} else {
-		narratef(ctx, kindInfo, reasonInfo, "", "web scrape failed", "[instagram] web scrape failed: %v\n", err)
 	}
+	narratef(ctx, kindInfo, reasonInfo, "", "web scrape failed", "[instagram] web scrape failed: %v\n", err)
 
 	narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] trying www api host ...\n")
 
-	if userID, err := resolveIgUserIDWWW(ctx, d, cookiesFile, csrfToken, username); err == nil {
+	userID, err = resolveIgUserIDWWW(ctx, d, cookiesFile, csrfToken, username)
+	if err == nil {
 		narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] resolved user @%s -> %s via www api\n", username, userID)
 		return userID, nil
-	} else {
-		narratef(ctx, kindInfo, reasonInfo, "", "www api failed", "[instagram] www api failed: %v\n", err)
 	}
+	narratef(ctx, kindInfo, reasonInfo, "", "www api failed", "[instagram] www api failed: %v\n", err)
 
 	narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] trying json endpoint ...\n")
 
-	if userID, err := resolveIgUserIDJSON(ctx, d, cookiesFile, csrfToken, username); err == nil {
+	userID, err = resolveIgUserIDJSON(ctx, d, cookiesFile, csrfToken, username)
+	if err == nil {
 		narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] resolved user @%s -> %s via json endpoint\n", username, userID)
 		return userID, nil
-	} else {
-		narratef(ctx, kindInfo, reasonInfo, "", "json endpoint failed", "[instagram] json endpoint failed: %v\n", err)
 	}
+	narratef(ctx, kindInfo, reasonInfo, "", "json endpoint failed", "[instagram] json endpoint failed: %v\n", err)
 
 	narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] trying users/search ...\n")
 
-	if userID, err := resolveIgUserIDSearch(ctx, d, cookiesFile, csrfToken, username); err == nil {
+	userID, err = resolveIgUserIDSearch(ctx, d, cookiesFile, csrfToken, username)
+	if err == nil {
 		narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] resolved user @%s -> %s via users/search\n", username, userID)
 		return userID, nil
-	} else {
-		narratef(ctx, kindInfo, reasonInfo, "", "users/search failed", "[instagram] users/search failed: %v\n", err)
 	}
+	narratef(ctx, kindInfo, reasonInfo, "", "users/search failed", "[instagram] users/search failed: %v\n", err)
 
 	return "", fmt.Errorf("resolve user id: all methods failed; api: %w", lastErr)
 }
@@ -532,8 +534,6 @@ func igBrowserHeaders(cookiesFile string, hosts ...string) (http.Header, error) 
 	return h, nil
 }
 
-// fetchIgHTMLPage fetches a www.instagram.com page as a browser navigation and
-// returns the server-rendered HTML.
 func fetchIgHTMLPage(ctx context.Context, d *Deps, cookiesFile, pageURL string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 	if err != nil {
@@ -610,8 +610,6 @@ func igExtractJSONObject(html, key string) (string, bool) {
 	return "", false
 }
 
-// digitsAfter returns the run of digits immediately following the first
-// occurrence of marker in s.
 func digitsAfter(s, marker string) string {
 	idx := strings.Index(s, marker)
 	if idx < 0 {
@@ -667,8 +665,6 @@ func resolveIgUserIDFromWeb(ctx context.Context, d *Deps, cookiesFile, username 
 	return "", fmt.Errorf("could not find user id in profile page html")
 }
 
-// parseIgProfilePosts extracts the first page of the feed embedded in a
-// server-rendered profile page.
 func parseIgProfilePosts(html string) ([]igFeedMedia, bool, error) {
 	obj, ok := igExtractJSONObject(html, `"xdt_api__v1__feed__user_timeline_graphql_connection":`)
 	if !ok {
@@ -717,8 +713,6 @@ func parseIgPostPage(html string) (*igFeedMedia, error) {
 	return &info.Items[0], nil
 }
 
-// fetchIgPostFromWeb reads a single post or reel from the server-rendered
-// post page.
 func fetchIgPostFromWeb(ctx context.Context, d *Deps, cookiesFile, shortcode string) (*igFeedMedia, error) {
 	html, err := fetchIgHTMLPage(ctx, d, cookiesFile, fmt.Sprintf("https://www.instagram.com/p/%s/", shortcode))
 	if err != nil {
@@ -992,7 +986,8 @@ func fetchIgMediaPageHost(ctx context.Context, d *Deps, cookiesFile, csrfToken, 
 	return nil, "", lastErr
 }
 
-func FetchAllIgPosts(ctx context.Context, d *Deps, cookiesFile, csrfToken, userID, username string, limit int, rl *ratelimit.Manager) ([]igFeedMedia, error) {
+// fetchAllIgPosts pages the account feed until the limit or cursor is exhausted.
+func fetchAllIgPosts(ctx context.Context, d *Deps, cookiesFile, csrfToken, userID, username string, limit int, rl *ratelimit.Manager) ([]igFeedMedia, error) {
 	// The private REST feed endpoint is increasingly rejected for browser
 	// sessions. The profile page still server-renders the first page of the
 	// same feed, so prefer it and fall back to the API only if it is missing.
@@ -1062,12 +1057,12 @@ func fetchSingleIgPost(ctx context.Context, d *Deps, cookiesFile, csrfToken, sho
 		}
 		narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("%s rejected the session, trying %s", base, igAPIHosts[i+1]), "[instagram] %s rejected the session (%v), trying %s ...\n", base, err, igAPIHosts[i+1])
 	}
-	if post, err := fetchIgPostFromWeb(ctx, d, cookiesFile, shortcode); err == nil {
+	post, err := fetchIgPostFromWeb(ctx, d, cookiesFile, shortcode)
+	if err == nil {
 		narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] fetched post %s from the post page\n", shortcode)
 		return post, nil
-	} else {
-		narratef(ctx, kindInfo, reasonInfo, "", "post page fallback failed", "[instagram] post page fallback failed: %v\n", err)
 	}
+	narratef(ctx, kindInfo, reasonInfo, "", "post page fallback failed", "[instagram] post page fallback failed: %v\n", err)
 	return nil, lastErr
 }
 
@@ -1277,8 +1272,6 @@ type igReelsResponse struct {
 	Reels map[string]reelEntry `json:"reels"`
 }
 
-// owningUsername returns the reel's owning username, preferring "user" and
-// falling back to "owner".
 func owningUsername(e reelEntry) string {
 	if e.User.Username != "" {
 		return e.User.Username
@@ -1562,7 +1555,6 @@ func igMediaExt(media igFeedMedia) string {
 	case 2:
 		return "mp4"
 	case 8:
-		// carousel - check first item's type
 		if len(media.CarouselMedia) > 0 && media.CarouselMedia[0].MediaType == 2 {
 			return "mp4"
 		}
@@ -1592,7 +1584,7 @@ func igPostMarkdown(post igFeedMedia, username string) []byte {
 	return []byte(b.String())
 }
 
-func igPostItems(rawURL, outDir string, posts []igFeedMedia, username string, includePosts bool) []manifest.Item {
+func igPostItems(_ string, outDir string, posts []igFeedMedia, username string, includePosts bool) []manifest.Item {
 	items := make([]manifest.Item, 0)
 	for _, p := range posts {
 		p := p
@@ -1709,6 +1701,7 @@ func igCarouselExt(cm igCarouselMedia) string {
 	return "jpg"
 }
 
+// ScanInstagram discovers media from an Instagram URL without downloading it.
 func ScanInstagram(ctx context.Context, rawURL, outDir string, cookiesFile string, opts IgOptions) (manifest.Manifest, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
@@ -1730,7 +1723,7 @@ func ScanInstagram(ctx context.Context, rawURL, outDir string, cookiesFile strin
 		if err != nil {
 			return manifest.Manifest{}, fmt.Errorf("resolve user id: %w", err)
 		}
-		posts, err = FetchAllIgPosts(ctx, d, cookiesFile, csrfToken, userID, target.Username, opts.Limit, opts.RateLimiter)
+		posts, err = fetchAllIgPosts(ctx, d, cookiesFile, csrfToken, userID, target.Username, opts.Limit, opts.RateLimiter)
 		if err != nil {
 			return manifest.Manifest{}, err
 		}
@@ -1778,6 +1771,7 @@ func ScanInstagram(ctx context.Context, rawURL, outDir string, cookiesFile strin
 	return m.Filter(opts.Filter)
 }
 
+// DownloadInstagram downloads media from an Instagram URL into outDir.
 func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile string, opts IgOptions, dryRun bool) (err error) {
 	defer func() { err = classifyNativeError("instagram", rawURL, err) }()
 	d := depsFor(opts.Deps)
@@ -1799,7 +1793,7 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 		if err != nil {
 			return fmt.Errorf("resolve user id: %w", err)
 		}
-		posts, err = FetchAllIgPosts(ctx, d, cookiesFile, csrfToken, userID, target.Username, opts.Limit, opts.RateLimiter)
+		posts, err = fetchAllIgPosts(ctx, d, cookiesFile, csrfToken, userID, target.Username, opts.Limit, opts.RateLimiter)
 		if err != nil {
 			return err
 		}
@@ -1889,7 +1883,7 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 			}
 		}
 
-		handleMedia := func(media igFeedMedia, allowMap map[string]manifest.Item, prefix string) {
+		handleMedia := func(media igFeedMedia, allowMap map[string]manifest.Item, _ string) {
 			if media.MediaType == 8 {
 				for ci, cm := range media.CarouselMedia {
 					urls := igCarouselBestURLs(cm)
@@ -1982,6 +1976,7 @@ func DownloadInstagram(ctx context.Context, rawURL, outDir string, cookiesFile s
 	return nil
 }
 
+// IgPostToItem converts an Instagram post into a resolved item.
 func IgPostToItem(p igFeedMedia, username, targetType string) resolve.Item {
 	var canonicalURL string
 	switch targetType {
@@ -2039,7 +2034,8 @@ func IgPostToItem(p igFeedMedia, username, targetType string) resolve.Item {
 	return item
 }
 
-func ScanInstagramResolved(ctx context.Context, rawURL, outDir, cookiesFile string, opts IgOptions) (resolve.Source, error) {
+// ScanInstagramResolved discovers media from an Instagram URL as a resolve source.
+func ScanInstagramResolved(ctx context.Context, rawURL, _, cookiesFile string, opts IgOptions) (resolve.Source, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
 	target, err := ParseIgURL(rawURL)
@@ -2060,7 +2056,7 @@ func ScanInstagramResolved(ctx context.Context, rawURL, outDir, cookiesFile stri
 		if err != nil {
 			return resolve.Source{}, fmt.Errorf("resolve user id: %w", err)
 		}
-		posts, err = FetchAllIgPosts(ctx, d, cookiesFile, csrfToken, userID, target.Username, opts.Limit, opts.RateLimiter)
+		posts, err = fetchAllIgPosts(ctx, d, cookiesFile, csrfToken, userID, target.Username, opts.Limit, opts.RateLimiter)
 		if err != nil {
 			return resolve.Source{}, err
 		}

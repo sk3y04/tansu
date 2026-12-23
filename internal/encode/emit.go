@@ -17,7 +17,6 @@ import (
 // presentation text.
 var legacyPrefixPattern = regexp.MustCompile(`^\[[^\]]+\] `)
 
-// Short aliases keep narration call sites readable.
 const (
 	kindEncodeStart = event.KindStageChanged
 	kindEncodeInfo  = event.KindInfo

@@ -132,7 +132,7 @@ func newTestServerWithEngine(t *testing.T, fe *fakeEngine) *Server {
 	s := New(Config{
 		Token:         "test-token",
 		Engine:        fe,
-		NewEngine:     func(cfg engine.Config) (Engine, error) { return fe, nil },
+		NewEngine:     func(_ engine.Config) (Engine, error) { return fe, nil },
 		SessionConfig: testSessionConfig(t),
 		StateDir:      t.TempDir(),
 		StartedAt:     time.Now(),
@@ -200,7 +200,6 @@ func decode[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 	return out
 }
 
-// waitFor polls until cond is true or the deadline passes.
 func waitFor(t *testing.T, timeout time.Duration, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -237,7 +236,6 @@ func TestJobE2E(t *testing.T) {
 		t.Fatalf("job ref = %+v", ref)
 	}
 
-	// Poll the job until terminal.
 	var job JobDTO
 	waitFor(t, 5*time.Second, func() bool {
 		w := get(s, "/v1/jobs/"+ref.JobID)
@@ -286,7 +284,6 @@ func TestJobE2E(t *testing.T) {
 		t.Errorf("SSE stream missing terminal state: %s", body)
 	}
 
-	// The session store recorded the URL as succeeded.
 	w = get(s, "/v1/sessions/e2e-session")
 	if w.Code != http.StatusOK {
 		t.Fatalf("session: got %d", w.Code)
@@ -306,7 +303,6 @@ func TestJobCancelCAS(t *testing.T) {
 	w := post(s, "/v1/jobs", `{"urls":["https://example.com/slow"],"session":"cancel-session"}`)
 	ref := decode[jobRefDTO](t, w)
 
-	// Let the job start, then cancel while the engine is gated.
 	waitFor(t, 2*time.Second, func() bool {
 		j, ok := s.jobs.get(ref.JobID)
 		return ok && j.currentStatus() == JobRunning
@@ -325,7 +321,6 @@ func TestJobCancelCAS(t *testing.T) {
 	if got := j.currentStatus(); got != JobCancelled {
 		t.Fatalf("status = %s want cancelled", got)
 	}
-	// A second cancel is a 409 and cannot change the terminal state.
 	w = post(s, "/v1/jobs/"+ref.JobID+"/cancel", "")
 	if w.Code != http.StatusConflict {
 		t.Errorf("second cancel: got %d want 409", w.Code)
@@ -358,7 +353,6 @@ func TestJobFailureAndResume(t *testing.T) {
 		t.Errorf("error = %+v", job.Error)
 	}
 
-	// retry-failed re-runs only the failed URL; make it succeed this time.
 	fe.mu.Lock()
 	fe.failPlan = nil
 	fe.mu.Unlock()
@@ -379,12 +373,10 @@ func TestJobFailureAndResume(t *testing.T) {
 		t.Errorf("retry urls = %+v", job2.URLs)
 	}
 
-	// resume with nothing pending/failed is a 409.
 	w = post(s, "/v1/sessions/resume-session/resume", "")
 	if w.Code != http.StatusConflict {
 		t.Errorf("resume with nothing to do: got %d want 409", w.Code)
 	}
-	// Unknown session is 404.
 	w = post(s, "/v1/sessions/nope/resume", "")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("resume unknown: got %d want 404", w.Code)
@@ -402,7 +394,6 @@ func TestCookieConsentPersistence(t *testing.T) {
 	w := post(s, "/v1/jobs", `{"urls":["https://www.instagram.com/p/xyz"],"session":"cookie-session"}`)
 	ref := decode[jobRefDTO](t, w)
 
-	// The job parks on consent: poll until cookieConsent.required shows up.
 	waitFor(t, 5*time.Second, func() bool {
 		job := decode[JobDTO](t, get(s, "/v1/jobs/"+ref.JobID))
 		return job.CookieConsent != nil && job.CookieConsent.Required
@@ -412,7 +403,6 @@ func TestCookieConsentPersistence(t *testing.T) {
 		t.Errorf("consent domains = %+v", job.CookieConsent.Domains)
 	}
 
-	// Grant consent with a cookies file; the gated retry must succeed.
 	cookies := t.TempDir() + "/cookies.txt"
 	w = post(s, "/v1/jobs/"+ref.JobID+"/confirm-cookie", `{"cookiesFile":"`+cookies+`"}`)
 	if w.Code != http.StatusOK {
@@ -429,7 +419,6 @@ func TestCookieConsentPersistence(t *testing.T) {
 	if job.CookieConsent != nil && job.CookieConsent.Required {
 		t.Error("consent flag should clear after granting")
 	}
-	// The fake engine saw the retry with the same URL.
 	fe.mu.Lock()
 	n := 0
 	for _, u := range fe.downloads {
@@ -441,7 +430,6 @@ func TestCookieConsentPersistence(t *testing.T) {
 	if n < 2 {
 		t.Errorf("instagram downloads = %d, want >= 2 (initial + consent retry)", n)
 	}
-	// Confirming a terminal job is 409.
 	w = post(s, "/v1/jobs/"+ref.JobID+"/confirm-cookie", "")
 	if w.Code != http.StatusConflict {
 		t.Errorf("confirm on terminal: got %d want 409", w.Code)
@@ -456,14 +444,12 @@ func TestViewOnlyWhenRunnerLockHeld(t *testing.T) {
 	t.Setenv("PROVENANCE_SESSION_DIR", t.TempDir())
 
 	owner := New(Config{Token: "test-token", Engine: &fakeEngine{}, StateDir: stateDir, StartedAt: time.Now()})
-	// The owner holds the lock.
 	w := get(owner, "/v1/capabilities")
 	caps := decode[capabilitiesResponse](t, w)
 	if len(caps.Subsystem) == 0 || caps.Subsystem[0].State != "ready" {
 		t.Fatalf("owner subsystems = %+v", caps.Subsystem)
 	}
 
-	// A second server on the same StateDir finds the lock held.
 	other := New(Config{Token: "test-token", Engine: &fakeEngine{}, StateDir: stateDir, StartedAt: time.Now()})
 	w = get(other, "/v1/capabilities")
 	caps = decode[capabilitiesResponse](t, w)
@@ -473,7 +459,6 @@ func TestViewOnlyWhenRunnerLockHeld(t *testing.T) {
 	if !strings.Contains(caps.Subsystem[0].Reason, "runner lock") {
 		t.Errorf("reason = %q", caps.Subsystem[0].Reason)
 	}
-	// Reads work; writes are refused with the stated reason.
 	w = get(other, "/v1/sessions")
 	if w.Code != http.StatusOK {
 		t.Errorf("view-only read: got %d", w.Code)

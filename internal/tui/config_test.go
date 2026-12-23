@@ -15,32 +15,30 @@ func TestConfigPersistsFormValues(t *testing.T) {
 
 	cs := newConfigStore()
 	cs.setFormValues(
-		"https://example.com/thing", // url
-		"out-dir",                   // output
-		"8",                         // concurrency
-		"cookies.txt",               // cookiesFile
-		"my-session",                // sessionName
-		"bv2",                       // quality
-		"",                          // cookiesBrowser
-		"",                          // includeExt
-		"",                          // excludeExt
-		"",                          // minSize
-		"",                          // maxSize
-		"",                          // titleMatch
-		"",                          // titleExclude
-		"",                          // postLimit
-		"",                          // outputLayout
-		"",                          // outputTemplate
-		"",                          // speedLimit
+		"https://example.com/thing",
+		"out-dir",
+		"8",
+		"cookies.txt",
+		"my-session",
+		"bv2",
+		"",
+		"",
+		"",
+		"",
+		"",
+		"",
+		"",
+		"",
+		"",
+		"",
+		"",
 	)
 
-	// The config file should now exist on disk.
 	path := filepath.Join(dir, "provenance", "tui-config.json")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("config file not written: %v", err)
 	}
 
-	// A fresh store (simulating re-opening the TUI) must load the saved values.
 	cs2 := newConfigStore()
 	if got := cs2.data.LastGrabURL; got != "https://example.com/thing" {
 		t.Fatalf("LastGrabURL = %q, want saved value", got)
@@ -52,7 +50,6 @@ func TestConfigPersistsFormValues(t *testing.T) {
 		t.Fatalf("Concurrency = %q, want 8", got)
 	}
 
-	// Applying to a freshly created form must override the defaults.
 	df := newDownloadForm()
 	cs2.applyFormValues(&df)
 	if got := df.url.Value(); got != "https://example.com/thing" {
@@ -92,7 +89,6 @@ func TestConfigEncodeValues(t *testing.T) {
 	m := newModel(context.Background(), ratelimit.New())
 	m.cfg.setEncodeValues("/videos/in", "libsvtav1", "40")
 
-	// Reset the form to defaults, then apply the saved values.
 	m.encodeInput.SetValue("")
 	m.encodeEncoder.SetValue("auto")
 	m.encodeQuality.SetValue("30")

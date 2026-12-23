@@ -13,7 +13,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/event"
 )
 
-// recordingSink captures the structured events an operation emits.
 type recordingSink struct {
 	mu  sync.Mutex
 	got []event.Event
@@ -31,8 +30,6 @@ func (s *recordingSink) events() []event.Event {
 	return append([]event.Event(nil), s.got...)
 }
 
-// captureStderr runs fn with os.Stderr redirected and returns whatever was
-// written there, so legacy terminal narration can be asserted byte-for-byte.
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	orig := os.Stderr
@@ -53,9 +50,6 @@ func captureStderr(t *testing.T, fn func()) string {
 	return buf.String()
 }
 
-// TestEncodeEmitsStructuredEvents proves the sink path: with an event sink the
-// encode batch emits a start stage, one config info, one item_done per file,
-// and a terminal summary carrying the tallies.
 func TestEncodeEmitsStructuredEvents(t *testing.T) {
 	stubBinaries(t)
 	dir := t.TempDir()
@@ -106,8 +100,6 @@ func TestEncodeEmitsStructuredEvents(t *testing.T) {
 	}
 }
 
-// TestEncodeSinkSilencesTerminal proves the transport gate: with a sink,
-// nothing is written to the terminal.
 func TestEncodeSinkSilencesTerminal(t *testing.T) {
 	stubBinaries(t)
 	dir := t.TempDir()
@@ -127,8 +119,6 @@ func TestEncodeSinkSilencesTerminal(t *testing.T) {
 	}
 }
 
-// TestEncodeEmitsItemFailedEvent proves a failed encode carries a
-// KindItemDone/item_failed event with the error and the input as ItemRef.
 func TestEncodeEmitsItemFailedEvent(t *testing.T) {
 	stubBinaries(t)
 	dir := t.TempDir()
@@ -159,8 +149,6 @@ func TestEncodeEmitsItemFailedEvent(t *testing.T) {
 	}
 }
 
-// TestEncodeLegacyOutputWithoutSink pins the no-sink contract: the legacy
-// [provenance] CLI lines are preserved byte-for-byte on stderr.
 func TestEncodeLegacyOutputWithoutSink(t *testing.T) {
 	stubBinaries(t)
 	dir := t.TempDir()
@@ -186,7 +174,6 @@ func TestEncodeLegacyOutputWithoutSink(t *testing.T) {
 	}
 }
 
-// TestEncodeDryRunLegacyLine pins the legacy dry-run command echo.
 func TestEncodeDryRunLegacyLine(t *testing.T) {
 	stubBinaries(t)
 	dir := t.TempDir()
@@ -202,8 +189,6 @@ func TestEncodeDryRunLegacyLine(t *testing.T) {
 	}
 }
 
-// TestEncodeDryRunEmitsEventAndSilencesTerminal proves the dry-run command
-// echo is routed through the sink (no terminal) when one is present.
 func TestEncodeDryRunEmitsEventAndSilencesTerminal(t *testing.T) {
 	stubBinaries(t)
 	dir := t.TempDir()

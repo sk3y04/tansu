@@ -35,9 +35,6 @@ func interopPayload() map[string][]byte {
 	}
 }
 
-// loadInteropFixture reads the committed metainfo and recomputes both identities
-// from the original bencoded info bytes.
-// sha1SumBytes is the v1 piece hash of a raw piece.
 func sha1SumBytes(b []byte) []byte {
 	sum := sha1.Sum(b)
 	return sum[:]

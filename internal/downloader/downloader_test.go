@@ -26,10 +26,8 @@ func localURL(srv *httptest.Server, path string) string {
 	return strings.Replace(srv.URL, "127.0.0.1", "localhost", 1) + path
 }
 
-// TestDownloadOverEmptyPart proves a zero-byte .part left by an interrupted
-// attempt does not block every future download of the destination.
 func TestDownloadOverEmptyPart(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "fresh content")
 	}))
 	defer srv.Close()
@@ -51,8 +49,6 @@ func TestDownloadOverEmptyPart(t *testing.T) {
 	}
 }
 
-// TestDownloadResumesPartial proves a non-empty .part resumes via Range and the
-// final file joins both halves.
 func TestDownloadResumesPartial(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if rng := r.Header.Get("Range"); rng == "bytes=5-" {
@@ -78,11 +74,8 @@ func TestDownloadResumesPartial(t *testing.T) {
 	}
 }
 
-// TestDownload416RecoversCompletePart proves a .part that already holds the
-// whole resource is renamed into place when the server's Content-Range total
-// confirms it, instead of being deleted.
 func TestDownload416RecoversCompletePart(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Range", "bytes */8")
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 	}))
@@ -108,10 +101,8 @@ func TestDownload416RecoversCompletePart(t *testing.T) {
 	}
 }
 
-// TestDownload416KeepsUncertainPart proves the .part is not destroyed when the
-// server gives no usable Content-Range and no final file exists.
 func TestDownload416KeepsUncertainPart(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 	}))
 	defer srv.Close()
@@ -129,9 +120,6 @@ func TestDownload416KeepsUncertainPart(t *testing.T) {
 	}
 }
 
-// TestDownloadSkipsExistingDest proves the up-front skip reports path/hash,
-// removes a stale .part, and verifies the file's length against the server before
-// trusting it: one HEAD, never a re-download.
 func TestDownloadSkipsExistingDest(t *testing.T) {
 	var heads, gets int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -167,8 +155,6 @@ func TestDownloadSkipsExistingDest(t *testing.T) {
 	}
 }
 
-// TestDownloadRefetchesWhenTheLengthDisagrees proves the skip is conditional: a
-// file whose size the server contradicts is not accepted as complete.
 func TestDownloadRefetchesWhenTheLengthDisagrees(t *testing.T) {
 	body := "hello world"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +183,6 @@ func TestDownloadRefetchesWhenTheLengthDisagrees(t *testing.T) {
 	}
 }
 
-// TestDownloadRefusesPrivateIPLiteral proves the URL-level SSRF guard.
 func TestDownloadRefusesPrivateIPLiteral(t *testing.T) {
 	c := &Client{HTTP: http.DefaultClient, Progress: nopProgress{}}
 	err := c.Download(context.Background(), "http://127.0.0.1/x.jpg", filepath.Join(t.TempDir(), "x.jpg"), "")
@@ -206,9 +191,6 @@ func TestDownloadRefusesPrivateIPLiteral(t *testing.T) {
 	}
 }
 
-// TestNewDialerBlocksPrivateNetworks proves the shared dial control refuses
-// loopback and private ranges, so platform-supplied URLs cannot aim the engine
-// at internal services even when the hostname is not an IP literal.
 func TestNewDialerBlocksPrivateNetworks(t *testing.T) {
 	d := NewDialer()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

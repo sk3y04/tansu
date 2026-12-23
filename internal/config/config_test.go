@@ -31,9 +31,7 @@ func fullConfig() Config {
 	}
 }
 
-// TestConfigJSONRoundTrip proves the serializable configuration survives a
-// marshal/unmarshal cycle unchanged; sessions, watches, collections, and
-// history all persist this shape.
+// Sessions, watches, collections, and history all persist this shape.
 func TestConfigJSONRoundTrip(t *testing.T) {
 	cfg := fullConfig()
 	data, err := json.Marshal(cfg)
@@ -49,8 +47,8 @@ func TestConfigJSONRoundTrip(t *testing.T) {
 	}
 }
 
-// TestConfigJSONFieldNames pins the persisted JSON keys: renaming one would
-// silently drop settings from existing session/watch/collection/history files.
+// Renaming a persisted JSON key would silently drop settings from existing
+// session/watch/collection/history files.
 func TestConfigJSONFieldNames(t *testing.T) {
 	data, err := json.Marshal(fullConfig())
 	if err != nil {
@@ -76,8 +74,8 @@ func TestConfigJSONFieldNames(t *testing.T) {
 	}
 }
 
-// TestConfigOmitEmpty proves optional settings stay out of the persisted shape
-// when unset, keeping existing files byte-compatible.
+// Optional settings must stay out of the persisted shape when unset, keeping
+// existing files byte-compatible.
 func TestConfigOmitEmpty(t *testing.T) {
 	data, err := json.Marshal(Config{OutputDir: "downloads", Concurrency: 4, Quality: "best"})
 	if err != nil {
@@ -98,8 +96,6 @@ func TestConfigOmitEmpty(t *testing.T) {
 	}
 }
 
-// TestCaptureOptionsFromConfig proves every capture-relevant setting maps onto
-// the capture manifest options.
 func TestCaptureOptionsFromConfig(t *testing.T) {
 	cfg := fullConfig()
 	got := CaptureOptionsFromConfig(cfg)

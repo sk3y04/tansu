@@ -79,23 +79,23 @@ func TestCaptureRetryAfterPayloadVerifyDoesNotRefetch(t *testing.T) {
 
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, s.magnet(), selection)
+	captured, err := sess2.Fetch(ctx2, s.magnet(), selection)
 	if err != nil {
 		t.Fatalf("capture retry: %v", err)
 	}
-	if cap.BytesRead != 0 {
-		t.Errorf("capture retry read %d bytes; it went back to the swarm", cap.BytesRead)
+	if captured.BytesRead != 0 {
+		t.Errorf("capture retry read %d bytes; it went back to the swarm", captured.BytesRead)
 	}
-	if cap.Reconciled {
+	if captured.Reconciled {
 		t.Error("a freshly written capture was reported as reconciled")
 	}
-	if cap.State.Payload != PayloadReady || cap.State.Capture != CaptureCommitted {
-		t.Errorf("state = %+v, want ready/committed", cap.State)
+	if captured.State.Payload != PayloadReady || captured.State.Capture != CaptureCommitted {
+		t.Errorf("state = %+v, want ready/committed", captured.State)
 	}
-	if got := cap.Assets[0].SHA256; got != sha256Hex(content) {
+	if got := captured.Assets[0].SHA256; got != sha256Hex(content) {
 		t.Errorf("asset sha256 = %s, want %s", got, sha256Hex(content))
 	}
-	if cap.CaptureKey == "" {
+	if captured.CaptureKey == "" {
 		t.Error("capture key is empty")
 	}
 
@@ -103,10 +103,10 @@ func TestCaptureRetryAfterPayloadVerifyDoesNotRefetch(t *testing.T) {
 	if job.State.Capture != CaptureCommitted || job.Capture == nil {
 		t.Fatalf("job did not record the capture: %+v", job.State)
 	}
-	if job.Capture.Key != cap.CaptureKey || job.Capture.Manifest != cap.ManifestPath {
-		t.Errorf("recorded capture = %+v, want key %s manifest %s", job.Capture, cap.CaptureKey, cap.ManifestPath)
+	if job.Capture.Key != captured.CaptureKey || job.Capture.Manifest != captured.ManifestPath {
+		t.Errorf("recorded capture = %+v, want key %s manifest %s", job.Capture, captured.CaptureKey, captured.ManifestPath)
 	}
-	if n := len(manifestsWithKey(t, staging, cap.CaptureKey)); n != 1 {
+	if n := len(manifestsWithKey(t, staging, captured.CaptureKey)); n != 1 {
 		t.Errorf("manifests with the job key = %d, want 1", n)
 	}
 }
@@ -162,18 +162,18 @@ func TestCaptureCommitCrashReconcilesWithoutDuplicate(t *testing.T) {
 
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, s.magnet(), selection)
+	captured, err := sess2.Fetch(ctx2, s.magnet(), selection)
 	if err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if !cap.Reconciled {
+	if !captured.Reconciled {
 		t.Error("reconciled = false, want the existing capture to be adopted")
 	}
-	if cap.CaptureKey != key {
-		t.Errorf("key = %s, want the committed key %s", cap.CaptureKey, key)
+	if captured.CaptureKey != key {
+		t.Errorf("key = %s, want the committed key %s", captured.CaptureKey, key)
 	}
-	if cap.BytesRead != 0 {
-		t.Errorf("reconcile read %d bytes from peers", cap.BytesRead)
+	if captured.BytesRead != 0 {
+		t.Errorf("reconcile read %d bytes from peers", captured.BytesRead)
 	}
 	if n := len(manifestsWithKey(t, staging, key)); n != 1 {
 		t.Fatalf("manifests with key = %d after reconcile, want 1 (no duplicate)", n)
@@ -186,7 +186,7 @@ func TestCaptureCommitCrashReconcilesWithoutDuplicate(t *testing.T) {
 	if job.State.Capture != CaptureCommitted || job.Capture == nil {
 		t.Fatalf("job not reconciled: %+v", job.State)
 	}
-	if job.Capture.Key != key || job.Capture.Manifest != cap.ManifestPath {
+	if job.Capture.Key != key || job.Capture.Manifest != captured.ManifestPath {
 		t.Errorf("reconciled capture = %+v", job.Capture)
 	}
 	if !job.Capture.Reconciled {
@@ -219,8 +219,8 @@ func TestSeedingDoesNotBlockCaptureCompletion(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		cap, err := sess.Fetch(ctx, s.magnet(), selection)
-		done <- result{cap, err}
+		captured, err := sess.Fetch(ctx, s.magnet(), selection)
+		done <- result{captured, err}
 	}()
 
 	jobPath := filepath.Join(staging, filepath.FromSlash(torrentStateDir), jobID(s.infohash())+".job.json")
@@ -306,16 +306,16 @@ func TestStaleStagedPayloadIsReportedAndRepaired(t *testing.T) {
 	sess2 := newTestSession(t, staging, s.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, s.magnet(), selection)
+	captured, err := sess2.Fetch(ctx2, s.magnet(), selection)
 	if err != nil {
 		t.Fatalf("repair fetch: %v", err)
 	}
-	if len(cap.Warnings) == 0 {
+	if len(captured.Warnings) == 0 {
 		t.Error("stale payload was repaired without reporting it")
-	} else if !strings.Contains(strings.Join(cap.Warnings, " "), "staged payload") {
-		t.Errorf("warnings = %v, want the stale-payload reason", cap.Warnings)
+	} else if !strings.Contains(strings.Join(captured.Warnings, " "), "staged payload") {
+		t.Errorf("warnings = %v, want the stale-payload reason", captured.Warnings)
 	}
-	if cap.BytesRead <= 0 {
+	if captured.BytesRead <= 0 {
 		t.Error("repair read nothing from the peer")
 	}
 	repaired, err := os.ReadFile(target)
@@ -325,7 +325,7 @@ func TestStaleStagedPayloadIsReportedAndRepaired(t *testing.T) {
 	if !bytes.Equal(repaired, content) {
 		t.Fatal("repaired file does not match the fixture")
 	}
-	if n := len(manifestsWithKey(t, staging, cap.CaptureKey)); n != 1 {
+	if n := len(manifestsWithKey(t, staging, captured.CaptureKey)); n != 1 {
 		t.Errorf("manifests with key = %d, want the single committed capture", n)
 	}
 }

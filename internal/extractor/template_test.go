@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// TestOutputTemplateStaysInsideTheOutputDir proves a template cannot place files
-// outside the directory the caller authorized. The %(...)s fields are yt-dlp's;
-// only the literal text can be judged here, and that is what is judged.
+// The %(...)s fields are yt-dlp's; only the literal text can be judged here,
+// and that is what is judged.
 func TestOutputTemplateStaysInsideTheOutputDir(t *testing.T) {
 	out := t.TempDir()
 
@@ -42,8 +41,6 @@ func TestOutputTemplateStaysInsideTheOutputDir(t *testing.T) {
 	}
 }
 
-// TestOutputLayoutPresetsStayInsideTheOutputDir keeps the preset path covered: a
-// layout is a fixed vocabulary and every arm lands under the output directory.
 func TestOutputLayoutPresetsStayInsideTheOutputDir(t *testing.T) {
 	out := t.TempDir()
 	for _, layout := range []string{"", "creator", "flat", "site", "date", "unknown"} {

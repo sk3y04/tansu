@@ -11,9 +11,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/slskd"
 )
 
-// Soulseek download jobs
-// -----------------------------------------------------------------------------
-//
 // A download job is durable: the record lives on disk, carries the peer, the
 // pinned destination and every file, and is what the reconciler and the importer
 // read after a restart. The facade owns creation, listing and cancellation; it
@@ -61,8 +58,7 @@ type SoulseekEnqueueRequest struct {
 	// SearchID and SearchText record which search produced this folder.
 	SearchID   string
 	SearchText string
-	// Peer is the peer's username.
-	Peer string
+	Peer       string
 	// Directory is the peer's folder, kept for display and for "try another
 	// source" without a fresh search.
 	Directory string
@@ -264,7 +260,6 @@ func SoulseekCancel(ctx context.Context, profile SoulseekProfile, jobRoot, jobID
 	return mapSoulseekJob(updated), nil
 }
 
-// mapSoulseekJob converts a stored record into the facade shape.
 func mapSoulseekJob(job slskd.Job) SoulseekJob {
 	out := SoulseekJob{
 		ID:                job.ID,
@@ -368,7 +363,6 @@ func SoulseekIngest(ctx context.Context, profile SoulseekProfile, jobRoot, impor
 	return out, nil
 }
 
-// soulseekJobRoot validates the durable job directory.
 func soulseekJobRoot(jobRoot string) (string, error) {
 	root := strings.TrimSpace(jobRoot)
 	if root == "" || !filepath.IsAbs(root) {

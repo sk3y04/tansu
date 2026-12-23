@@ -226,7 +226,6 @@ func captureManifests(t *testing.T, staging string) []*manifest.CaptureManifest 
 	return out
 }
 
-// waitFor polls cond until it reports success or the deadline passes.
 func waitFor(t *testing.T, what string, timeout time.Duration, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -239,8 +238,6 @@ func waitFor(t *testing.T, what string, timeout time.Duration, cond func() bool)
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// jobRecordFor reads the persisted job record from a staging root.
-// jobID derives a v1 job id for fixtures and assertions.
 func jobID(infoHash string) string { return "bt-" + infoHash }
 
 // jobRecordFor reads a job record by job id ("bt-<v1>", "bt2-<v2>") or by a bare
@@ -263,7 +260,6 @@ func jobRecordFor(t *testing.T, staging, idOrInfohash string) *jobRecord {
 	return job
 }
 
-// manifestsWithKey returns the capture manifests carrying an idempotency key.
 func manifestsWithKey(t *testing.T, staging, key string) []*manifest.CaptureManifest {
 	t.Helper()
 	var out []*manifest.CaptureManifest

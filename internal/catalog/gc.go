@@ -11,6 +11,8 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/blobstore"
 )
 
+// GarbageCollect removes blobs not referenced by any revision manifest. When
+// dryRun is true it reports the orphaned blobs without deleting them.
 func GarbageCollect(vaultRoot string, dryRun bool) ([]string, error) {
 	bs := blobstore.New(vaultRoot)
 	diskBlobs, err := bs.List()
@@ -100,7 +102,6 @@ func extractSHA256s(data []byte) []string {
 	return result
 }
 
-// isHex reports whether s is exactly 64 hex characters (either case).
 func isHex(s string) bool {
 	for _, c := range s {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {

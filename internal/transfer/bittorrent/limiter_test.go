@@ -15,7 +15,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// captureClientConfigs installs the hook for one test.
 func captureClientConfigs(t *testing.T) func() []*at.ClientConfig {
 	t.Helper()
 	var mu sync.Mutex
@@ -35,7 +34,6 @@ func captureClientConfigs(t *testing.T) func() []*at.ClientConfig {
 	}
 }
 
-// TestClientConfigInstallsSharedLimiters covers the install point directly.
 func TestClientConfigInstallsSharedLimiters(t *testing.T) {
 	down := rate.NewLimiter(rate.Limit(256<<10), 64<<10)
 	up := rate.NewLimiter(rate.Limit(64<<10), 32<<10)

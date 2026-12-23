@@ -9,8 +9,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// startProbeSeeder serves a prepared directory with a chosen metainfo and upload rate,
-// returning its loopback address.
 func startProbeSeeder(t *testing.T, dir string, mi *metainfo.MetaInfo, upload int) string {
 	t.Helper()
 	cfg := at.NewDefaultClientConfig()

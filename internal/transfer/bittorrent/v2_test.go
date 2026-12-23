@@ -52,7 +52,6 @@ func pieceRootFor(span []byte, padTo int) [32]byte {
 	return merkle.RootWithPadHash(leaves, [32]byte{})
 }
 
-// v2Layout builds the file tree and piece layers for a v2-only torrent.
 func v2Layout(pieceLen int64, files map[string][]byte) (metainfo.FileTree, map[string]string) {
 	names := make([]string, 0, len(files))
 	for n := range files {
@@ -190,7 +189,6 @@ func hybridMetaInfo(t *testing.T, name string, pieceLen int64, files map[string]
 	return mi
 }
 
-// writeTorrentFile writes metainfo to a temp file and returns its path.
 func writeTorrentFile(t *testing.T, mi *metainfo.MetaInfo) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -290,7 +288,6 @@ func TestV2OnlyFetchInterruptRestart(t *testing.T) {
 	wantV2 := v2h.HexString()
 	sel := newMetaSeeder(t, "fixture", files, mi, 128<<10)
 
-	// Offline inspection of the same file the fetch will use.
 	offline, err := Inspect(context.Background(), path, InspectConfig{Discovery: DiscoveryDirect})
 	if err != nil {
 		t.Fatalf("inspect: %v", err)
@@ -339,31 +336,29 @@ func TestV2OnlyFetchInterruptRestart(t *testing.T) {
 		t.Fatal("persisted v2 metainfo lost its piece layers")
 	}
 
-	// Restart: a new session, no peer needed to reopen and verify.
 	sess2 := newTestSession(t, staging, sel.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, path, []string{"fixture/a.bin"})
+	captured, err := sess2.Fetch(ctx2, path, []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("restart fetch: %v", err)
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].SHA256 != sha256Hex(a) {
-		t.Fatalf("capture = %+v, want a.bin at %s", cap.Assets, sha256Hex(a))
+	if len(captured.Assets) != 1 || captured.Assets[0].SHA256 != sha256Hex(a) {
+		t.Fatalf("capture = %+v, want a.bin at %s", captured.Assets, sha256Hex(a))
 	}
-	if cap.InfoHash != "" || cap.InfoHashV2 != wantV2 {
-		t.Errorf("capture identity = %q / %q", cap.InfoHash, cap.InfoHashV2)
+	if captured.InfoHash != "" || captured.InfoHashV2 != wantV2 {
+		t.Errorf("capture identity = %q / %q", captured.InfoHash, captured.InfoHashV2)
 	}
-	if cap.BytesRead <= 0 {
+	if captured.BytesRead <= 0 {
 		t.Error("restart read nothing; the interrupted payload was not resumed")
 	}
-	if cap.BytesRead >= int64(len(a)) {
-		t.Errorf("restart read %d bytes of a %d byte selection; verified pieces were not reused", cap.BytesRead, len(a))
+	if captured.BytesRead >= int64(len(a)) {
+		t.Errorf("restart read %d bytes of a %d byte selection; verified pieces were not reused", captured.BytesRead, len(a))
 	}
 	if n := manifestCount(t, staging); n != 1 {
 		t.Errorf("run manifests = %d, want 1", n)
 	}
 
-	// Identity survives status.
 	status, err := ReadJobStatus(staging, "bt2-"+wantV2)
 	if err != nil {
 		t.Fatalf("status: %v", err)
@@ -406,16 +401,16 @@ func TestHybridIdentityCanonicalJob(t *testing.T) {
 	staging := t.TempDir()
 	sess := newTestSession(t, staging, sel.peer())
 	ctx, cancel := waitCtx(t)
-	cap, err := sess.Fetch(ctx, path, []string{"fixture/a.bin"})
+	captured, err := sess.Fetch(ctx, path, []string{"fixture/a.bin"})
 	cancel()
 	if err != nil {
 		t.Fatalf("hybrid fetch: %v", err)
 	}
-	if cap.JobID != "bt-"+wantV1 {
-		t.Errorf("job id = %q, want the v1 id", cap.JobID)
+	if captured.JobID != "bt-"+wantV1 {
+		t.Errorf("job id = %q, want the v1 id", captured.JobID)
 	}
-	if cap.InfoHash != wantV1 || cap.InfoHashV2 != wantV2 {
-		t.Errorf("capture identity = %q / %q", cap.InfoHash, cap.InfoHashV2)
+	if captured.InfoHash != wantV1 || captured.InfoHashV2 != wantV2 {
+		t.Errorf("capture identity = %q / %q", captured.InfoHash, captured.InfoHashV2)
 	}
 	if err := sess.Close(); err != nil {
 		t.Fatalf("close: %v", err)
@@ -450,7 +445,6 @@ func TestHybridIdentityCanonicalJob(t *testing.T) {
 		}
 	}
 
-	// Restart: one job, one capture, no duplicate.
 	sess2 := newTestSession(t, staging, sel.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
@@ -458,7 +452,7 @@ func TestHybridIdentityCanonicalJob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hybrid restart: %v", err)
 	}
-	if !again.Reconciled || again.CaptureKey != cap.CaptureKey {
+	if !again.Reconciled || again.CaptureKey != captured.CaptureKey {
 		t.Errorf("restart did not reconcile the same capture: %+v", again)
 	}
 	if n := manifestCount(t, staging); n != 1 {

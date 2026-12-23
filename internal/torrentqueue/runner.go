@@ -313,8 +313,7 @@ func (r *Runner) liveRemove(id string) {
 	}
 }
 
-// newSharedLimiter builds one limiter for a rate, or nil for unlimited. The burst
-// is explicit because the pinned library panics on a zero burst.
+// The burst is explicit because the pinned library panics on a zero burst.
 func newSharedLimiter(bytesPerSecond int64, burst int) *rate.Limiter {
 	if bytesPerSecond <= 0 {
 		return nil
@@ -584,8 +583,7 @@ func (f *runFatal) get() error {
 	return f.err
 }
 
-// idleWait sleeps for one scan interval and reports whether the run is still live.
-// It is the watch session's only pacing: no busy loop, and no in-process wakeup.
+// The watch session's only pacing: no busy loop, and no in-process wakeup.
 func idleWait(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -609,8 +607,6 @@ func (r *Runner) shutdown(inflight map[string]context.CancelFunc, done chan stri
 	}
 }
 
-// nextExcept returns the first runnable entry in queue order that is not already
-// in flight and was not skipped this round.
 func (r *Runner) nextExcept(inflight map[string]context.CancelFunc, skipped map[string]bool) (Entry, bool, error) {
 	entries, err := r.store.List()
 	if err != nil {
@@ -739,9 +735,8 @@ func (r *Runner) reconcile() (int, error) {
 	return adopted, nil
 }
 
-// runEntry executes one attempt and records the outcome. It never returns an
-// error: a failed entry is a recorded state, not a reason to stop draining, so one
-// bad job cannot block the ones behind it.
+// runEntry never returns an error: a failed entry is a recorded state, not a
+// reason to stop draining, so one bad job cannot block the ones behind it.
 func (r *Runner) runEntry(ctx context.Context, entry Entry, token string, mu *sync.Mutex, sum *Summary) {
 	r.logf("%s: running (%s)", entry.ID, entry.JobID)
 	r.liveAdd(entry.ID, "download", "running")
@@ -858,7 +853,6 @@ func (r *Runner) runEntry(ctx context.Context, entry Entry, token string, mu *sy
 		r.count(mu, sum, func(s *Summary) { s.Cancelled++ })
 		r.logf("%s: cancelled", entry.ID)
 	case stop.reason() == string(DesiredPaused):
-		// The user asked for this. Record it as a pause, not a failure.
 		var cancelledByUpdate bool
 		if _, uerr := r.updateAttempt(entry.ID, token, func(e *Entry) error {
 			if markCancelledByIntent(e) {

@@ -1,6 +1,5 @@
 package main
 
-// dedup reports and optionally removes byte-identical files under one root.
 // The vault already deduplicates by content (the blob store is
 // content-addressed); this is the operator-facing tool for the output
 // directories the downloaders fill, where the same bytes can land under
@@ -27,7 +26,7 @@ func dedupCmd() *cobra.Command {
 			"lexicographically first path and the duplicates are removed. The\n" +
 			".provenance bookkeeping directories are never scanned.",
 		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			root, rerr := filepath.Abs(args[0])
 			if rerr != nil {
 				return rerr
@@ -78,8 +77,6 @@ type dupGroup struct {
 	Paths  []string
 }
 
-// scanDuplicateGroups hashes every regular file under root (skipping
-// .provenance bookkeeping) and returns the groups that share content.
 func scanDuplicateGroups(root string) ([]dupGroup, int64, error) {
 	type entry struct {
 		path string // DIR-relative, slash form, sorted before grouping is reported
@@ -140,7 +137,6 @@ func scanDuplicateGroups(root string) ([]dupGroup, int64, error) {
 	return groups, wasted, nil
 }
 
-// deleteDuplicateGroups removes every path of each group except the first.
 func deleteDuplicateGroups(root string, groups []dupGroup) (int, int64, error) {
 	removed := 0
 	var freed int64

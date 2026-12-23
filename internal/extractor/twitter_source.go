@@ -79,7 +79,6 @@ func twNormalizeHashtag(tag string) (string, error) {
 	return tag, nil
 }
 
-// twSlug lowers and filesystem-sanitizes a validated hashtag.
 func twSlug(tag string) string {
 	return strings.ToLower(sanitizeFilename(strings.ToLower(tag)))
 }
@@ -98,7 +97,6 @@ func ParseTwSource(raw string) (TwSource, error) {
 		return TwSource{}, fmt.Errorf("empty twitter source")
 	}
 
-	// Canonical hashtag shorthand: x:#tag (case-insensitive prefix).
 	if rest, ok := trimPrefixFold(raw, "x:#"); ok {
 		return newTwHashtagSource(rest)
 	}
@@ -109,8 +107,6 @@ func ParseTwSource(raw string) (TwSource, error) {
 		return newTwHashtagSource(raw[1:])
 	}
 
-	// URL forms (profile or /hashtag/<tag>). Bare hashtags never reach
-	// url.Parse; they are handled above.
 	u, err := url.Parse(raw)
 	if err != nil {
 		return TwSource{}, fmt.Errorf("parse twitter source %q: %w", raw, err)
@@ -220,7 +216,6 @@ func IsTwitterHashtagSource(raw string) bool {
 	return err == nil && src.Kind == TwSourceHashtag
 }
 
-// trimPrefixFold is strings.TrimPrefix with ASCII case folding.
 func trimPrefixFold(s, prefix string) (string, bool) {
 	if len(s) < len(prefix) {
 		return s, false

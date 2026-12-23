@@ -1,9 +1,5 @@
 package main
 
-// applyFlagDefaults tests: a synthetic command tree proves the precedence
-// (command line wins), the tolerance (unknown keys ignored) and the failure
-// modes (missing explicit file errors, malformed default warns).
-
 import (
 	"os"
 	"path/filepath"
@@ -39,7 +35,7 @@ func writeFlagConfig(t *testing.T, body string) string {
 func TestApplyFlagDefaultsSetsUnchangedOnly(t *testing.T) {
 	path := writeFlagConfig(t, `{"quality":"720","concurrency":8,"audio-only":true,"unknown-key":"x"}`)
 	cmd := testFlagCommand()
-	if err := cmd.Flags().Set("concurrency", "2"); err != nil { // command line wins
+	if err := cmd.Flags().Set("concurrency", "2"); err != nil {
 		t.Fatal(err)
 	}
 	warnings, err := applyFlagDefaults(cmd, path)
@@ -84,7 +80,7 @@ func TestApplyFlagDefaultsMissingExplicitPathErrors(t *testing.T) {
 }
 
 func TestApplyFlagDefaultsMissingDefaultPathIsQuiet(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // default path does not exist
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cmd := testFlagCommand()
 	warnings, err := applyFlagDefaults(cmd, "")
 	if err != nil {

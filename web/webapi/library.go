@@ -30,16 +30,12 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/watch"
 )
 
-// ---------------------------------------------------------------------------
-// Background library tasks
-//
 // Collection sync, watch run, archive-url and archive-import are long-running
 // library operations, not download jobs. They run in goroutines and stream
 // progress onto the SSE hub under a synthetic task id; the route answers 202
 // with a JobRef and the UI follows the stream to its terminal summary. They are
 // deliberately NOT in the job registry (GET /v1/jobs/{id} 404s for them) — the
 // contract only promises a JobRef for these routes.
-// ---------------------------------------------------------------------------
 
 // taskEmitter bridges the engine-internal event.Sink (what dispatcher/app
 // download paths emit) onto the SSE hub. The contract's JobEvent.kind enum has
@@ -134,10 +130,6 @@ func (s *Server) libraryConfig() config.Config {
 	}
 	return c
 }
-
-// ---------------------------------------------------------------------------
-// Collections
-// ---------------------------------------------------------------------------
 
 type collectionDTO struct {
 	Name           string `json:"name"`
@@ -261,10 +253,6 @@ func (s *Server) handleSyncCollection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, jobRefDTO{JobID: taskID, Status: JobRunning})
 }
 
-// ---------------------------------------------------------------------------
-// Watches
-// ---------------------------------------------------------------------------
-
 type watchDTO struct {
 	Name              string `json:"name"`
 	URL               string `json:"url"`
@@ -381,10 +369,6 @@ func (s *Server) handleRunWatch(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusAccepted, jobRefDTO{JobID: taskID, Status: JobRunning})
 }
-
-// ---------------------------------------------------------------------------
-// Archive
-// ---------------------------------------------------------------------------
 
 type archiveURLInput struct {
 	URL       string `json:"url"`
@@ -544,7 +528,7 @@ func (s *Server) resolveImportSource(source string) (string, bool) {
 // collection_name foreign key in PostgreSQL).
 func (s *Server) ingestRuns(ctx context.Context, outputDir string, runs []string, src archive.Source) error {
 	vaultRoot := s.vaultRoot
-	colName := s.cfg.ArchiveCollection
+	colName := s.cfg.Collection
 	bs := blobstore.New(vaultRoot)
 	ingestOpts := archive.IngestOptions{
 		VaultRoot:      vaultRoot,
@@ -553,7 +537,7 @@ func (s *Server) ingestRuns(ctx context.Context, outputDir string, runs []string
 		Tool:           "provenance",
 	}
 	now := time.Now()
-	col := archive.ArchiveCollection{Name: colName, VaultRoot: vaultRoot, CreatedAt: now, UpdatedAt: now}
+	col := archive.Collection{Name: colName, VaultRoot: vaultRoot, CreatedAt: now, UpdatedAt: now}
 	if err := catalog.UpsertCollection(vaultRoot, col); err != nil {
 		return fmt.Errorf("save collection: %w", err)
 	}
@@ -588,9 +572,6 @@ func (s *Server) ingestRuns(ctx context.Context, outputDir string, runs []string
 	return nil
 }
 
-// ---------------------------------------------------------------------------
-// Vault browse / search / collections / manifest / verify / backup
-//
 // Capture enumeration is done here rather than through engine.VaultBrowse:
 // that facade returns VaultCapture keyed by OutputDir only, and a single output
 // dir accumulates one manifest per sync/archive, so OutputDir cannot identify a
@@ -599,7 +580,6 @@ func (s *Server) ingestRuns(ctx context.Context, outputDir string, runs []string
 // engine's walk semantics) and keys each by base64url of its path relative to
 // the capture root. engine.VaultSearch's matching semantics are mirrored for
 // the manifest-fallback search path.
-// ---------------------------------------------------------------------------
 
 type vaultCaptureDTO struct {
 	ID         string `json:"id"`
@@ -664,7 +644,6 @@ type citationDTO struct {
 	Markdown   string `json:"markdown,omitempty"`
 }
 
-// vaultCaptureEntry is one discovered capture manifest with its resolvable id.
 type vaultCaptureEntry struct {
 	id       string
 	path     string
@@ -913,7 +892,7 @@ func (s *Server) resolveCitations(cm *manifest.CaptureManifest) []citationDTO {
 	if err != nil || len(revIDs) == 0 {
 		return nil
 	}
-	colName := s.cfg.ArchiveCollection
+	colName := s.cfg.Collection
 	for _, revID := range revIDs {
 		rev, rerr := archive.ReadRevision(s.vaultRoot, revID)
 		if rerr != nil || rev == nil {
@@ -953,7 +932,7 @@ type vaultVerifyDTO struct {
 	Missing  []string                `json:"missing"`
 }
 
-func (s *Server) handleVerifyVault(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleVerifyVault(w http.ResponseWriter, _ *http.Request) {
 	report, err := archive.VerifyVault(s.vaultRoot)
 	if err != nil {
 		writeError(w, &APIError{Code: CodeInternal, Message: "verify vault: " + err.Error(), Status: http.StatusInternalServerError})

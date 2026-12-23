@@ -1,24 +1,28 @@
 version: "2"
 
 run:
-  timeout: 5m
+  timeout: 10m
   tests: true
 
 linters:
+  default: none
   enable:
     - errcheck
+    - gocritic
+    - gosec
     - govet
     - ineffassign
-    - staticcheck
-    - unused
     - misspell
+    - revive
+    - staticcheck
     - unconvert
-    - gosec
+    - unused
   settings:
     gosec:
       excludes:
         - G104
         - G115
+        - G122
         - G204
         - G301
         - G302
@@ -27,7 +31,32 @@ linters:
         - G401
         - G505
         - G703
-        - G122
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: exported
+        - name: if-return
+        - name: increment-decrement
+        - name: var-naming
+        - name: var-declaration
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: indent-error-flow
+        - name: errorf
+        - name: empty-block
+        - name: superfluous-else
+        - name: unused-parameter
+        - name: unreachable-code
+        - name: redefines-builtin-id
     staticcheck:
       checks:
         - "all"
@@ -42,14 +71,26 @@ linters:
       # flatted's golang port) that are not ours to lint.
       - path: node_modules
         linters:
+          - errcheck
+          - gocritic
+          - gosec
+          - govet
+          - ineffassign
+          - revive
           - staticcheck
           - unused
-          - govet
-          - errcheck
-          - gosec
-          - ineffassign
 
 formatters:
   enable:
     - gofmt
     - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes:
+        - github.com/sk3y04/provenance-engine
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

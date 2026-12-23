@@ -19,7 +19,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/config"
 )
 
-// newTestServer builds a server with a fixed token and an in-memory SPA dist.
 func newTestServer(t *testing.T, withDist bool) *Server {
 	t.Helper()
 	var dist fs.FS
@@ -58,13 +57,11 @@ func do(s *Server, r *http.Request) *httptest.ResponseRecorder {
 func TestAuthRequired(t *testing.T) {
 	s := newTestServer(t, false)
 
-	// Health is public.
 	w := do(s, httptest.NewRequest(http.MethodGet, "/v1/health", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("health without token: got %d want 200", w.Code)
 	}
 
-	// Protected routes reject missing and wrong tokens.
 	for _, tc := range []struct {
 		name   string
 		header string
@@ -100,7 +97,6 @@ func TestAuthRequired(t *testing.T) {
 		}
 	}
 
-	// The correct token opens every protected route.
 	w = do(s, authed(httptest.NewRequest(http.MethodGet, "/v1/version", nil)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("version with token: got %d want 200", w.Code)
@@ -157,7 +153,6 @@ func TestVersionAndCapabilities(t *testing.T) {
 		t.Error("subsystems must always report a state")
 	}
 
-	// With an engine, tool status is real.
 	eng, err := engine.New(engine.Config{WorkDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -202,8 +197,6 @@ func TestDiagnosticsRedacted(t *testing.T) {
 // TestErrorEnvelopeShape pins the one error shape every failure uses.
 func TestErrorEnvelopeShape(t *testing.T) {
 	s := newTestServer(t, false)
-	// Unknown route inside /v1 must still produce the envelope (404 handled
-	// by the SPA fallback outside /v1; inside the group chi 405s/404s).
 	w := do(s, authed(httptest.NewRequest(http.MethodGet, "/v1/nope", nil)))
 	// chi falls through to NotFound (SPA) for unmatched /v1 paths too; that is
 	// acceptable, but the SPA hint page is JSON, so assert it parses.
@@ -229,7 +222,6 @@ func TestDecodeJSONRejectsUnknownFields(t *testing.T) {
 		}
 	}
 
-	// Valid payload decodes.
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"url":"https://x"}`))
 	out, err := decodeJSON[req](r, 0)
 	if err != nil {
@@ -239,13 +231,11 @@ func TestDecodeJSONRejectsUnknownFields(t *testing.T) {
 		t.Fatalf("url = %q", out.URL)
 	}
 
-	// Trailing garbage is rejected.
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"url":"https://x"} {"extra":true}`))
 	if _, err := decodeJSON[req](r, 0); err == nil {
 		t.Fatal("trailing data must be rejected")
 	}
 
-	// Malformed JSON is rejected with invalid_json.
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{oops`))
 	_, err = decodeJSON[req](r, 0)
 	if err == nil {
@@ -262,12 +252,11 @@ func TestDecodeJSONRejectsUnknownFields(t *testing.T) {
 // stream into payload_too_large.
 func TestBodyLimit413(t *testing.T) {
 	s := newTestServer(t, false)
-	var seen http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var seen http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"ok": "1"})
 	})
 	limited := s.bodyLimit(64)(seen)
 
-	// Oversized declared length: rejected before touching the body.
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(strings.Repeat("x", 128)))
 	w := httptest.NewRecorder()
 	limited.ServeHTTP(w, r)
@@ -280,7 +269,6 @@ func TestBodyLimit413(t *testing.T) {
 		t.Errorf("code = %q", env.Error.Code)
 	}
 
-	// Within the limit passes through.
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"a":1}`))
 	w = httptest.NewRecorder()
 	limited.ServeHTTP(w, r)
@@ -313,7 +301,6 @@ func asAPI(err error, target **APIError) bool {
 
 // TestSPAFallbackRouting covers embedded-SPA serving and the no-dist hint.
 func TestSPAFallbackRouting(t *testing.T) {
-	// With a dist: index at /, real assets, history fallback.
 	s := newTestServer(t, true)
 	w := do(s, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<!doctype html>") {
@@ -332,7 +319,6 @@ func TestSPAFallbackRouting(t *testing.T) {
 		t.Fatalf("history fallback: got %d body=%s", w.Code, w.Body.String())
 	}
 
-	// Without a dist: the API-only hint page.
 	s2 := newTestServer(t, false)
 	w = do(s2, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != http.StatusOK {
@@ -374,7 +360,6 @@ func TestListenAddrFailsClosed(t *testing.T) {
 	cancel()
 }
 
-// sseReader parses an SSE stream into frames.
 type sseFrame struct {
 	id    string
 	event string
@@ -414,7 +399,6 @@ func TestSSESequenceAndResume(t *testing.T) {
 	hub := NewHub()
 	jobID := "job-1"
 
-	// Publish three events, the last terminal.
 	for i, name := range []string{"progress", "progress", "state"} {
 		terminal := i == 2
 		payload := map[string]any{"kind": name, "n": i}
@@ -444,7 +428,6 @@ func TestSSESequenceAndResume(t *testing.T) {
 		t.Errorf("last frame event = %q want state", got[2].event)
 	}
 
-	// Resume from Last-Event-ID=1 replays only frames 2 and 3.
 	frames2, _, cancel2, err := hub.Subscribe(jobID, "1")
 	if err != nil {
 		t.Fatal(err)
@@ -469,7 +452,6 @@ func TestSSESequenceAndResume(t *testing.T) {
 	}
 }
 
-// chanReader renders stream frames as SSE text for readSSE.
 type chanReader struct {
 	buf    bytes.Buffer
 	frames <-chan streamEvent

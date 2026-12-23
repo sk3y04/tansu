@@ -17,7 +17,9 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/event"
 )
 
-func ImportWeb(ctx context.Context, vaultRoot, seedURL, scope string, maxPages int, screenshot bool, collectionName, chromePath string) (*archive.Revision, error) {
+// ImportWeb captures pages from a site with a headless browser and writes a
+// revision to the vault.
+func ImportWeb(ctx context.Context, vaultRoot, seedURL, scope string, maxPages int, screenshot bool, _, chromePath string) (*archive.Revision, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -153,7 +155,7 @@ type pageData struct {
 	Text  string
 }
 
-func capturePage(ctx context.Context, pageURL string, screenshot bool) (*pageData, error) {
+func capturePage(ctx context.Context, pageURL string, _ bool) (*pageData, error) {
 	tabCtx, cancelTab := chromedp.NewContext(ctx)
 	defer cancelTab()
 

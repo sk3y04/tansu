@@ -15,29 +15,38 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/atomicfile"
 )
 
+// ProvenanceDir is the directory under an output directory that holds
+// provenance metadata.
 const ProvenanceDir = ".provenance"
 
+// CollectionPath returns the path of the collection manifest under outputDir.
 func CollectionPath(outputDir string) string {
 	return filepath.Join(outputDir, ProvenanceDir, "collection.json")
 }
 
+// RunPath returns a timestamped path for a run manifest under outputDir.
 func RunPath(outputDir string) string {
 	ts := time.Now().UTC().Format("2006-01-02T150405Z")
 	return filepath.Join(outputDir, ProvenanceDir, "runs", ts+".json")
 }
 
+// ItemPath returns the path of the provenance item file for externalID under
+// outputDir.
 func ItemPath(outputDir, externalID string) string {
 	name := sanitizeProvenanceName(externalID) + ".json"
 	return filepath.Join(outputDir, ProvenanceDir, "items", name)
 }
 
-func WriteCaptureManifest(dir, filePath string, cm *CaptureManifest) error {
+// WriteCaptureManifest writes cm to filePath, creating parent directories as
+// needed.
+func WriteCaptureManifest(_, filePath string, cm *CaptureManifest) error {
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
 		return fmt.Errorf("mkdir provenance: %w", err)
 	}
 	return writeJSON(filePath, cm)
 }
 
+// WriteCaptureItem writes item to its per-item provenance path under dir.
 func WriteCaptureItem(dir, externalID string, item *CaptureItem) error {
 	filePath := ItemPath(dir, externalID)
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
@@ -46,6 +55,7 @@ func WriteCaptureItem(dir, externalID string, item *CaptureItem) error {
 	return writeJSON(filePath, item)
 }
 
+// WriteCollectionConfig writes raw collection config data under dir.
 func WriteCollectionConfig(dir string, data []byte) error {
 	filePath := CollectionPath(dir)
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
@@ -54,6 +64,7 @@ func WriteCollectionConfig(dir string, data []byte) error {
 	return writeRaw(filePath, data)
 }
 
+// ReadCaptureManifest reads and decodes a capture manifest file.
 func ReadCaptureManifest(filePath string) (*CaptureManifest, error) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
@@ -66,6 +77,8 @@ func ReadCaptureManifest(filePath string) (*CaptureManifest, error) {
 	return &cm, nil
 }
 
+// ListRunManifests returns the run manifest paths under outputDir sorted by
+// name.
 func ListRunManifests(outputDir string) ([]string, error) {
 	runsDir := filepath.Join(outputDir, ProvenanceDir, "runs")
 	entries, err := os.ReadDir(runsDir)
@@ -82,6 +95,8 @@ func ListRunManifests(outputDir string) ([]string, error) {
 	return paths, nil
 }
 
+// VerifyCaptureDir verifies the hashes of files referenced by capture items
+// under outputDir.
 func VerifyCaptureDir(outputDir string) ([]VerificationResult, error) {
 	itemsDir := filepath.Join(outputDir, ProvenanceDir, "items")
 	entries, err := os.ReadDir(itemsDir)
@@ -137,6 +152,7 @@ func VerifyCaptureDir(outputDir string) ([]VerificationResult, error) {
 	return results, nil
 }
 
+// FileSha256 returns the hex-encoded SHA-256 digest of the file at path.
 func FileSha256(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {

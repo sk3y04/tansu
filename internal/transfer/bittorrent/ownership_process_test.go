@@ -105,7 +105,6 @@ func TestKilledOwnerReleasesOwnership(t *testing.T) {
 	s := newSeeder(t, "fixture", 16*1024, map[string][]byte{"a.bin": patterned(15000, 'k')})
 	staging := t.TempDir()
 
-	// A completed job to recover.
 	first := startChild(t, map[string]string{
 		helperOp:      "fetch",
 		helperStaging: staging,

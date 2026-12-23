@@ -62,26 +62,26 @@ const (
 type Phase string
 
 const (
-	// PhaseQueued: waiting for an explicit start, or for a runner.
+	// PhaseQueued means waiting for an explicit start, or for a runner.
 	PhaseQueued Phase = "queued"
-	// PhaseResolving: metadata exchange in progress (identity not yet known).
+	// PhaseResolving means metadata exchange is in progress (identity not yet known).
 	PhaseResolving Phase = "resolving"
-	// PhaseRunning: the worker holds the job.
+	// PhaseRunning means the worker holds the job.
 	PhaseRunning Phase = "running"
-	// PhaseStopping: a pause or shutdown was requested; the client may still be
-	// closing and ownership may still be held.
+	// PhaseStopping means a pause or shutdown was requested; the client may still
+	// be closing and ownership may still be held.
 	PhaseStopping Phase = "stopping"
-	// PhasePaused: stopped by explicit request.
+	// PhasePaused means stopped by explicit request.
 	PhasePaused Phase = "paused"
-	// PhaseCompleted: a capture is published (captured from this or an earlier run).
+	// PhaseCompleted means a capture is published (captured from this or an earlier run).
 	PhaseCompleted Phase = "completed"
-	// PhaseFailed: the last attempt failed; needs retry.
+	// PhaseFailed means the last attempt failed; needs retry.
 	PhaseFailed Phase = "failed"
-	// PhaseBlocked: a retryable condition (busy workspace, no peers yet) with a
-	// bounded backoff, so the runner neither hot-loops nor gives up.
+	// PhaseBlocked means a retryable condition (busy workspace, no peers yet) with
+	// a bounded backoff, so the runner neither hot-loops nor gives up.
 	PhaseBlocked Phase = "blocked"
-	// PhaseCancelled: stopped by explicit request. Payload and workspace are kept;
-	// only an explicit retry makes it runnable again.
+	// PhaseCancelled means stopped by explicit request. Payload and workspace are
+	// kept; only an explicit retry makes it runnable again.
 	PhaseCancelled Phase = "cancelled"
 )
 
@@ -144,16 +144,25 @@ type SeedDesired string
 type SeedPhase string
 
 const (
+	// SeedOff means seeding was not requested.
 	SeedOff SeedDesired = "off"
-	SeedOn  SeedDesired = "on"
+	// SeedOn means seeding was requested.
+	SeedOn SeedDesired = "on"
 
-	SeedIdle      SeedPhase = "idle"
-	SeedWaiting   SeedPhase = "waiting"
+	// SeedIdle means no seed session is waiting or running.
+	SeedIdle SeedPhase = "idle"
+	// SeedWaiting means the entry is waiting for a seed slot.
+	SeedWaiting SeedPhase = "waiting"
+	// SeedVerifying means the seed session is verifying the payload before serving.
 	SeedVerifying SeedPhase = "verifying"
-	SeedServing   SeedPhase = "serving"
-	SeedStopping  SeedPhase = "stopping"
-	SeedStopped   SeedPhase = "stopped"
-	SeedBlocked   SeedPhase = "blocked"
+	// SeedServing means the seed session is actively serving.
+	SeedServing SeedPhase = "serving"
+	// SeedStopping means a stop was requested and the session may still be closing.
+	SeedStopping SeedPhase = "stopping"
+	// SeedStopped means the seed session stopped.
+	SeedStopped SeedPhase = "stopped"
+	// SeedBlocked means seeding is waiting on a retryable condition.
+	SeedBlocked SeedPhase = "blocked"
 )
 
 // SeedWanted reports whether the user asked for this entry to be seeded.
@@ -341,9 +350,6 @@ func (s *Store) Add(req AddRequest) (Entry, bool, error) {
 	if len(req.Selection) == 0 {
 		return zero, false, fmt.Errorf("%w: a queue entry needs at least one selected path", ErrUsage)
 	}
-	if _, err := time.ParseDuration("0s"); err != nil { // keep time imported for doc clarity
-		return zero, false, err
-	}
 	if strings.TrimSpace(req.Source.Magnet) == "" && strings.TrimSpace(req.Source.Path) == "" {
 		return zero, false, errors.New("a queue entry needs a magnet or a .torrent path")
 	}
@@ -529,8 +535,7 @@ func (s *Store) Get(id string) (Entry, error) {
 }
 
 // Update applies mutate to one entry under the store lock and publishes the
-// result atomically. mutate returns the entry to persist; returning an error
-// aborts without writing.
+// result atomically. Returning an error aborts without writing.
 func (s *Store) Update(id string, mutate func(*Entry) error) (Entry, error) {
 	l, err := s.lock()
 	if err != nil {
@@ -830,8 +835,6 @@ func (s *Store) LockRunner() (*filelock.Lock, error) {
 	return l, nil
 }
 
-// RestrictedSource returns the stored raw source and peers for an entry. It is about
-// the restricted record, not the public one.
 // RestrictedSource returns the stored raw source and peers for an entry. It is only
 // used by the runner (to resolve an entry) and by nothing that prints.
 func (s *Store) RestrictedSource(id string) (raw string, peers []string, err error) {

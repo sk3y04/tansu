@@ -13,10 +13,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/session"
 )
 
-// ---------------------------------------------------------------------------
-// Sessions
-// ---------------------------------------------------------------------------
-
 func (m *model) loadSessionsCmd() tea.Cmd {
 	return func() tea.Msg {
 		infos, err := session.List()

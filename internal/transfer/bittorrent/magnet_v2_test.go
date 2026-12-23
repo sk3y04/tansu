@@ -13,8 +13,6 @@ import (
 	infohash_v2 "github.com/anacrolix/torrent/types/infohash-v2"
 )
 
-// Magnet ingestion: v2-only (btmh) and hybrid (btih, btmh, or both).
-
 func btmhMagnet(t *testing.T, mi *metainfo.MetaInfo) string {
 	t.Helper()
 	h := infohash_v2.HashBytes(mi.InfoBytes)
@@ -149,15 +147,15 @@ func TestHybridMagnetEveryForm(t *testing.T) {
 	for _, tc := range cases {
 		s := newTestSession(t, staging, tc.peers...)
 		c, cancel := waitCtx(t)
-		cap, err := s.Fetch(c, tc.src, []string{"fixture/a.bin"})
+		captured, err := s.Fetch(c, tc.src, []string{"fixture/a.bin"})
 		cancel()
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if cap.JobID != "bt-"+wantV1 || cap.CaptureKey != first.CaptureKey {
-			t.Errorf("%s resolved to %q / %q, want the canonical job and key", tc.name, cap.JobID, cap.CaptureKey)
+		if captured.JobID != "bt-"+wantV1 || captured.CaptureKey != first.CaptureKey {
+			t.Errorf("%s resolved to %q / %q, want the canonical job and key", tc.name, captured.JobID, captured.CaptureKey)
 		}
-		if !cap.Reconciled {
+		if !captured.Reconciled {
 			t.Errorf("%s did not reconcile the existing capture", tc.name)
 		}
 		if err := s.Close(); err != nil {

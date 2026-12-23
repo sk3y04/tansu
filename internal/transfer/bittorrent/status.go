@@ -228,9 +228,8 @@ func resolveIdentityAlias(root string, req Identity) (*jobRecord, error) {
 	return nil, fmt.Errorf("%w: %s", ErrJobNotFound, req.JobID())
 }
 
-// statusRoot resolves and checks the staging root without creating it. Status
-// is read-only, so a missing root is an error the caller can act on rather than
-// something to create.
+// Status is read-only, so a missing root is an error the caller can act on rather
+// than something to create.
 func statusRoot(stagingDir string) (string, error) {
 	staging := strings.TrimSpace(stagingDir)
 	if staging == "" {
@@ -259,7 +258,6 @@ func statusRoot(stagingDir string) (string, error) {
 	return abs, nil
 }
 
-// statusFromPath reads and validates one record for a listing.
 func statusFromPath(root, path string) (JobStatus, error) {
 	job, err := readJobRecordFile(path)
 	if err != nil {

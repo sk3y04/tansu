@@ -178,7 +178,6 @@ func TestSanitizeFilename(t *testing.T) {
 	}
 }
 
-// compressBackoff shrinks the retry schedule for tests and restores it.
 func compressBackoff(t *testing.T) {
 	t.Helper()
 	orig := retryBackoffBase

@@ -117,7 +117,7 @@ staging lock, open the piece database, start a client, verify payload hashes,
 create directories, or rewrite old records, so it works while another process
 owns the root.`,
 		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			return runTorrentStatus(args, os.Stdout)
 		},
 	}
@@ -184,7 +184,7 @@ func queueAddCmd() *cobra.Command {
 			"retries the import without downloading again; the vault itself is written only after\n" +
 			"the capture is committed.",
 		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			if len(normalizeCLISelection(flagTorrentSelect)) == 0 {
 				return errors.New("a queue entry needs --select (repeatable, comma lists accepted)")
 			}
@@ -248,7 +248,7 @@ func queueListCmd() *cobra.Command {
 		// A failed entry is an outcome, not a usage error: do not bury it under the
 		// flag table.
 		SilenceUsage: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -326,7 +326,7 @@ func queueStartCmd() *cobra.Command {
 			"durable: a restart keeps it. A failed entry is refused here - use `queue retry`, so a\n" +
 			"failure is never silently retried by a bulk start.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -354,7 +354,7 @@ func queuePauseCmd() *cobra.Command {
 			"killed by this command: the runner observes the intent, reports the entry as stopping\n" +
 			"until the client has closed and the workspace is released, and then records paused.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -391,7 +391,7 @@ func queueCancelCmd() *cobra.Command {
 			"pause it is never resumed by a restart. Payload, workspace and any committed capture\n" +
 			"are kept. A completed entry has nothing to cancel; use remove to forget it.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -424,7 +424,7 @@ func queueRetryCmd() *cobra.Command {
 			"retries from verified local bytes through the normal resume path, and a failed recheck\n" +
 			"never repairs anything on its own.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -459,7 +459,7 @@ func queueImportCmd() *cobra.Command {
 			"next run after the capture commits.",
 		Args:         cobra.MinimumNArgs(1),
 		SilenceUsage: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			if strings.TrimSpace(collection) != "" && strings.TrimSpace(vaultRoot) == "" {
 				return errors.New("--collection requires --vault")
 			}
@@ -516,7 +516,7 @@ func queueSeedCmd() *cobra.Command {
 			"entry with a published capture can be seeded, and download intent is not changed.\n" +
 			"Intent does nothing on its own: serving requires `torrent queue run --max-seeds N`.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -545,7 +545,7 @@ func queueUnseedCmd() *cobra.Command {
 			"closed and the workspace is released; a later run does not resume it. The capture,\n" +
 			"payload and workspace are untouched.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -575,7 +575,7 @@ func queueLiveCmd() *cobra.Command {
 			"socket. `queue list` remains the durable view: a recorded phase is never reported as\n" +
 			"live, and if no runner answers this command says so instead of guessing.",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -638,7 +638,7 @@ func queuePriorityCmd() *cobra.Command {
 			"file is still verified before the capture is published. The edit cannot add or remove\n" +
 			"a file, change the workspace or capture, or make a completed entry runnable again.",
 		Args: cobra.ExactArgs(3),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -673,7 +673,7 @@ func queueRemoveCmd() *cobra.Command {
 			"the job can still be inspected, rechecked or re-added. Removal is refused while a\n" +
 			"foreground runner owns the queue: stop it and wait for its clients to close first.",
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			store, err := queueStore()
 			if err != nil {
 				return err
@@ -729,7 +729,7 @@ func queueRunCmd() *cobra.Command {
 		// A failed entry is an outcome, not a usage error: do not bury it under the
 		// flag table.
 		SilenceUsage: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Reject an explicit zero: the runner's zero value means "default", so the
 			// flag has to refuse 0 itself instead of silently meaning 1.
 			if flagQueueMaxActive < 1 {
@@ -998,29 +998,29 @@ func runTorrentFetch(ctx context.Context, source string) error {
 	defer func() { _ = sess.Close() }()
 
 	_, _ = fmt.Fprintf(os.Stderr, "[provenance] fetching %s (discovery %s)\n", redactSource(source), cfg.Discovery)
-	cap, err := sess.Fetch(ctx, source, selection)
+	capture, err := sess.Fetch(ctx, source, selection)
 	if err != nil {
 		return err
 	}
 	if flagTorrentJSON {
-		return writeTorrentJSON(os.Stdout, cap)
+		return writeTorrentJSON(os.Stdout, capture)
 	}
-	for _, w := range cap.Warnings {
+	for _, w := range capture.Warnings {
 		_, _ = fmt.Fprintf(os.Stderr, "[provenance] warning: %s\n", w)
 	}
-	if cap.Reconciled {
-		_, _ = fmt.Fprintf(os.Stderr, "[provenance] existing capture reconciled for job %s (no duplicate recorded)\n", cap.JobID)
+	if capture.Reconciled {
+		_, _ = fmt.Fprintf(os.Stderr, "[provenance] existing capture reconciled for job %s (no duplicate recorded)\n", capture.JobID)
 	} else {
-		for _, a := range cap.Assets {
+		for _, a := range capture.Assets {
 			_, _ = fmt.Fprintf(os.Stderr, "[provenance] captured %s (%s, sha256 %s)\n",
 				a.Path, manifest.HumanSize(a.Length), a.SHA256)
 		}
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "[provenance] job %s: payload=%s capture=%s seeding=%s\n",
-		cap.JobID, cap.State.Payload, cap.State.Capture, cap.State.Seeding)
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] capture manifest: %s\n", cap.ManifestPath)
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] verify with: provenance manifest verify %s\n", cap.StagingDir)
-	_, _ = fmt.Fprintf(os.Stderr, "[provenance] archive with: provenance archive import %s --collection NAME\n", cap.StagingDir)
+		capture.JobID, capture.State.Payload, capture.State.Capture, capture.State.Seeding)
+	_, _ = fmt.Fprintf(os.Stderr, "[provenance] capture manifest: %s\n", capture.ManifestPath)
+	_, _ = fmt.Fprintf(os.Stderr, "[provenance] verify with: provenance manifest verify %s\n", capture.StagingDir)
+	_, _ = fmt.Fprintf(os.Stderr, "[provenance] archive with: provenance archive import %s --collection NAME\n", capture.StagingDir)
 	return nil
 }
 
@@ -1068,8 +1068,6 @@ func runTorrentStatus(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// printJobListing renders one line per job plus the few fields that make a job
-// identifiable, without dumping the record.
 func printJobListing(w io.Writer, listing bittorrent.JobListing) {
 	if len(listing.Jobs) == 0 {
 		_, _ = fmt.Fprintf(w, "[provenance] no torrent jobs recorded in %s\n", listing.StagingRoot)
@@ -1096,7 +1094,6 @@ func printJobListing(w io.Writer, listing bittorrent.JobListing) {
 	}
 }
 
-// printJobStatus renders one job as labelled fields.
 func printJobStatus(w io.Writer, job bittorrent.JobStatus) {
 	_, _ = fmt.Fprintf(w, "job            %s\n", job.JobID)
 	_, _ = fmt.Fprintf(w, "backend        %s\n", job.Backend)

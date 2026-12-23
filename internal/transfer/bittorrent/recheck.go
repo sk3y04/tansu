@@ -54,19 +54,19 @@ const RecheckFormat = "provenance-torrent-recheck-1"
 type RecheckStatus string
 
 const (
-	// RecheckMatch: the finalized bytes hash to the attested digest.
+	// RecheckMatch means the finalized bytes hash to the attested digest.
 	RecheckMatch RecheckStatus = "match"
-	// RecheckMismatch: the file is there and readable, the digest differs.
+	// RecheckMismatch means the file is there and readable, but the digest differs.
 	RecheckMismatch RecheckStatus = "mismatch"
-	// RecheckMissing: no finalized file at the selected path.
+	// RecheckMissing means there is no finalized file at the selected path.
 	RecheckMissing RecheckStatus = "missing"
-	// RecheckPartial: no finalized file, but a `.part` exists, so the job looks
-	// interrupted. Nothing was hashed.
+	// RecheckPartial means there is no finalized file, but a `.part` exists, so the
+	// job looks interrupted. Nothing was hashed.
 	RecheckPartial RecheckStatus = "partial"
-	// RecheckUnverifiable: there is no recorded digest to compare against (no
+	// RecheckUnverifiable means there is no recorded digest to compare against (no
 	// published capture, or no capture item for this path).
 	RecheckUnverifiable RecheckStatus = "unverifiable"
-	// RecheckError: the path could not be checked: it escapes the job root, is
+	// RecheckError means the path could not be checked: it escapes the job root, is
 	// not a regular file, or could not be read.
 	RecheckError RecheckStatus = "error"
 )
@@ -215,7 +215,6 @@ func Recheck(ctx context.Context, dir, rawID string) (RecheckReport, error) {
 	return report, nil
 }
 
-// captureReference reports the recorded capture without inspecting it.
 func captureReference(root string, job *jobRecord) *RecheckCapture {
 	if job.Capture == nil || job.Capture.Key == "" && job.Capture.Manifest == "" {
 		return nil
@@ -236,7 +235,6 @@ func captureReference(root string, job *jobRecord) *RecheckCapture {
 	return ref
 }
 
-// recheckFile is the whole check for one selected path.
 func recheckFile(ctx context.Context, root string, job *jobRecord, rel string) RecheckFile {
 	res := RecheckFile{Path: rel}
 
@@ -282,13 +280,13 @@ func recheckFile(ctx context.Context, root string, job *jobRecord, rel string) R
 
 	// Now that it exists and is regular, re-resolve with symlink evaluation so the
 	// bytes hashed are the bytes inside the root.
-	real, err := resolveCaptured(root, rel)
+	resolved, err := resolveCaptured(root, rel)
 	if err != nil {
 		res.Status = RecheckError
 		res.Detail = "path resolves outside the job root"
 		return res
 	}
-	sum, size, err := hashFileContext(ctx, real)
+	sum, size, err := hashFileContext(ctx, resolved)
 	if err != nil {
 		if ctx.Err() != nil {
 			res.Status = RecheckError

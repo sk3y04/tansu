@@ -118,7 +118,6 @@ func (p *faultPiece) MarkNotComplete() error { return p.inner.MarkNotComplete() 
 
 func (p *faultPiece) Completion() storage.Completion { return p.inner.Completion() }
 
-// newFaultSession opens a Session whose payload storage is the given double.
 func newFaultSession(t *testing.T, staging string, faults *faultStorage, peers ...string) *Session {
 	t.Helper()
 	return newTestSessionWithStorage(t, staging, faults, peers...)
@@ -215,7 +214,6 @@ func TestSharedPieceCorruptionIsRepairedNotCaptured(t *testing.T) {
 		t.Fatalf("run manifests after first fetch = %d, want 1", len(manifestsBefore))
 	}
 
-	// Damage the selected file inside the shared piece.
 	target := filepath.Join(staging, "fixture", "a.bin")
 	corruptBytes(t, target, 40<<10, []byte{0xDE, 0xAD, 0xBE, 0xEF})
 	if got, _ := os.ReadFile(target); bytes.Equal(got, a) {
@@ -391,12 +389,12 @@ func TestStorageWriteFailureIsDiagnosable(t *testing.T) {
 	sess2 := newTestSession(t, staging2, sel.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, sel.magnet(), []string{"fixture/w.bin"})
+	captured, err := sess2.Fetch(ctx2, sel.magnet(), []string{"fixture/w.bin"})
 	if err != nil {
 		t.Fatalf("retry without the fault: %v", err)
 	}
-	if cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Errorf("retry captured %s", cap.Assets[0].SHA256)
+	if captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Errorf("retry captured %s", captured.Assets[0].SHA256)
 	}
 	if n := manifestCount(t, staging2); n != 1 {
 		t.Errorf("retry published %d manifests, want 1", n)
@@ -447,12 +445,12 @@ func TestFinalizationFailureIsDiagnosable(t *testing.T) {
 	sess2 := newTestSession(t, staging2, sel.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, sel.magnet(), []string{"fixture/m.bin"})
+	captured, err := sess2.Fetch(ctx2, sel.magnet(), []string{"fixture/m.bin"})
 	if err != nil {
 		t.Fatalf("retry without the fault: %v", err)
 	}
-	if cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Errorf("retry captured %s", cap.Assets[0].SHA256)
+	if captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Errorf("retry captured %s", captured.Assets[0].SHA256)
 	}
 }
 
@@ -522,12 +520,12 @@ func TestCancelDuringVerification(t *testing.T) {
 	sess3 := newTestSession(t, staging, sel.peer())
 	ctx3, cancel3 := waitCtx(t)
 	defer cancel3()
-	cap, err := sess3.Fetch(ctx3, sel.magnet(), []string{"fixture/v.bin"})
+	captured, err := sess3.Fetch(ctx3, sel.magnet(), []string{"fixture/v.bin"})
 	if err != nil {
 		t.Fatalf("fetch after cancellation: %v", err)
 	}
-	if cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Errorf("post-cancel capture hash = %s", cap.Assets[0].SHA256)
+	if captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Errorf("post-cancel capture hash = %s", captured.Assets[0].SHA256)
 	}
 	if n := manifestCount(t, staging); n != 1 {
 		t.Errorf("run manifests after recovery = %d, want 1", n)
@@ -554,8 +552,8 @@ func TestCancelDuringFinalization(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		cap, err := sess.Fetch(ctx, sel.magnet(), []string{"fixture/f.bin"})
-		done <- result{cap, err}
+		captured, err := sess.Fetch(ctx, sel.magnet(), []string{"fixture/f.bin"})
+		done <- result{captured, err}
 	}()
 
 	select {
@@ -593,12 +591,12 @@ func TestCancelDuringFinalization(t *testing.T) {
 	sess2 := newTestSession(t, staging, sel.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, sel.magnet(), []string{"fixture/f.bin"})
+	captured, err := sess2.Fetch(ctx2, sel.magnet(), []string{"fixture/f.bin"})
 	if err != nil {
 		t.Fatalf("fetch after cancelled finalization: %v", err)
 	}
-	if cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Errorf("post-cancel capture hash = %s", cap.Assets[0].SHA256)
+	if captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Errorf("post-cancel capture hash = %s", captured.Assets[0].SHA256)
 	}
 	if n := manifestCount(t, staging); n != 1 {
 		t.Errorf("run manifests after recovery = %d, want 1", n)

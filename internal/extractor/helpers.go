@@ -9,10 +9,9 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/downloader"
 )
 
-// downloadClientFor builds the shared HTTP download client with the caller's
-// transfer options applied. An empty proxyURL keeps the default environment
-// proxy behaviour; a set one routes every media download through the proxy
-// and lifts the private-network guards.
+// An empty proxyURL keeps the default environment proxy behaviour; a set one
+// routes every media download through the proxy and lifts the private-network
+// guards.
 func downloadClientFor(proxyURL string, speedLimit int64, progress downloader.ProgressReporter) (*downloader.Client, error) {
 	dl := downloader.New()
 	dl.SpeedLimit = speedLimit

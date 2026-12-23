@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestSplitBatchURLs pins the fast/slow routing: native-extractor hosts must
-// take the full Dispatch path, generic/patreon hosts the yt-dlp fast path,
-// and unclassifiable URLs the slow path (so the error is typed there).
 func TestSplitBatchURLs(t *testing.T) {
 	urls := []string{
 		"https://x.com/user/status/1",
@@ -54,9 +51,6 @@ func TestBatchDispatchRejectsEmptyAndCommentOnlyFiles(t *testing.T) {
 	}
 }
 
-// TestURLArchiveRoundTrip proves the on-disk archive survives close/reopen,
-// keeps the latest status per URL, treats perm-fail as retryable, and stays
-// compatible with bare-URL legacy lines.
 func TestURLArchiveRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "archive.txt")
 	legacy := "# comment\nhttps://legacy.example/old\nnot-a-url-line\n"
@@ -89,7 +83,6 @@ func TestURLArchiveRoundTrip(t *testing.T) {
 	if b.hasSuccessful("https://x/2") {
 		t.Error("perm-fail must stay retryable (not successful)")
 	}
-	// Latest status wins: a later success overrides perm-fail.
 	b.recordStatus("https://x/2", archiveStatusOK)
 	if !b.hasSuccessful("https://x/2") {
 		t.Error("later ok status must override perm-fail")

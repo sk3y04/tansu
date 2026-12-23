@@ -11,8 +11,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 )
 
-// stagingRoot builds a mount with a populated destination directory and returns
-// the ingestor, the mount and the destination path.
 func stagingRoot(t *testing.T, files map[string]string) (*Ingestor, string, string) {
 	t.Helper()
 	mount := t.TempDir()
@@ -109,7 +107,6 @@ func TestIngestHappyPath(t *testing.T) {
 		t.Fatalf("raw metadata lacks the peer: %s", cm.Items[0].RawMetadata)
 	}
 
-	// VerifyCaptureDir must accept what we wrote.
 	results, err := manifest.VerifyCaptureDir(mount)
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +228,6 @@ func TestIngestCleanupOnlyAfterSuccess(t *testing.T) {
 		t.Fatalf("staging directory still exists: %v", err)
 	}
 
-	// A failed import keeps everything.
 	ing2, _, dest2 := stagingRoot(t, map[string]string{"track.flac": "short"})
 	ing2.Cleanup = true
 	job2 := completedJob(t, dest2, Item{RemoteFilename: `music\track.flac`, Size: 999})

@@ -135,7 +135,7 @@ func TestVersionParsing(t *testing.T) {
 }
 
 func TestVersionAtLeast(t *testing.T) {
-	min := Version{0, 26, 0}
+	minVersion := Version{0, 26, 0}
 	for raw, want := range map[string]bool{
 		"0.25.9.0": false,
 		"0.26.0.0": true,
@@ -147,7 +147,7 @@ func TestVersionAtLeast(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := v.AtLeast(min); got != want {
+		if got := v.AtLeast(minVersion); got != want {
 			t.Errorf("%s.AtLeast(0.26.0) = %v, want %v", raw, got, want)
 		}
 	}

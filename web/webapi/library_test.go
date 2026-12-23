@@ -28,12 +28,13 @@ import (
 // they fail honestly if a tool is truly missing (no skips).
 func TestMain(m *testing.M) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
 	if err := extractor.EnsureInstalled(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "webapi TestMain: ensure tools: %v\n", err)
 	}
 	extractor.Default().Probe("")
-	os.Exit(m.Run())
+	code := m.Run()
+	cancel()
+	os.Exit(code)
 }
 
 // newLibTestServer builds a server with isolated collection/watch/session/
@@ -55,10 +56,10 @@ func newLibTestServer(t *testing.T) (*Server, string, string) {
 	s := New(Config{
 		Token:                "test-token",
 		Engine:               fe,
-		NewEngine:            func(cfg engine.Config) (Engine, error) { return fe, nil },
+		NewEngine:            func(_ engine.Config) (Engine, error) { return fe, nil },
 		SessionConfig:        config.Config{OutputDir: outDir, Quality: "best", Concurrency: 2},
 		VaultRoot:            vaultRoot,
-		ArchiveCollection:    "default",
+		Collection:           "default",
 		SoulseekSettingsPath: filepath.Join(dir, "soulseek-settings.json"),
 		StateDir:             filepath.Join(dir, "state"),
 		StartedAt:            time.Now(),
@@ -114,10 +115,6 @@ func ingestTestCapture(t *testing.T, s *Server, url, filename, content string) s
 	return runPath
 }
 
-// ---------------------------------------------------------------------------
-// Collections
-// ---------------------------------------------------------------------------
-
 func TestCollectionCRUD(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
 
@@ -129,18 +126,15 @@ func TestCollectionCRUD(t *testing.T) {
 	if dto.Name != "feed" || dto.URL != "https://example.com/feed" {
 		t.Errorf("created = %+v", dto)
 	}
-	// site was classified from the URL (example.com → generic/host).
 	w = get(s, "/v1/collections")
 	list := decode[collectionListDTO](t, w)
 	if len(list.Collections) != 1 || list.Collections[0].Name != "feed" {
 		t.Fatalf("list = %+v", list.Collections)
 	}
-	// validation: missing fields.
 	w = post(s, "/v1/collections", `{"name":"x"}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("missing url: got %d want 400", w.Code)
 	}
-	// delete → 204, then 404.
 	w = del(s, "/v1/collections/feed")
 	if w.Code != http.StatusNoContent {
 		t.Errorf("delete: got %d", w.Code)
@@ -164,7 +158,6 @@ func TestCollectionSyncE2E(t *testing.T) {
 	if w := post(s, "/v1/collections", `{"name":"feed","url":"`+url+`"}`); w.Code != http.StatusCreated {
 		t.Fatalf("add: got %d body=%s", w.Code, w.Body.String())
 	}
-	// First sync downloads the single item.
 	w := post(s, "/v1/collections/feed/sync", "")
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("sync: got %d body=%s", w.Code, w.Body.String())
@@ -184,7 +177,6 @@ func TestCollectionSyncE2E(t *testing.T) {
 	if len(c.SeenIDs) != 1 {
 		t.Errorf("seen ids = %v, want 1 persisted", c.SeenIDs)
 	}
-	// The artifact landed under the capture root and a run manifest was recorded.
 	if _, err := os.Stat(filepath.Join(s.captureRoot, "clip.mp4")); err != nil {
 		t.Errorf("artifact not recorded: %v", err)
 	}
@@ -210,7 +202,6 @@ func TestCollectionSyncE2E(t *testing.T) {
 		t.Errorf("seen ids after second sync = %v, want still 1", c.SeenIDs)
 	}
 
-	// The first task streamed progress and a terminal summary.
 	w = get(s, "/v1/jobs/"+ref.JobID+"/events")
 	if w.Code != http.StatusOK {
 		t.Fatalf("sse: got %d", w.Code)
@@ -231,10 +222,6 @@ func TestCollectionSyncUnknownIs404(t *testing.T) {
 		t.Errorf("sync unknown: got %d want 404", w.Code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Watches
-// ---------------------------------------------------------------------------
 
 func TestWatchCRUD(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
@@ -287,7 +274,6 @@ func TestWatchRunE2E(t *testing.T) {
 	if sub.LastRunDuration < 0 {
 		t.Errorf("duration = %d", sub.LastRunDuration)
 	}
-	// The watch streamed a terminal summary.
 	w = get(s, "/v1/jobs/"+ref.JobID+"/events")
 	if !strings.Contains(w.Body.String(), "summary") {
 		t.Errorf("watch stream missing summary: %s", w.Body.String())
@@ -301,10 +287,6 @@ func TestWatchRunUnknownIs404(t *testing.T) {
 		t.Errorf("run unknown: got %d want 404", w.Code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Archive
-// ---------------------------------------------------------------------------
 
 func TestArchiveURLValidation(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
@@ -353,12 +335,10 @@ func TestArchiveURLE2E(t *testing.T) {
 	if len(ov.Captures) != 1 || ov.TotalBytes <= 0 {
 		t.Errorf("vault overview = %+v", ov)
 	}
-	// A revision was ingested into the vault.
 	revs, err := catalogListRevisions(vaultRoot)
 	if err != nil || len(revs) == 0 {
 		t.Errorf("revisions = %v err=%v", revs, err)
 	}
-	// The task streamed a terminal summary.
 	w = get(s, "/v1/jobs/"+ref.JobID+"/events")
 	if !strings.Contains(w.Body.String(), "summary") {
 		t.Errorf("archive stream missing summary: %s", w.Body.String())
@@ -370,7 +350,6 @@ func TestArchiveImport(t *testing.T) {
 	url := "https://example.com/imported"
 	recordTestCapture(t, s, url, "clip.mp4", "imported-bytes")
 
-	// Import by the registered root name.
 	w := post(s, "/v1/archive/import", `{"source":"downloads"}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("import: got %d body=%s", w.Code, w.Body.String())
@@ -389,21 +368,15 @@ func TestArchiveImport(t *testing.T) {
 	}
 	_ = outDir
 
-	// Unknown source → 404.
 	w = post(s, "/v1/archive/import", `{"source":"nope"}`)
 	if w.Code != http.StatusNotFound {
 		t.Errorf("import unknown: got %d want 404", w.Code)
 	}
-	// Missing source → 400.
 	w = post(s, "/v1/archive/import", `{"verify":true}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("import missing source: got %d want 400", w.Code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Vault browse / search / manifest / citations / verify / backup
-// ---------------------------------------------------------------------------
 
 func TestVaultBrowseSearch(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
@@ -437,7 +410,6 @@ func TestVaultBrowseSearch(t *testing.T) {
 	if len(sr.Results) != 1 || sr.Results[0].ID != cap0.ID {
 		t.Errorf("search results = %+v", sr.Results)
 	}
-	// Missing q → 400.
 	w = get(s, "/v1/vault/search")
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("search missing q: got %d want 400", w.Code)
@@ -455,7 +427,6 @@ func TestCaptureManifestAndCitations(t *testing.T) {
 	url := "https://example.com/cited"
 	runPath := ingestTestCapture(t, s, url, "clip.mp4", "cited-bytes")
 
-	// Resolve the capture id from the browse listing.
 	ov := decode[vaultOverviewDTO](t, get(s, "/v1/vault"))
 	if len(ov.Captures) != 1 {
 		t.Fatalf("captures = %+v", ov.Captures)
@@ -487,7 +458,6 @@ func TestCaptureManifestAndCitations(t *testing.T) {
 	}
 	_ = runPath
 
-	// Unknown id → 404.
 	w = get(s, "/v1/vault/captures/@@not-a-real-id@@/manifest")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("manifest unknown: got %d want 404", w.Code)
@@ -542,7 +512,6 @@ func TestVaultBackupRoundTrip(t *testing.T) {
 	s, _, vaultRoot := newLibTestServer(t)
 	ingestTestCapture(t, s, "https://example.com/backup", "clip.mp4", "backup-bytes")
 
-	// No backups yet.
 	w := get(s, "/v1/vault/backups")
 	list := decode[vaultBackupListDTO](t, w)
 	if len(list.Backups) != 0 {
@@ -566,17 +535,12 @@ func TestVaultBackupRoundTrip(t *testing.T) {
 		t.Errorf("backups dir must live outside the vault root")
 	}
 
-	// It is listed, newest first.
 	w = get(s, "/v1/vault/backups")
 	list = decode[vaultBackupListDTO](t, w)
 	if len(list.Backups) != 1 || list.Backups[0].Name != b.Name {
 		t.Errorf("backups after = %+v", list.Backups)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// File browser
-// ---------------------------------------------------------------------------
 
 func TestFileBrowserListing(t *testing.T) {
 	s, outDir, _ := newLibTestServer(t)
@@ -616,14 +580,12 @@ func TestFileBrowserListing(t *testing.T) {
 		t.Errorf("sub = %+v", sub)
 	}
 
-	// Navigate into the subdirectory by opaque id.
 	subID := names["sub"].ID
 	w = get(s, "/v1/files?dir="+subID)
 	l2 := decode[fileListingDTO](t, w)
 	if len(l2.Entries) != 1 || l2.Entries[0].Name != "note.txt" || l2.Entries[0].MediaKind != "text" {
 		t.Errorf("sub listing = %+v", l2.Entries)
 	}
-	// Unknown dir id → 404.
 	w = get(s, "/v1/files?dir=@@bad@@")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("bad dir: got %d want 404", w.Code)
@@ -647,7 +609,6 @@ func TestFileRawRange(t *testing.T) {
 		t.Fatal("data.bin not listed")
 	}
 
-	// Full read.
 	w := get(s, "/v1/files/"+id+"/raw")
 	if w.Code != http.StatusOK {
 		t.Fatalf("raw: got %d", w.Code)
@@ -656,7 +617,6 @@ func TestFileRawRange(t *testing.T) {
 		t.Errorf("body = %q", w.Body.String())
 	}
 
-	// Range request → 206 partial.
 	r := httptest.NewRequest(http.MethodGet, "/v1/files/"+id+"/raw", nil)
 	r.Header.Set("Authorization", "Bearer test-token")
 	r.Header.Set("Range", "bytes=2-5")
@@ -669,7 +629,6 @@ func TestFileRawRange(t *testing.T) {
 		t.Errorf("range body = %q want 2345", rw.Body.String())
 	}
 
-	// Unsatisfiable range → 416.
 	r = httptest.NewRequest(http.MethodGet, "/v1/files/"+id+"/raw", nil)
 	r.Header.Set("Authorization", "Bearer test-token")
 	r.Header.Set("Range", "bytes=99-100")
@@ -679,17 +638,14 @@ func TestFileRawRange(t *testing.T) {
 		t.Errorf("bad range: got %d want 416", rw.Code)
 	}
 
-	// Unknown id → 404.
 	w = get(s, "/v1/files/@@nope@@/raw")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("raw unknown: got %d want 404", w.Code)
 	}
 }
 
-// ---------------------------------------------------------------------------
 // Path opacity (golden-style): no library response leaks a raw filesystem path
 // or the bearer token.
-// ---------------------------------------------------------------------------
 
 func TestLibraryResponsesArePathOpaque(t *testing.T) {
 	s, outDir, vaultRoot := newLibTestServer(t)
@@ -729,13 +685,11 @@ func TestLibraryResponsesArePathOpaque(t *testing.T) {
 	} else {
 		bodies = append(bodies, wv.Body.String())
 	}
-	// The capture manifest endpoint (needs an id from the browse listing).
 	ov := decode[vaultOverviewDTO](t, get(s, "/v1/vault"))
 	if len(ov.Captures) > 0 {
 		w := get(s, "/v1/vault/captures/"+ov.Captures[0].ID+"/manifest")
 		bodies = append(bodies, w.Body.String())
 	}
-	// A file raw response.
 	fl := decode[fileListingDTO](t, get(s, "/v1/files"))
 	for _, e := range fl.Entries {
 		if !e.IsDir {
@@ -761,11 +715,6 @@ func TestLibraryResponsesArePathOpaque(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// helpers
-// ---------------------------------------------------------------------------
-
-// catalogListRevisions reads the revision ids from the vault filesystem.
 func catalogListRevisions(vaultRoot string) ([]string, error) {
 	return catalog.ListRevisions(vaultRoot)
 }

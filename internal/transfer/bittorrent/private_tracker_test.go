@@ -304,15 +304,15 @@ func TestPrivateTorrentFetchesUnderTrackerPolicy(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cap, err := fetchWithTrace(t, sess, ctx, torrentPath, []string{"privfixture/a.bin"})
+	captured, err := fetchWithTrace(ctx, t, sess, torrentPath, []string{"privfixture/a.bin"})
 	if err != nil {
 		t.Fatalf("tracker-only fetch: %v (%d announce(s) seen)", err, tracker.count())
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].SHA256 != sha256Hex(files["a.bin"]) {
-		t.Fatalf("capture = %+v, want a.bin with its fixture digest", cap.Assets)
+	if len(captured.Assets) != 1 || captured.Assets[0].SHA256 != sha256Hex(files["a.bin"]) {
+		t.Fatalf("capture = %+v, want a.bin with its fixture digest", captured.Assets)
 	}
-	if cap.BytesRead <= 0 {
-		t.Errorf("BytesRead = %d; the bytes did not come from the tracked peer", cap.BytesRead)
+	if captured.BytesRead <= 0 {
+		t.Errorf("BytesRead = %d; the bytes did not come from the tracked peer", captured.BytesRead)
 	}
 	// The tracker was actually used, and it was told this infohash.
 	if tracker.count() == 0 {

@@ -10,9 +10,8 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 )
 
-// TestRecordCaptureItemsAreSortedByURL: capture manifests must be
-// reproducible across runs, so items are persisted in a stable order
-// instead of random map-iteration order.
+// Capture manifests must be reproducible across runs, so items are persisted
+// in a stable order instead of random map-iteration order.
 func TestRecordCaptureItemsAreSortedByURL(t *testing.T) {
 	dir := t.TempDir()
 	c := Collection{

@@ -73,7 +73,6 @@ func recheckDiff(before, after map[string]string) []string {
 	return diffs
 }
 
-// recheckIdentity parses a bare v1 hash into an Identity.
 func recheckIdentity(t *testing.T, hexHash string) Identity {
 	t.Helper()
 	id, err := parseIdentityString(hexHash)
@@ -91,14 +90,14 @@ func TestRecheckHealthyWorkspaceChangesNothing(t *testing.T) {
 	seed := newSeeder(t, "fixture", 32<<10, files)
 	root := t.TempDir()
 
-	cap, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("FetchIsolated: %v", err)
 	}
-	ws := cap.StagingDir
+	ws := captured.StagingDir
 	before := recheckSnapshot(t, ws)
 
-	report, err := Recheck(context.Background(), ws, cap.JobID)
+	report, err := Recheck(context.Background(), ws, captured.JobID)
 	if err != nil {
 		t.Fatalf("Recheck: %v", err)
 	}
@@ -114,11 +113,11 @@ func TestRecheckHealthyWorkspaceChangesNothing(t *testing.T) {
 	if report.Files[0].AttestedSHA256 != report.Files[0].SHA256 {
 		t.Errorf("attested %s != actual %s", report.Files[0].AttestedSHA256, report.Files[0].SHA256)
 	}
-	if report.Capture == nil || report.Capture.Key != cap.CaptureKey || !report.Capture.Present {
-		t.Errorf("capture reference = %+v, want key %s and a present manifest", report.Capture, cap.CaptureKey)
+	if report.Capture == nil || report.Capture.Key != captured.CaptureKey || !report.Capture.Present {
+		t.Errorf("capture reference = %+v, want key %s and a present manifest", report.Capture, captured.CaptureKey)
 	}
-	if report.Capture.Manifest != cap.ManifestPath {
-		t.Errorf("manifest reference %q, want %q", report.Capture.Manifest, cap.ManifestPath)
+	if report.Capture.Manifest != captured.ManifestPath {
+		t.Errorf("manifest reference %q, want %q", report.Capture.Manifest, captured.ManifestPath)
 	}
 	// No lock-sidecar surprise: the same file set, same bytes, same mtimes.
 	if diffs := recheckDiff(before, recheckSnapshot(t, ws)); len(diffs) != 0 {
@@ -141,13 +140,13 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 	root := t.TempDir()
 	cfg := isolatedConfig(root, seed.peer())
 
-	cap, err := FetchIsolated(context.Background(), cfg, seed.magnet(), []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), cfg, seed.magnet(), []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("FetchIsolated: %v", err)
 	}
-	ws := cap.StagingDir
+	ws := captured.StagingDir
 	payload := filepath.Join(ws, "fixture", "a.bin")
-	manifestPath := filepath.Join(ws, filepath.FromSlash(cap.ManifestPath))
+	manifestPath := filepath.Join(ws, filepath.FromSlash(captured.ManifestPath))
 	captureBefore, err := os.ReadFile(manifestPath)
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +166,7 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	report, err := Recheck(context.Background(), ws, cap.JobID)
+	report, err := Recheck(context.Background(), ws, captured.JobID)
 	if err != nil {
 		t.Fatalf("Recheck on corrupt payload: %v", err)
 	}
@@ -200,8 +199,8 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repair via FetchIsolated: %v", err)
 	}
-	if repaired.CaptureKey != cap.CaptureKey {
-		t.Errorf("repair capture key %s, want %s", repaired.CaptureKey, cap.CaptureKey)
+	if repaired.CaptureKey != captured.CaptureKey {
+		t.Errorf("repair capture key %s, want %s", repaired.CaptureKey, captured.CaptureKey)
 	}
 	if got := len(captureManifests(t, ws)); got != 1 {
 		t.Errorf("%d run manifests after repair, want 1", got)
@@ -217,7 +216,7 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 		t.Error("repair wrote a new capture instead of reconciling the existing one")
 	}
 	// And the repaired workspace rechecks clean, offline.
-	after, err := Recheck(context.Background(), ws, cap.JobID)
+	after, err := Recheck(context.Background(), ws, captured.JobID)
 	if err != nil {
 		t.Fatalf("Recheck after repair: %v", err)
 	}
@@ -231,7 +230,6 @@ func TestRecheckDetectsCorruptionAndRepairReconciles(t *testing.T) {
 func TestRecheckNeverReportsUncheckedFilesVerified(t *testing.T) {
 	const v1 = "1111111111111111111111111111111111111111"
 
-	// writeRoot builds a minimal job root with a record and optional payload.
 	writeRoot := func(t *testing.T, selection []string, opts func(root string)) string {
 		t.Helper()
 		root := t.TempDir()
@@ -411,7 +409,7 @@ func TestRecheckCancellationDuringHashing(t *testing.T) {
 	files := map[string][]byte{"a.bin": patterned(3<<20, 79)}
 	seed := newSeeder(t, "fixture", 64<<10, files)
 	root := t.TempDir()
-	cap, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("FetchIsolated: %v", err)
 	}
@@ -428,7 +426,7 @@ func TestRecheckCancellationDuringHashing(t *testing.T) {
 	}
 	t.Cleanup(func() { recheckHashChunkHook = prev })
 
-	report, err := Recheck(ctx, cap.StagingDir, cap.JobID)
+	report, err := Recheck(ctx, captured.StagingDir, captured.JobID)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Recheck error = %v, want context.Canceled", err)
 	}
@@ -452,7 +450,7 @@ func TestRecheckRefusesLiveOwner(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	cap, err := FetchIsolated(ctx, isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(ctx, isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("FetchIsolated: %v", err)
 	}
@@ -463,7 +461,7 @@ func TestRecheckRefusesLiveOwner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open owner: %v", err)
 	}
-	if _, err := Recheck(context.Background(), owner.Workspace(), cap.JobID); !errors.Is(err, ErrStagingBusy) {
+	if _, err := Recheck(context.Background(), owner.Workspace(), captured.JobID); !errors.Is(err, ErrStagingBusy) {
 		t.Fatalf("recheck against a live owner = %v, want ErrStagingBusy", err)
 	}
 	if err := owner.Close(); err != nil {
@@ -472,11 +470,11 @@ func TestRecheckRefusesLiveOwner(t *testing.T) {
 
 	// After the owner exits, the lock sidecar left on disk does not make the job
 	// look busy: ownership is the held lock, not the file's existence.
-	lockPath := filepath.Join(cap.StagingDir, filepath.FromSlash(torrentStateDir), "staging.lock")
+	lockPath := filepath.Join(captured.StagingDir, filepath.FromSlash(torrentStateDir), "staging.lock")
 	if _, serr := os.Stat(lockPath); serr != nil {
 		t.Fatalf("expected a leftover lock file: %v", serr)
 	}
-	report, err := Recheck(context.Background(), cap.StagingDir, cap.JobID)
+	report, err := Recheck(context.Background(), captured.StagingDir, captured.JobID)
 	if err != nil {
 		t.Fatalf("recheck with a leftover lock file: %v", err)
 	}
@@ -495,26 +493,26 @@ func TestRecheckLegacyAndHybridAlias(t *testing.T) {
 		root := t.TempDir()
 		sess := discSession(t, Config{StagingDir: root, Peers: []string{seed.peer()}, Discovery: DiscoveryDirect,
 			MetadataTimeout: 30 * time.Second, Timeout: 90 * time.Second, MaxPeers: 4})
-		cap, err := sess.Fetch(context.Background(), seed.magnet(), []string{"fixture/a.bin"})
+		captured, err := sess.Fetch(context.Background(), seed.magnet(), []string{"fixture/a.bin"})
 		if err != nil {
 			t.Fatalf("legacy fetch: %v", err)
 		}
 		// A live legacy session owns the root, so recheck refuses exactly as it does
 		// for a workspace owner.
-		if _, err := Recheck(context.Background(), root, cap.JobID); !errors.Is(err, ErrStagingBusy) {
+		if _, err := Recheck(context.Background(), root, captured.JobID); !errors.Is(err, ErrStagingBusy) {
 			t.Fatalf("recheck against a live legacy session = %v, want ErrStagingBusy", err)
 		}
 		if err := sess.Close(); err != nil {
 			t.Fatalf("close legacy session: %v", err)
 		}
-		report, err := Recheck(context.Background(), root, cap.JobID)
+		report, err := Recheck(context.Background(), root, captured.JobID)
 		if err != nil {
 			t.Fatalf("Recheck legacy: %v", err)
 		}
 		if !report.Verified {
 			t.Fatalf("legacy job not verified: %+v", report.Summary)
 		}
-		if report.Capture == nil || report.Capture.Key != cap.CaptureKey {
+		if report.Capture == nil || report.Capture.Key != captured.CaptureKey {
 			t.Errorf("legacy capture reference = %+v", report.Capture)
 		}
 	})
@@ -525,19 +523,19 @@ func TestRecheckLegacyAndHybridAlias(t *testing.T) {
 		id := identityOfMetainfo(t, mi)
 		seed := newMetaSeeder(t, "hybridfixture", files, mi, 0)
 		root := t.TempDir()
-		cap, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.torrentFile(t), []string{"hybridfixture/a.bin"})
+		captured, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.torrentFile(t), []string{"hybridfixture/a.bin"})
 		if err != nil {
 			t.Fatalf("FetchIsolated: %v", err)
 		}
 		// The canonical id is the v1 one; ask by the v2 hash instead.
-		if cap.JobID != "bt-"+id.V1Hex() {
-			t.Fatalf("job id %s, want bt-%s", cap.JobID, id.V1Hex())
+		if captured.JobID != "bt-"+id.V1Hex() {
+			t.Fatalf("job id %s, want bt-%s", captured.JobID, id.V1Hex())
 		}
-		report, err := Recheck(context.Background(), cap.StagingDir, id.V2Hex())
+		report, err := Recheck(context.Background(), captured.StagingDir, id.V2Hex())
 		if err != nil {
 			t.Fatalf("Recheck by v2 alias: %v", err)
 		}
-		if report.JobID != cap.JobID || !report.Verified {
+		if report.JobID != captured.JobID || !report.Verified {
 			t.Fatalf("alias recheck: job %s verified=%v summary=%+v", report.JobID, report.Verified, report.Summary)
 		}
 		if report.InfoHashV2 != id.V2Hex() {

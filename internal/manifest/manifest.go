@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// Item is one media candidate found by a scan.
 type Item struct {
 	ID          string    `json:"id,omitempty"`
 	URL         string    `json:"url"`
@@ -28,6 +29,7 @@ type Item struct {
 	Kind        string    `json:"kind,omitempty"`
 }
 
+// Manifest is a scan result: a source, its site, and the discovered items.
 type Manifest struct {
 	SourceURL string    `json:"source_url"`
 	Site      string    `json:"site"`
@@ -35,12 +37,14 @@ type Manifest struct {
 	Items     []Item    `json:"items"`
 }
 
+// Summary aggregates counts, known size, and file extensions across items.
 type Summary struct {
 	Count      int            `json:"count"`
 	KnownSize  int64          `json:"known_size"`
 	Extensions map[string]int `json:"extensions"`
 }
 
+// FilterOptions selects items by extension, size, and title patterns.
 type FilterOptions struct {
 	IncludeExt  []string
 	ExcludeExt  []string
@@ -50,10 +54,13 @@ type FilterOptions struct {
 	TitleReject string
 }
 
+// New returns a Manifest with normalized items and the current scan time.
 func New(sourceURL, site string, items []Item) Manifest {
 	return Manifest{SourceURL: sourceURL, Site: site, ScannedAt: time.Now(), Items: NormalizeItems(items)}
 }
 
+// NormalizeItems trims URLs, fills missing filenames, titles, and extensions,
+// and removes duplicate URLs.
 func NormalizeItems(items []Item) []Item {
 	out := make([]Item, 0, len(items))
 	seen := map[string]struct{}{}
@@ -81,6 +88,7 @@ func NormalizeItems(items []Item) []Item {
 	return out
 }
 
+// Summary computes aggregate counts and sizes for the manifest's items.
 func (m Manifest) Summary() Summary {
 	s := Summary{Count: len(m.Items), Extensions: map[string]int{}}
 	for _, it := range m.Items {
@@ -96,6 +104,7 @@ func (m Manifest) Summary() Summary {
 	return s
 }
 
+// Filter returns a copy of the manifest containing only items matching opts.
 func (m Manifest) Filter(opts FilterOptions) (Manifest, error) {
 	items, err := FilterItems(m.Items, opts)
 	if err != nil {
@@ -105,6 +114,7 @@ func (m Manifest) Filter(opts FilterOptions) (Manifest, error) {
 	return m, nil
 }
 
+// FilterItems normalizes items and keeps those matching opts.
 func FilterItems(items []Item, opts FilterOptions) ([]Item, error) {
 	include := extSet(opts.IncludeExt)
 	exclude := extSet(opts.ExcludeExt)
@@ -152,6 +162,7 @@ func FilterItems(items []Item, opts FilterOptions) ([]Item, error) {
 	return out, nil
 }
 
+// PrintHuman writes a human-readable summary of m to w.
 func PrintHuman(w io.Writer, m Manifest) {
 	s := m.Summary()
 	_, _ = fmt.Fprintf(w, "Source: %s\n", m.SourceURL)
@@ -194,11 +205,15 @@ func PrintHuman(w io.Writer, m Manifest) {
 	}
 }
 
+// ExtOf returns the lowercase file extension of name without its leading dot,
+// ignoring any query string.
 func ExtOf(name string) string {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(strings.Split(name, "?")[0])), ".")
 	return ext
 }
 
+// ParseCSV splits a comma-separated list, trimming whitespace and leading dots,
+// dropping empty entries, and lowercasing the result.
 func ParseCSV(s string) []string {
 	var out []string
 	for _, p := range strings.Split(s, ",") {
@@ -210,6 +225,7 @@ func ParseCSV(s string) []string {
 	return out
 }
 
+// ParseSize parses a human-readable byte size such as "10MB" into bytes.
 func ParseSize(s string) (int64, error) {
 	s = strings.TrimSpace(strings.ToLower(s))
 	if s == "" {
@@ -251,6 +267,7 @@ func ParseSize(s string) (int64, error) {
 	return int64(bytes), nil
 }
 
+// HumanSize formats a byte count using binary units.
 func HumanSize(n int64) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)

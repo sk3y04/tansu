@@ -2,10 +2,8 @@ package dispatcher
 
 import "testing"
 
-// TestClassifyUsesExactHosts pins routing to exact domains and subdomains.
 // Substring matching previously sent lookalike hosts (instagram.com.evil.net)
-// to native extractors, which then resolved a different resource than the URL
-// names instead of letting yt-dlp handle the actual host.
+// to native extractors, which resolved a different resource than the URL names.
 func TestClassifyUsesExactHosts(t *testing.T) {
 	cases := []struct {
 		url  string

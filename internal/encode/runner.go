@@ -19,7 +19,6 @@ type CommandRunner interface {
 	Run(ctx context.Context, bin string, env []string, stdout, stderr io.Writer, args ...string) error
 }
 
-// execRunner is the production CommandRunner backed by os/exec.
 type execRunner struct{}
 
 // NewRunner returns the production exec-backed CommandRunner.

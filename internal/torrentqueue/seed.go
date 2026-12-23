@@ -31,7 +31,6 @@ type SeedOpener interface {
 	OpenSeed(entry Entry, req Request) (SeedSession, error)
 }
 
-// seedAttemptKey is the token written into SeedAttempt for one dispatch.
 func seedAttemptKey(entryID string, seq uint64) string {
 	return fmt.Sprintf("%s/seed-%d", entryID, seq)
 }

@@ -13,8 +13,7 @@ import (
 	"testing"
 )
 
-// fakeRunner is an in-memory CommandRunner used to exercise the fan-out,
-// logging, skipping, and result accounting without touching a GPU.
+// Exercises the fan-out, logging, skipping, and result accounting without a GPU.
 type fakeRunner struct {
 	mu         sync.Mutex
 	calls      []fakeCall
@@ -43,7 +42,6 @@ func (f *fakeRunner) Run(_ context.Context, bin string, _ []string, stdout, stde
 		_, _ = io.WriteString(stdout, f.probeOut)
 		return nil
 	}
-	// encoding run: tee log text, then honor the configured error.
 	if f.logText != "" && stderr != nil {
 		_, _ = io.WriteString(stderr, f.logText)
 	}
@@ -69,7 +67,6 @@ func (f *fakeRunner) encodeCallCount() int {
 	return n
 }
 
-// qsvAvailable builds a probeOut exposing av1_qsv.
 func qsvAvailable() string {
 	return " V.....    av1_qsv              Intel QSV AV1 encoder\n" +
 		" V.....    hevc_qsv             Intel QSV HEVC encoder\n"
@@ -369,7 +366,6 @@ func TestRunDefaultExtsAndInPlaceOutput(t *testing.T) {
 	if res.OutDir != dir {
 		t.Fatalf("default out dir should be the source dir (in place), got %q", res.OutDir)
 	}
-	// No subdirectory or log file may be created.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -399,7 +395,6 @@ func TestCollectFilesRecursiveFiltersAndSkipsOutput(t *testing.T) {
 
 	exts := parseExts("mp4,mkv,mov")
 
-	// Non-recursive: sub/ is not descended.
 	nonRec, err := collectFiles(root, false, exts, outDir, "av1-q30")
 	if err != nil {
 		t.Fatal(err)
@@ -409,7 +404,6 @@ func TestCollectFilesRecursiveFiltersAndSkipsOutput(t *testing.T) {
 		t.Fatalf("non-recursive = %v", got)
 	}
 
-	// Recursive: sub/ descended, av1_q30 skipped.
 	rec, err := collectFiles(root, true, exts, outDir, "av1-q30")
 	if err != nil {
 		t.Fatal(err)
@@ -420,9 +414,6 @@ func TestCollectFilesRecursiveFiltersAndSkipsOutput(t *testing.T) {
 	}
 }
 
-// TestCollectFilesSkipsInPlaceOutput verifies that outputs written into the
-// source directory itself (<base>.<suffix>.mkv) are not re-collected on a
-// re-run, while other .mkv files in that directory still are.
 func TestCollectFilesSkipsInPlaceOutput(t *testing.T) {
 	root := t.TempDir()
 	mkfile(t, root, "a.mp4")

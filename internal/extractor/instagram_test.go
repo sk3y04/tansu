@@ -83,13 +83,11 @@ func TestIgShortcodeConversionRoundtrip(t *testing.T) {
 	}
 	for _, sc := range codes {
 		id := igShortcodeToID(sc)
-		back := igShortcodeToID(sc) // use id-to-shortcode-would-be-here but we only have shortcode-to-ID
+		back := igShortcodeToID(sc)
 		if back != id {
 			t.Errorf("igShortcodeToID(%q) inconsistent: first=%d second=%d", sc, id, back)
 		}
-		// Verifying this isn't zero for valid shortcodes
 		if id == 0 && sc != "" {
-			// Empty shortcodes should return 0, but valid ones shouldn't
 			recalculated := igShortcodeToID(sc)
 			if recalculated != 0 {
 				t.Errorf("igShortcodeToID(%q) is 0 but recalculated is %d", sc, recalculated)
@@ -575,12 +573,12 @@ func TestCookieHeaderForHosts(t *testing.T) {
 }
 
 func TestFetchIgMediaPageHostFallback(t *testing.T) {
-	iSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	iSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `<html class="no-js not-logged-in"><body>login</body></html>`)
 	}))
 	defer iSrv.Close()
-	wSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	wSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"items":[{"code":"CxFallback","media_type":1,"taken_at":1690000000,"image_versions2":{"candidates":[{"url":"https://cdn.inst/fb.jpg","width":1080,"height":1080}]},"user":{"pk":1,"username":"fallbackuser"}}],"next_max_id":"","more_available":false}`)
 	}))

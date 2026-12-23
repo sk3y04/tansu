@@ -65,7 +65,6 @@ func startServing(t *testing.T, s *SeedSession) (stop func()) {
 	return func() { cancel(); <-done }
 }
 
-// budgetRun is one measured configuration.
 type budgetRun struct {
 	aggregate int64
 	perSeed   [2]int64
@@ -87,7 +86,6 @@ func (r budgetRun) achievedRate() float64 {
 	return extra / r.window.Seconds()
 }
 
-// seedBudgetFixture prepares one verified workspace of budgetPerSeed bytes.
 func seedBudgetFixture(t *testing.T, seedByte byte) (ws, jobID string, payload []byte) {
 	t.Helper()
 	payload = patterned(budgetPerSeed, seedByte)
@@ -97,14 +95,13 @@ func seedBudgetFixture(t *testing.T, seedByte byte) (ws, jobID string, payload [
 	peer := ctlServe(t, seedRoot, "fixture", source)
 	root := t.TempDir()
 	magnet := "magnet:?xt=urn:btih:" + source.HashInfoBytes().HexString()
-	cap, err := FetchIsolated(context.Background(), isolatedConfig(root, peer.addr), magnet, []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), isolatedConfig(root, peer.addr), magnet, []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("fetch fixture: %v", err)
 	}
-	return cap.StagingDir, cap.JobID, payload
+	return captured.StagingDir, captured.JobID, payload
 }
 
-// runBudgetCase serves two workspaces with either one shared limiter or one each.
 func runBudgetCase(t *testing.T, shared bool) budgetRun {
 	t.Helper()
 	wsA, jobA, payloadA := seedBudgetFixture(t, 71)
@@ -177,7 +174,6 @@ func runBudgetCase(t *testing.T, shared bool) budgetRun {
 		overlap:   overlap,
 		elapsed:   elapsed,
 	}
-	// Both sides delivered the right bytes.
 	for i, tc := range []struct {
 		root    string
 		payload []byte
@@ -274,7 +270,6 @@ func TestSeedStopOneKeepsSibling(t *testing.T) {
 	}
 	assertWorkspaceFree(t, wsA)
 
-	// The sibling is still serving, on the same limiter instance.
 	ctlWait(t, "sibling to keep serving after the stop", 60*time.Second, func() bool {
 		return sessB.UploadedBytes() > before
 	}, func() string { return leechB.describe() })
@@ -299,7 +294,7 @@ func TestSeedVerificationDoesNotFetchOrServe(t *testing.T) {
 	peer := ctlServe(t, seedRoot, "fixture", source)
 	root := t.TempDir()
 	magnet := "magnet:?xt=urn:btih:" + source.HashInfoBytes().HexString()
-	cap, err := FetchIsolated(context.Background(), isolatedConfig(root, peer.addr), magnet, []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), isolatedConfig(root, peer.addr), magnet, []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -324,7 +319,7 @@ func TestSeedVerificationDoesNotFetchOrServe(t *testing.T) {
 	}
 	t.Cleanup(func() { clientOpenHook = prev })
 
-	sess, err := OpenSeedSession(context.Background(), isolatedConfig(cap.StagingDir), cap.JobID)
+	sess, err := OpenSeedSession(context.Background(), isolatedConfig(captured.StagingDir), captured.JobID)
 	if err != nil {
 		t.Fatalf("open seed: %v", err)
 	}
@@ -342,7 +337,6 @@ func TestSeedVerificationDoesNotFetchOrServe(t *testing.T) {
 			t.Fatalf("startup client %d accepted a connection before Serve", i)
 		}
 	}
-	// Nothing is reachable, nothing was served, nothing was fetched.
 	if sess.Listening() {
 		t.Fatal("the session reports a listener before Serve")
 	}
@@ -356,7 +350,6 @@ func TestSeedVerificationDoesNotFetchOrServe(t *testing.T) {
 		t.Fatalf("the seed fetched %d payload bytes during verification", fetched)
 	}
 
-	// After Serve the same verified data is available to a peer.
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	served := make(chan struct{}, 1)
 	go func() { _ = sess.Serve(serveCtx); served <- struct{}{} }()
@@ -379,10 +372,9 @@ func TestSeedVerificationDoesNotFetchOrServe(t *testing.T) {
 	if err := sess.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	assertWorkspaceFree(t, cap.StagingDir)
+	assertWorkspaceFree(t, captured.StagingDir)
 }
 
-// seedFetchedBytes is payload this seed's client read from peers.
 func seedFetchedBytes(s *SeedSession) int64 {
 	if s.client == nil {
 		return 0

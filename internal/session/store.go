@@ -20,8 +20,10 @@ import (
 
 const maxSaveRetries = 3
 
+// Status is the lifecycle state of a session entry.
 type Status string
 
+// Entry statuses reported on Entry.Status.
 const (
 	StatusPending   Status = "pending"
 	StatusRunning   Status = "running"
@@ -30,6 +32,7 @@ const (
 	StatusSkipped   Status = "skipped"
 )
 
+// Entry tracks one URL queued in a session.
 type Entry struct {
 	URL       string    `json:"url"`
 	Source    string    `json:"source,omitempty"`
@@ -40,8 +43,11 @@ type Entry struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// ErrConcurrentModification reports that the on-disk session changed since it
+// was loaded.
 var ErrConcurrentModification = errors.New("session modified by another process; reload and retry")
 
+// Session is a persistent, resumable download session with per-URL state.
 type Session struct {
 	Name      string            `json:"name"`
 	CreatedAt time.Time         `json:"created_at"`
@@ -54,6 +60,7 @@ type Session struct {
 	path string
 }
 
+// Counts tallies session entries by status.
 type Counts struct {
 	Pending   int
 	Running   int
@@ -63,6 +70,7 @@ type Counts struct {
 	Total     int
 }
 
+// Info is summary metadata for a session on disk.
 type Info struct {
 	Name      string
 	Path      string
@@ -71,6 +79,7 @@ type Info struct {
 	Counts    Counts
 }
 
+// List returns metadata for all valid sessions, most recently updated first.
 func List() ([]Info, error) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -99,6 +108,7 @@ func List() ([]Info, error) {
 	return infos, nil
 }
 
+// Delete removes the named session file if it exists.
 func Delete(name string) error {
 	path, err := pathFor(name)
 	if err != nil {
@@ -110,6 +120,8 @@ func Delete(name string) error {
 	return nil
 }
 
+// OpenOrCreate loads the named session, updating its options, or creates and
+// saves a new one when missing.
 func OpenOrCreate(name string, opts config.Config) (*Session, error) {
 	if s, err := Load(name); err == nil {
 		s.mu.Lock()
@@ -141,6 +153,7 @@ func OpenOrCreate(name string, opts config.Config) (*Session, error) {
 	return s, s.Save()
 }
 
+// Load reads and decodes the named session from disk.
 func Load(name string) (*Session, error) {
 	path, err := pathFor(name)
 	if err != nil {
@@ -161,14 +174,18 @@ func Load(name string) (*Session, error) {
 	return &s, nil
 }
 
+// Path returns the file path backing the session.
 func (s *Session) Path() string { return s.path }
 
+// Save persists the session using optimistic version checking.
 func (s *Session) Save() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.saveLocked()
 }
 
+// AddURLs adds new URLs to the session with source and returns how many were
+// added.
 func (s *Session) AddURLs(urls []string, source string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -204,14 +221,17 @@ func (s *Session) Queue(url, source string) {
 	}
 }
 
+// Start marks url as running and increments its attempt count.
 func (s *Session) Start(url string) {
 	s.transition(url, StatusRunning, "", true)
 }
 
+// Success marks url as succeeded.
 func (s *Session) Success(url string) {
 	s.transition(url, StatusSucceeded, "", false)
 }
 
+// Failure marks url as failed with err's message.
 func (s *Session) Failure(url string, err error) {
 	msg := "failed"
 	if err != nil {
@@ -220,10 +240,13 @@ func (s *Session) Failure(url string, err error) {
 	s.transition(url, StatusFailed, msg, false)
 }
 
+// Skip marks url as skipped with reason.
 func (s *Session) Skip(url, reason string) {
 	s.transition(url, StatusSkipped, reason, false)
 }
 
+// ResetRunning moves running entries back to pending, retrying on concurrent
+// modification, and returns the number reset.
 func (s *Session) ResetRunning() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -262,6 +285,7 @@ func (s *Session) ResetRunning() (int, error) {
 	return changed, nil
 }
 
+// Counts returns the session's entry tallies by status.
 func (s *Session) Counts() Counts {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -284,6 +308,8 @@ func (s *Session) Counts() Counts {
 	return c
 }
 
+// EntriesByStatus returns copies of entries whose status is in statuses, oldest
+// updated first.
 func (s *Session) EntriesByStatus(statuses ...Status) []Entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -303,6 +329,8 @@ func (s *Session) EntriesByStatus(statuses ...Status) []Entry {
 	return out
 }
 
+// URLsByStatus returns the URLs of entries whose status is in statuses, oldest
+// updated first.
 func (s *Session) URLsByStatus(statuses ...Status) []string {
 	entries := s.EntriesByStatus(statuses...)
 	urls := make([]string, 0, len(entries))

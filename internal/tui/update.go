@@ -12,10 +12,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/watch"
 )
 
-// ---------------------------------------------------------------------------
-// Update
-// ---------------------------------------------------------------------------
-
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -485,16 +481,13 @@ func (m *model) updateArchiveSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) addToSearchHistory(query string) {
-	// Remove duplicate if it exists
 	for i, h := range m.archiveSearchHistory {
 		if h == query {
 			m.archiveSearchHistory = append(m.archiveSearchHistory[:i], m.archiveSearchHistory[i+1:]...)
 			break
 		}
 	}
-	// Add to front
 	m.archiveSearchHistory = append([]string{query}, m.archiveSearchHistory...)
-	// Limit to 20
 	if len(m.archiveSearchHistory) > 20 {
 		m.archiveSearchHistory = m.archiveSearchHistory[:20]
 	}
@@ -518,25 +511,27 @@ func (m *model) updateEncode(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.encodeResult = nil
 		return m, nil
 	case "tab", "down":
-		if m.encodeInput.Focused() {
+		switch {
+		case m.encodeInput.Focused():
 			m.encodeInput.Blur()
 			m.encodeEncoder.Focus()
-		} else if m.encodeEncoder.Focused() {
+		case m.encodeEncoder.Focused():
 			m.encodeEncoder.Blur()
 			m.encodeQuality.Focus()
-		} else {
+		default:
 			m.encodeQuality.Blur()
 			m.encodeInput.Focus()
 		}
 		return m, nil
 	case "shift+tab", "up":
-		if m.encodeInput.Focused() {
+		switch {
+		case m.encodeInput.Focused():
 			m.encodeInput.Blur()
 			m.encodeQuality.Focus()
-		} else if m.encodeEncoder.Focused() {
+		case m.encodeEncoder.Focused():
 			m.encodeEncoder.Blur()
 			m.encodeInput.Focus()
-		} else {
+		default:
 			m.encodeQuality.Blur()
 			m.encodeEncoder.Focus()
 		}
@@ -544,13 +539,14 @@ func (m *model) updateEncode(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+s":
 		return m, m.startEncode()
 	case "enter":
-		if m.encodeInput.Focused() {
+		switch {
+		case m.encodeInput.Focused():
 			m.encodeInput.Blur()
 			m.encodeEncoder.Focus()
-		} else if m.encodeEncoder.Focused() {
+		case m.encodeEncoder.Focused():
 			m.encodeEncoder.Blur()
 			m.encodeQuality.Focus()
-		} else {
+		default:
 			return m, m.startEncode()
 		}
 		return m, nil
@@ -848,25 +844,27 @@ func (m *model) updateArchiveImportGit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		m.archiveResult = nil
 		return m, nil
 	case "tab", "down":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportGitURL.Focus()
-		} else if m.archiveImportGitURL.Focused() {
+		case m.archiveImportGitURL.Focused():
 			m.archiveImportGitURL.Blur()
 			m.archiveImportGitRef.Focus()
-		} else {
+		default:
 			m.archiveImportGitRef.Blur()
 			m.archiveCollection.Focus()
 		}
 		return m, nil
 	case "shift+tab", "up":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportGitURL.Focus()
-		} else if m.archiveImportGitURL.Focused() {
+		case m.archiveImportGitURL.Focused():
 			m.archiveImportGitURL.Blur()
 			m.archiveImportGitRef.Focus()
-		} else {
+		default:
 			m.archiveImportGitRef.Blur()
 			m.archiveCollection.Focus()
 		}
@@ -874,23 +872,25 @@ func (m *model) updateArchiveImportGit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	case "ctrl+s":
 		return m, m.archiveImportGitCmd()
 	case "enter":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportGitURL.Focus()
-		} else if m.archiveImportGitURL.Focused() {
+		case m.archiveImportGitURL.Focused():
 			m.archiveImportGitURL.Blur()
 			m.archiveImportGitRef.Focus()
-		} else {
+		default:
 			return m, m.archiveImportGitCmd()
 		}
 		return m, nil
 	}
 	var cmd tea.Cmd
-	if m.archiveCollection.Focused() {
+	switch {
+	case m.archiveCollection.Focused():
 		m.archiveCollection, cmd = m.archiveCollection.Update(msg)
-	} else if m.archiveImportGitURL.Focused() {
+	case m.archiveImportGitURL.Focused():
 		m.archiveImportGitURL, cmd = m.archiveImportGitURL.Update(msg)
-	} else {
+	default:
 		m.archiveImportGitRef, cmd = m.archiveImportGitRef.Update(msg)
 	}
 	return m, cmd
@@ -906,31 +906,33 @@ func (m *model) updateArchiveImportDocs(msg tea.KeyPressMsg) (tea.Model, tea.Cmd
 		m.archiveResult = nil
 		return m, nil
 	case "tab", "down":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportDocsURL.Focus()
-		} else if m.archiveImportDocsURL.Focused() {
+		case m.archiveImportDocsURL.Focused():
 			m.archiveImportDocsURL.Blur()
 			m.archiveImportDocsScope.Focus()
-		} else if m.archiveImportDocsScope.Focused() {
+		case m.archiveImportDocsScope.Focused():
 			m.archiveImportDocsScope.Blur()
 			m.archiveImportDocsMax.Focus()
-		} else {
+		default:
 			m.archiveImportDocsMax.Blur()
 			m.archiveCollection.Focus()
 		}
 		return m, nil
 	case "shift+tab", "up":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportDocsURL.Focus()
-		} else if m.archiveImportDocsURL.Focused() {
+		case m.archiveImportDocsURL.Focused():
 			m.archiveImportDocsURL.Blur()
 			m.archiveImportDocsScope.Focus()
-		} else if m.archiveImportDocsScope.Focused() {
+		case m.archiveImportDocsScope.Focused():
 			m.archiveImportDocsScope.Blur()
 			m.archiveImportDocsMax.Focus()
-		} else {
+		default:
 			m.archiveImportDocsMax.Blur()
 			m.archiveCollection.Focus()
 		}
@@ -938,28 +940,30 @@ func (m *model) updateArchiveImportDocs(msg tea.KeyPressMsg) (tea.Model, tea.Cmd
 	case "ctrl+s":
 		return m, m.archiveImportDocsCmd()
 	case "enter":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportDocsURL.Focus()
-		} else if m.archiveImportDocsURL.Focused() {
+		case m.archiveImportDocsURL.Focused():
 			m.archiveImportDocsURL.Blur()
 			m.archiveImportDocsScope.Focus()
-		} else if m.archiveImportDocsScope.Focused() {
+		case m.archiveImportDocsScope.Focused():
 			m.archiveImportDocsScope.Blur()
 			m.archiveImportDocsMax.Focus()
-		} else {
+		default:
 			return m, m.archiveImportDocsCmd()
 		}
 		return m, nil
 	}
 	var cmd tea.Cmd
-	if m.archiveCollection.Focused() {
+	switch {
+	case m.archiveCollection.Focused():
 		m.archiveCollection, cmd = m.archiveCollection.Update(msg)
-	} else if m.archiveImportDocsURL.Focused() {
+	case m.archiveImportDocsURL.Focused():
 		m.archiveImportDocsURL, cmd = m.archiveImportDocsURL.Update(msg)
-	} else if m.archiveImportDocsScope.Focused() {
+	case m.archiveImportDocsScope.Focused():
 		m.archiveImportDocsScope, cmd = m.archiveImportDocsScope.Update(msg)
-	} else {
+	default:
 		m.archiveImportDocsMax, cmd = m.archiveImportDocsMax.Update(msg)
 	}
 	return m, cmd
@@ -1022,38 +1026,40 @@ func (m *model) updateArchiveImportWeb(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		m.archiveResult = nil
 		return m, nil
 	case "tab", "down":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportWebURL.Focus()
-		} else if m.archiveImportWebURL.Focused() {
+		case m.archiveImportWebURL.Focused():
 			m.archiveImportWebURL.Blur()
 			m.archiveImportWebScope.Focus()
-		} else if m.archiveImportWebScope.Focused() {
+		case m.archiveImportWebScope.Focused():
 			m.archiveImportWebScope.Blur()
 			m.archiveImportWebMax.Focus()
-		} else if m.archiveImportWebMax.Focused() {
+		case m.archiveImportWebMax.Focused():
 			m.archiveImportWebMax.Blur()
 			// Screenshot toggle is not a text input, handled separately
 			return m, nil
-		} else {
+		default:
 			m.archiveImportWebChromePath.Blur()
 			m.archiveCollection.Focus()
 		}
 		return m, nil
 	case "shift+tab", "up":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportWebURL.Focus()
-		} else if m.archiveImportWebURL.Focused() {
+		case m.archiveImportWebURL.Focused():
 			m.archiveImportWebURL.Blur()
 			m.archiveImportWebScope.Focus()
-		} else if m.archiveImportDocsScope.Focused() {
+		case m.archiveImportDocsScope.Focused():
 			m.archiveImportWebScope.Blur()
 			m.archiveImportWebMax.Focus()
-		} else if m.archiveImportWebMax.Focused() {
+		case m.archiveImportWebMax.Focused():
 			m.archiveImportWebMax.Blur()
 			m.archiveImportWebChromePath.Focus()
-		} else {
+		default:
 			m.archiveImportWebChromePath.Blur()
 			m.archiveCollection.Focus()
 		}
@@ -1066,33 +1072,35 @@ func (m *model) updateArchiveImportWeb(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	case "ctrl+s":
 		return m, m.archiveImportWebCmd()
 	case "enter":
-		if m.archiveCollection.Focused() {
+		switch {
+		case m.archiveCollection.Focused():
 			m.archiveCollection.Blur()
 			m.archiveImportWebURL.Focus()
-		} else if m.archiveImportWebURL.Focused() {
+		case m.archiveImportWebURL.Focused():
 			m.archiveImportWebURL.Blur()
 			m.archiveImportWebScope.Focus()
-		} else if m.archiveImportWebScope.Focused() {
+		case m.archiveImportWebScope.Focused():
 			m.archiveImportWebScope.Blur()
 			m.archiveImportWebMax.Focus()
-		} else if m.archiveImportWebMax.Focused() {
+		case m.archiveImportWebMax.Focused():
 			m.archiveImportWebMax.Blur()
 			m.archiveImportWebChromePath.Focus()
-		} else {
+		default:
 			return m, m.archiveImportWebCmd()
 		}
 		return m, nil
 	}
 	var cmd tea.Cmd
-	if m.archiveCollection.Focused() {
+	switch {
+	case m.archiveCollection.Focused():
 		m.archiveCollection, cmd = m.archiveCollection.Update(msg)
-	} else if m.archiveImportWebURL.Focused() {
+	case m.archiveImportWebURL.Focused():
 		m.archiveImportWebURL, cmd = m.archiveImportWebURL.Update(msg)
-	} else if m.archiveImportWebScope.Focused() {
+	case m.archiveImportWebScope.Focused():
 		m.archiveImportWebScope, cmd = m.archiveImportWebScope.Update(msg)
-	} else if m.archiveImportWebMax.Focused() {
+	case m.archiveImportWebMax.Focused():
 		m.archiveImportWebMax, cmd = m.archiveImportWebMax.Update(msg)
-	} else {
+	default:
 		m.archiveImportWebChromePath, cmd = m.archiveImportWebChromePath.Update(msg)
 	}
 	return m, cmd
@@ -1132,8 +1140,6 @@ func (m *model) updateManifestVerify(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.updateManifestShow(msg)
 }
 
-// handleMouseClick updates the cursor position for list views when the user clicks on a list item.
-// The Y coordinate from the mouse event maps to list rows (0-indexed from the top of the terminal).
 // Most list views have their items starting at row 3 or 4 (header at row 0, blank lines at 1-2).
 func (m *model) handleMouseClick(row int) (tea.Model, tea.Cmd) {
 	listStart := 3 // header + 2 blank lines (typical for list views)
@@ -1172,7 +1178,6 @@ func (m *model) handleMouseClick(row int) (tea.Model, tea.Cmd) {
 			m.archiveMenuCur = itemIdx
 		}
 	case viewNewDownload, viewScanPick:
-		// For forms, clicking moves to the corresponding step
 		if itemIdx >= 0 && itemIdx <= 5 {
 			if m.view == viewNewDownload {
 				m.formStep = itemIdx

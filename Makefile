@@ -1,4 +1,4 @@
-.PHONY: test vet lint fmt build engine-example release-dry-run clean all web-install web-build web-api-gen web-test
+.PHONY: test vet lint fmt fmt-check check build engine-example release-dry-run clean all web-install web-build web-api-gen web-test
 
 # Version stamped into release artifact names. Falls back to "dev" outside a
 # tagged checkout; the release workflow passes the pushed tag.
@@ -29,12 +29,12 @@ tidy-check:
 	git diff --exit-code -- go.mod go.sum cmd/provenance/go.mod cmd/provenance/go.sum web/go.mod web/go.sum
 
 fmt:
-	@unformatted="$$(gofmt -l .)"; \
-	if [ -n "$$unformatted" ]; then \
-		echo "unformatted files (run gofmt -w):"; \
-		echo "$$unformatted"; \
-		exit 1; \
-	fi
+	@for m in $(MODULES); do (cd $$m && golangci-lint fmt) || exit 1; done
+
+fmt-check:
+	@for m in $(MODULES); do (cd $$m && golangci-lint fmt --diff) || exit 1; done
+
+check: fmt-check vet lint test
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o provenance ./cmd/provenance/

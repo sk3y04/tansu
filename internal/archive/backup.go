@@ -222,7 +222,6 @@ func writeRegularFileEntry(tw *tar.Writer, path, name string, info fs.FileInfo) 
 	return nil
 }
 
-// isSubPath reports whether child is strictly inside parent.
 func isSubPath(parent, child string) bool {
 	rel, err := filepath.Rel(parent, child)
 	if err != nil {

@@ -39,7 +39,6 @@ func progressFixture(t *testing.T) (*metainfo.MetaInfo, string) {
 	return &metainfo.MetaInfo{InfoBytes: bencode.MustMarshal(info)}, root
 }
 
-// verifiedByRel maps a file's staging-relative path to its verified byte count.
 func verifiedByRel(t *testing.T, tor *at.Torrent, rels ...string) map[string]int64 {
 	t.Helper()
 	all := map[string]int64{}

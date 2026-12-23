@@ -58,31 +58,31 @@ func TestFetchCapturesOnlySelectedFiles(t *testing.T) {
 		t.Errorf("source = %q, want a sanitised magnet", info.Source)
 	}
 
-	cap, err := sess.Fetch(ctx, s.magnet(), []string{"fixture/b.bin"})
+	captured, err := sess.Fetch(ctx, s.magnet(), []string{"fixture/b.bin"})
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
-	if len(cap.Assets) != 1 {
-		t.Fatalf("assets = %d, want 1 (%+v)", len(cap.Assets), cap.Assets)
+	if len(captured.Assets) != 1 {
+		t.Fatalf("assets = %d, want 1 (%+v)", len(captured.Assets), captured.Assets)
 	}
-	got := cap.Assets[0]
+	got := captured.Assets[0]
 	if got.Path != "fixture/b.bin" {
 		t.Errorf("asset path = %q, want fixture/b.bin", got.Path)
 	}
 	if want := sha256Hex(contentB); got.SHA256 != want {
 		t.Errorf("sha256 = %s, want %s", got.SHA256, want)
 	}
-	if cap.BytesRead < int64(len(contentB)) {
-		t.Errorf("bytes read = %d, want at least the selected size %d", cap.BytesRead, len(contentB))
+	if captured.BytesRead < int64(len(contentB)) {
+		t.Errorf("bytes read = %d, want at least the selected size %d", captured.BytesRead, len(contentB))
 	}
-	if cap.JobID != "bt-"+s.infohash() {
-		t.Errorf("job id = %q, want it derived from the infohash", cap.JobID)
+	if captured.JobID != "bt-"+s.infohash() {
+		t.Errorf("job id = %q, want it derived from the infohash", captured.JobID)
 	}
-	if cap.CaptureKey == "" {
+	if captured.CaptureKey == "" {
 		t.Error("capture key is empty")
 	}
-	if cap.State.Payload != PayloadReady || cap.State.Capture != CaptureCommitted || cap.State.Seeding != SeedingStopped {
-		t.Errorf("state = %+v, want ready/committed/stopped", cap.State)
+	if captured.State.Payload != PayloadReady || captured.State.Capture != CaptureCommitted || captured.State.Seeding != SeedingStopped {
+		t.Errorf("state = %+v, want ready/committed/stopped", captured.State)
 	}
 
 	// The shared edge piece writes a.bin to disk. Capturing it would be
@@ -105,14 +105,13 @@ func TestFetchCapturesOnlySelectedFiles(t *testing.T) {
 	if cm.Items[0].Sha256 != got.SHA256 {
 		t.Errorf("manifest hash %s != asset hash %s", cm.Items[0].Sha256, got.SHA256)
 	}
-	if cm.CaptureKey != cap.CaptureKey {
-		t.Errorf("manifest capture key %q != result key %q", cm.CaptureKey, cap.CaptureKey)
+	if cm.CaptureKey != captured.CaptureKey {
+		t.Errorf("manifest capture key %q != result key %q", cm.CaptureKey, captured.CaptureKey)
 	}
 	if !strings.Contains(string(cm.Items[0].RawMetadata), s.infohash()) {
 		t.Errorf("item metadata %s does not record the infohash", cm.Items[0].RawMetadata)
 	}
 
-	// Existing verification path.
 	results, err := manifest.VerifyCaptureDir(staging)
 	if err != nil {
 		t.Fatalf("verify: %v", err)
@@ -121,7 +120,6 @@ func TestFetchCapturesOnlySelectedFiles(t *testing.T) {
 		t.Fatalf("verify results = %+v, want exactly one OK", results)
 	}
 
-	// Existing archive handoff: one entity, one content-addressed artifact.
 	vault := t.TempDir()
 	bs := blobstore.New(vault)
 	rev, err := archive.IngestCaptureManifest(bs, archive.IngestOptions{
@@ -326,11 +324,11 @@ func TestCorruptedRetainedDataIsRepaired(t *testing.T) {
 	sess2 := newTestSession(t, staging, s.peer())
 	ctx2, cancel2 := waitCtx(t)
 	defer cancel2()
-	cap, err := sess2.Fetch(ctx2, s.magnet(), selection)
+	captured, err := sess2.Fetch(ctx2, s.magnet(), selection)
 	if err != nil {
 		t.Fatalf("repair fetch: %v", err)
 	}
-	if cap.BytesRead <= 0 {
+	if captured.BytesRead <= 0 {
 		t.Error("repair read nothing from the peer; corruption may have been captured")
 	}
 	repaired, err := os.ReadFile(target)
@@ -340,8 +338,8 @@ func TestCorruptedRetainedDataIsRepaired(t *testing.T) {
 	if !bytes.Equal(repaired, content) {
 		t.Fatal("repaired file does not match the fixture")
 	}
-	if cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Errorf("captured hash = %s, want %s", cap.Assets[0].SHA256, sha256Hex(content))
+	if captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Errorf("captured hash = %s, want %s", captured.Assets[0].SHA256, sha256Hex(content))
 	}
 	cms := captureManifests(t, staging)
 	if len(cms) == 0 {
@@ -372,18 +370,18 @@ func TestFetchFromLocalTorrentFile(t *testing.T) {
 	ctx, cancel := waitCtx(t)
 	defer cancel()
 
-	cap, err := sess.Fetch(ctx, s.torrentFile(t), []string{"fixture/two.bin"})
+	captured, err := sess.Fetch(ctx, s.torrentFile(t), []string{"fixture/two.bin"})
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].Path != "fixture/two.bin" {
-		t.Fatalf("assets = %+v", cap.Assets)
+	if len(captured.Assets) != 1 || captured.Assets[0].Path != "fixture/two.bin" {
+		t.Fatalf("assets = %+v", captured.Assets)
 	}
-	if cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Errorf("sha256 = %s, want %s", cap.Assets[0].SHA256, sha256Hex(content))
+	if captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Errorf("sha256 = %s, want %s", captured.Assets[0].SHA256, sha256Hex(content))
 	}
-	if cap.InfoHash != s.infohash() {
-		t.Errorf("infohash = %s, want %s", cap.InfoHash, s.infohash())
+	if captured.InfoHash != s.infohash() {
+		t.Errorf("infohash = %s, want %s", captured.InfoHash, s.infohash())
 	}
 }
 

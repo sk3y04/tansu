@@ -146,10 +146,18 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run golangci-lint
+      - name: Install FFmpeg
         run: |
-          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.14.0
-          for m in . ./cmd/provenance ./web; do (cd "$m" && "$(go env GOPATH)/bin/golangci-lint" run ./...); done
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install golangci-lint
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.15.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Run make check
+        run: make check
 
   build:
     name: Build (${{ matrix.os }})

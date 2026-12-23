@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-func sampleJob() EncodeJob {
-	return EncodeJob{
+func sampleJob() Job {
+	return Job{
 		Input:     "/in/movie.mp4",
 		Output:    "/out/movie.av1-q30.mkv",
 		FPS:       24,
@@ -43,28 +43,23 @@ func TestBuildArgsCommonStructure(t *testing.T) {
 	encoders := []Encoder{av1QSV{}, av1AMF{}, av1NVENC{}}
 	for _, enc := range encoders {
 		args := enc.BuildArgs(sampleJob())
-		// Always starts with banner flags and never embeds the binary itself.
 		if args[0] != "-hide_banner" || args[1] != "-nostdin" {
 			t.Errorf("%s: unexpected header %#v", enc.Name(), args[:3])
 		}
-		// Stream mapping + metadata preservation.
 		for _, want := range []string{"-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-map_metadata", "0"} {
 			if !hasArg(args, want) {
 				t.Errorf("%s: missing %q in %#v", enc.Name(), want, args)
 			}
 		}
-		// Audio/subtitle copy.
 		if !hasArg(args, "-c:a") || !hasArg(args, "copy") {
 			t.Errorf("%s: expected -c:a copy", enc.Name())
 		}
 		if !hasArg(args, "-c:s") || !hasArg(args, "copy") {
 			t.Errorf("%s: expected -c:s copy", enc.Name())
 		}
-		// GOP frame count.
 		if v, ok := findFlagVal(args, "-g"); !ok || v != "120" {
 			t.Errorf("%s: -g = %q (ok=%v), want 120", enc.Name(), v, ok)
 		}
-		// Output is the final argument and is Matroska.
 		if got := args[len(args)-1]; got != sampleJob().Output {
 			t.Errorf("%s: output = %q, want %q", enc.Name(), got, sampleJob().Output)
 		}
@@ -117,7 +112,7 @@ func TestQualityArgPerBackend(t *testing.T) {
 func TestQualityClamping(t *testing.T) {
 	q := sampleJob()
 
-	q.Quality = 0 // below range
+	q.Quality = 0
 	if v, ok := findFlagVal(av1QSV{}.BuildArgs(q), "-global_quality"); !ok || v != "1" {
 		t.Errorf("qsv clamped low = %q, want 1", v)
 	}
@@ -125,7 +120,7 @@ func TestQualityClamping(t *testing.T) {
 		t.Errorf("nvenc clamped low = %q, want 1", v)
 	}
 
-	q.Quality = 999 // above range
+	q.Quality = 999
 	if v, ok := findFlagVal(av1QSV{}.BuildArgs(q), "-global_quality"); !ok || v != "51" {
 		t.Errorf("qsv clamped high = %q, want 51", v)
 	}
@@ -229,7 +224,6 @@ func TestDryRunDoesNotInvokeRunner(t *testing.T) {
 	if err := (av1QSV{}).Run(context.Background(), "ffmpeg", fake, io.Discard, job, true); err != nil {
 		t.Fatalf("dry-run Run: %v", err)
 	}
-	// In dry-run mode no ffmpeg process is attempted, so the runner is never called.
 	if len(fake.calls) != 0 {
 		t.Fatalf("dry-run should not invoke ffmpeg, got %d calls", len(fake.calls))
 	}

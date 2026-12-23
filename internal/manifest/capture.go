@@ -5,8 +5,10 @@ import (
 	"time"
 )
 
+// CaptureFormatVersion identifies the capture manifest schema version.
 const CaptureFormatVersion = "provenance/capture+1"
 
+// CaptureOptions records the options used for a capture.
 type CaptureOptions struct {
 	OutputDir          string `json:"output_dir"`
 	Concurrency        int    `json:"concurrency"`
@@ -22,6 +24,7 @@ type CaptureOptions struct {
 	CommentLimit       int    `json:"comment_limit,omitempty"`
 }
 
+// CaptureManifest is the persisted record of one capture run.
 type CaptureManifest struct {
 	Format       string    `json:"format"`
 	SourceURL    string    `json:"source_url"`
@@ -40,6 +43,7 @@ type CaptureManifest struct {
 	Items      []CaptureItem  `json:"items"`
 }
 
+// CaptureItem is one captured media or text item in a CaptureManifest.
 type CaptureItem struct {
 	ExternalID     string          `json:"external_id"`
 	URL            string          `json:"url"`
@@ -60,11 +64,13 @@ type CaptureItem struct {
 	Error          string          `json:"error,omitempty"`
 }
 
+// TextCapture holds text content captured for an item.
 type TextCapture struct {
 	Body   string `json:"body"`
 	Format string `json:"format"`
 }
 
+// VerificationResult records the checksum verification of one captured file.
 type VerificationResult struct {
 	Path     string `json:"path"`
 	Expected string `json:"expected_sha256"`

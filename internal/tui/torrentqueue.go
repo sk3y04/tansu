@@ -1,7 +1,5 @@
 package tui
 
-// BT-10b: a read-only torrent queue view.
-//
 // Two reads, never one snapshot: the durable queue (entry records) and, when a
 // foreground runner answers, one live snapshot. They are rendered in separate,
 // labelled places and joined only by exact entry id. A live observation never
@@ -200,7 +198,6 @@ func (m *model) queueActionCmd(gen int, root, id, action string) tea.Cmd {
 	}
 }
 
-// liveAttemptFor is the runner's current observation of one entry, if any.
 func (m *model) liveAttemptFor(id string) (torrentqueue.LiveAttempt, bool) {
 	if m.queue.live == nil {
 		return torrentqueue.LiveAttempt{}, false
@@ -410,7 +407,6 @@ func (m *model) queueAction(key string) (tea.Model, tea.Cmd) {
 	return m, m.queueActionCmd(m.queue.gen, m.queue.root, id, action)
 }
 
-// reconcileQueueCursor keeps the highlighted entry by id when the list changes.
 func (m *model) reconcileQueueCursor() {
 	if len(m.queue.entries) == 0 {
 		m.queue.cursor = 0
@@ -424,11 +420,8 @@ func (m *model) reconcileQueueCursor() {
 	}
 }
 
-// queueRows is the durable list, one row per entry.
 func (m *model) queueRows() []torrentqueue.Entry { return m.queue.entries }
 
-// liveAttempts maps entry id to its live attempt, and returns the attempts that have
-// no durable row so they can be shown as live-only.
 func (m *model) liveByEntry() (map[string]torrentqueue.LiveAttempt, []torrentqueue.LiveAttempt) {
 	if m.queue.live == nil {
 		return nil, nil
@@ -510,8 +503,6 @@ func (m *model) viewTorrentQueue() string {
 	return clipLines(b.String(), width)
 }
 
-// livePhaseText renders exactly what the snapshot reported, and nothing else: a
-// missing counter stays absent instead of becoming a zero.
 // seedText renders seed intent, which is independent of download intent.
 func seedText(d torrentqueue.SeedDesired) string {
 	if d == "" {

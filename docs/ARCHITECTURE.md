@@ -417,7 +417,7 @@ Twitter imposes aggressive rate limits on guest tokens (~150 requests/15min). Re
 ## Package Reference
 
 ### `engine`
-Public importable facade (`github.com/sk3y04/provenance-engine/engine`). Exposes `Config`, `ResolveRequest`, `DownloadRequest`, source/item/artifact/result DTOs, structured `Event`/`EventSink`, and typed `*Error` kinds. `Engine.Resolve` and `Engine.Download` wrap `internal/app`/`internal/dispatcher` and are safe for concurrent use with no package globals. The facade never exposes `internal/*` types, raw yt-dlp arguments, or output templates. Details and the external-consumer example live in [`ENGINE.md`](ENGINE.md).
+Public importable facade ([pkg.go.dev](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine)). Exposes `Config`, `ResolveRequest`, `DownloadRequest`, source/item/artifact/result DTOs, structured `Event`/`EventSink`, and typed `*Error` kinds through `Engine.Resolve`/`Engine.Download`, plus the Torrent, Vault, Encode, Soulseek, and read-only Subscriptions facades. It wraps `internal/app`/`internal/dispatcher` and is safe for concurrent use with no package globals. The facade never exposes `internal/*` types, raw yt-dlp arguments, or output templates. Details, examples, and the external-consumer check live in [`ENGINE.md`](ENGINE.md).
 
 ### `config`
 `Config` struct with all user-configurable download options. JSON-serializable for session/watch/history persistence.
@@ -450,13 +450,13 @@ Scan result types (`Manifest`, `Item`, `Summary`), filter options, size/CSV pars
 Shared result types (`Source`, `Item`, `MediaAsset`, `TextContent`) that all extractors map into via per-platform adapter functions (`YtdlpInfoToSource`, `TwTweetToItem`, `RdPostToItem`, `IgPostToItem`). Used by `scan --json` to emit platform-normalized JSON with preserved raw metadata. Standardized error types (`Error`, `ErrorCategory`). This is the type layer future collection and archive workflows will consume.
 
 ### `archive`
-Domain model for the opt-in durable vault: `ArchiveCollection`, `Source`, `Revision`, `Entity`, `Artifact`, `Document`, `Relation`. `IngestCaptureManifest` consumes capture manifests, verifies SHA-256, copies files to the content-addressed blob store, and builds immutable revision records.
+Domain model for the opt-in durable vault: `Collection`, `Source`, `Revision`, `Entity`, `Artifact`, `Document`, `Relation`. `IngestCaptureManifest` consumes capture manifests, verifies SHA-256, copies files to the content-addressed blob store, and builds immutable revision records.
 
 ### `blobstore`
 SHA-256 content-addressed filesystem storage. Files stored as `blobs/sha256/<first-2-hex>/<full-hex>`. Deduplication via content hash — identical content is stored only once. Concurrent-safe: each Put uses a unique temp file, re-hashes content while copying, and renames atomically; `List` ignores temp/stray entries so GC never deletes an in-progress write.
 
 ### `catalog`
-Persistence for archive collections. `CatalogStore` interface with JSON (filesystem) and PostgreSQL (`PgStore`) adapters. PostgreSQL adapter provides transactional revision inserts and GIN-indexed `tsvector` full-text search via `plainto_tsquery`/`ts_rank`/`ts_headline`. Schema managed by embedded SQL migration. Global store set via `SetStore()` and accessed via `Store()`.
+Persistence for archive collections. `Backend` interface implemented by the PostgreSQL (`PgStore`) adapter; JSON file helpers (`LoadCollections`, `SaveCollections`) serve the filesystem vault. The PostgreSQL adapter provides transactional revision inserts and GIN-indexed `tsvector` full-text search via `plainto_tsquery`/`ts_rank`/`ts_headline`. Schema managed by embedded SQL migration. Global store set via `SetStore()` and accessed via `Store()`.
 
 ### `citation`
 Stable archive citations with multi-format output. `Reference` struct with `Markdown()`, `Plain()`, `ToJSON()` formatters, `FromEntity()` constructor. URI format: `provenance://<collection>@<revision>#<entity>`. Includes title, author, URL, capture date, and SHA-256 in formatted output.

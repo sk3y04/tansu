@@ -18,8 +18,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/filelock"
 )
 
-// seedFixture builds a two-file fixture, serves it with the control harness and
-// fetches it into an isolated workspace with the requested selection.
 func seedFixture(t *testing.T, selection []string) (ws string, jobID string, files map[string][]byte, source *ctlPeer) {
 	t.Helper()
 	files = map[string][]byte{"a.bin": patterned(90<<10, 11), "b.bin": patterned(30<<10, 13)}
@@ -30,11 +28,11 @@ func seedFixture(t *testing.T, selection []string) (ws string, jobID string, fil
 	root := t.TempDir()
 	cfg := isolatedConfig(root, source.addr)
 	magnet := "magnet:?xt=urn:btih:" + mi.HashInfoBytes().HexString()
-	cap, err := FetchIsolated(context.Background(), cfg, magnet, selection)
+	captured, err := FetchIsolated(context.Background(), cfg, magnet, selection)
 	if err != nil {
 		t.Fatalf("fetch fixture into a workspace: %v", err)
 	}
-	return cap.StagingDir, cap.JobID, files, source
+	return captured.StagingDir, captured.JobID, files, source
 }
 
 // TestSeedSessionServesVerifiedWorkspace is acceptance A: a fresh leecher receives
@@ -93,7 +91,6 @@ func TestSeedSessionServesVerifiedWorkspace(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 	closed = true
-	// The workspace is free again.
 	assertWorkspaceFree(t, ws)
 }
 
@@ -183,21 +180,21 @@ func TestSeedSessionCancelDuringVerification(t *testing.T) {
 	source := ctlServe(t, seedRoot, "fixture", mi)
 	root := t.TempDir()
 	magnet := "magnet:?xt=urn:btih:" + mi.HashInfoBytes().HexString()
-	cap, err := FetchIsolated(context.Background(), isolatedConfig(root, source.addr), magnet, []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), isolatedConfig(root, source.addr), magnet, []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // cancel before verification starts, deterministically
-	sess, err := OpenSeedSession(ctx, isolatedConfig(cap.StagingDir), cap.JobID)
+	sess, err := OpenSeedSession(ctx, isolatedConfig(captured.StagingDir), captured.JobID)
 	if sess != nil {
 		_ = sess.Close()
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
-	assertWorkspaceFree(t, cap.StagingDir)
+	assertWorkspaceFree(t, captured.StagingDir)
 }
 
 // assertWorkspaceFree proves the workspace lock was released, which is what makes a

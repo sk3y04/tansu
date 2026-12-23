@@ -14,10 +14,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/resolve"
 )
 
-// ---------------------------------------------------------------------------
-// Test server for the single-post operation
-// ---------------------------------------------------------------------------
-
 type twGraphQLTestRequest struct {
 	Method    string
 	Path      string
@@ -88,10 +84,6 @@ func twTestSingleTweetResponse(result interface{}) []byte {
 	b, _ := json.Marshal(resp)
 	return b
 }
-
-// ---------------------------------------------------------------------------
-// Single-post resolution
-// ---------------------------------------------------------------------------
 
 func TestFetchTwTweetByRestIDResolvesOnePost(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_TWEET_RESULT_BY_REST_ID", "testqid")

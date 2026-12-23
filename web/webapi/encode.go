@@ -14,7 +14,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/event"
 )
 
-// Encode (M5). Encode jobs are background tasks like library tasks, but the
+// Encode jobs are background tasks like library tasks, but the
 // contract gives them dedicated routes and their own event vocabulary, so they
 // carry a small registry (for list/get) and stream EncodeJobEvent frames onto
 // the SSE hub under a synthetic encode-* id. A dry run is synchronous: it
@@ -182,7 +182,6 @@ func (s *Server) handleCreateEncodeJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, &APIError{Code: CodeValidation, Message: "source and encoder are required", Status: http.StatusBadRequest})
 		return
 	}
-	// Resolve the opaque source to a path under the download roots.
 	path, _, ok := s.resolveFilePath(source)
 	if !ok {
 		writeError(w, &APIError{Code: CodeNotFound, Message: "unknown source", Status: http.StatusNotFound})
@@ -209,7 +208,6 @@ func (s *Server) handleCreateEncodeJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, encodeJobRefDTO{JobID: "", DryRun: true, Commands: commands})
 		return
 	}
-	// Background job.
 	id := newEncodeJobID()
 	job := &encodeJob{
 		dto:       encodeJobDTO{JobID: id, Status: "queued", Source: source, Encoder: encoder},
@@ -274,7 +272,6 @@ func (s *Server) encodeOptions(req encodeJobInput, path string) (encode.Options,
 	} else {
 		opts.Quality = 24
 	}
-	// A directory source encodes in place; a file source encodes that one file.
 	if fi, err := os.Stat(path); err == nil && !fi.IsDir() {
 		opts.File = path
 	} else {

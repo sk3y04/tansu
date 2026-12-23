@@ -100,7 +100,7 @@ func TestHealthHealthy(t *testing.T) {
 // TestHealthUnreachable covers a stopped or crashed slskd (#1891's observed
 // symptom from the client side).
 func TestHealthUnreachable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
 	defer srv.Close()
@@ -110,7 +110,6 @@ func TestHealthUnreachable(t *testing.T) {
 		t.Fatalf("state = %s, want %s", h.State, HealthUnreachable)
 	}
 
-	// A closed port is a transport failure, also unreachable.
 	dead, _ := New(Config{BaseURL: "http://127.0.0.1:1", APIKey: "k", HealthTimeout: 200 * time.Millisecond})
 	if got := CheckHealth(context.Background(), dead, healthPaths(t)).State; got != HealthUnreachable {
 		t.Fatalf("closed port state = %s", got)
@@ -201,7 +200,6 @@ func TestHealthPathDiagnostics(t *testing.T) {
 		t.Fatalf("diagnostics do not name the path: %v", h.Diagnostics)
 	}
 
-	// A file where a directory is expected is equally fatal.
 	file := filepath.Join(t.TempDir(), "notadir")
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
@@ -235,7 +233,7 @@ func TestHealthWarnsOnRiskyOptions(t *testing.T) {
 // even when a failing endpoint echoes it back.
 func TestHealthRedactsSecrets(t *testing.T) {
 	const key = "leaky-key-abcdef123456"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "bad key "+key, http.StatusUnauthorized)
 	}))
 	defer srv.Close()

@@ -71,7 +71,6 @@ func labFixture(t *testing.T) (files map[string][]byte, mi *metainfo.MetaInfo, t
 	return files, mi, torrentPath
 }
 
-// labPaths returns the staging-relative paths of the fixture's real files.
 func labPaths() []string {
 	return []string{
 		labFixtureName + "/a.bin",
@@ -83,7 +82,7 @@ func labPaths() []string {
 // fetchWithTrace runs Fetch while sampling the torrent's peer state once a
 // second, so a stalled cross-client transfer says where it stalled (never
 // dialled, dialling, connected and stuck) instead of only timing out.
-func fetchWithTrace(t *testing.T, sess *Session, ctx context.Context, src string, selection []string) (Capture, error) {
+func fetchWithTrace(ctx context.Context, t *testing.T, sess *Session, src string, selection []string) (Capture, error) {
 	t.Helper()
 	type result struct {
 		cap Capture
@@ -91,8 +90,8 @@ func fetchWithTrace(t *testing.T, sess *Session, ctx context.Context, src string
 	}
 	done := make(chan result, 1)
 	go func() {
-		cap, err := sess.Fetch(ctx, src, selection)
-		done <- result{cap: cap, err: err}
+		captured, err := sess.Fetch(ctx, src, selection)
+		done <- result{cap: captured, err: err}
 	}()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -172,7 +171,7 @@ func TestCrossClientQbtSeedsProvenanceFetches(t *testing.T) {
 	sess := discSession(t, cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
-	cap, err := fetchWithTrace(t, sess, ctx, torrentPath, []string{labFixtureName + "/a.bin", labFixtureName + "/b.bin"})
+	captured, err := fetchWithTrace(ctx, t, sess, torrentPath, []string{labFixtureName + "/a.bin", labFixtureName + "/b.bin"})
 	if err != nil {
 		for _, tor := range sess.client.Torrents() {
 			st := tor.Stats()
@@ -183,20 +182,20 @@ func TestCrossClientQbtSeedsProvenanceFetches(t *testing.T) {
 		l.dumpTorrent(t, strings.ToLower(mi.HashInfoBytes().HexString()))
 		t.Fatalf("fetch from qBittorrent: %v", err)
 	}
-	if len(cap.Assets) != 2 {
-		t.Fatalf("captured %d assets, want 2: %+v", len(cap.Assets), cap.Assets)
+	if len(captured.Assets) != 2 {
+		t.Fatalf("captured %d assets, want 2: %+v", len(captured.Assets), captured.Assets)
 	}
-	for _, asset := range cap.Assets {
+	for _, asset := range captured.Assets {
 		want := files[strings.TrimPrefix(asset.Path, labFixtureName+"/")]
 		if asset.SHA256 != sha256Hex(want) {
 			t.Errorf("%s digest = %s, want %s", asset.Path, asset.SHA256, sha256Hex(want))
 		}
 	}
-	if cap.BytesRead <= 0 {
-		t.Errorf("BytesRead = %d; the bytes did not come from the reference client", cap.BytesRead)
+	if captured.BytesRead <= 0 {
+		t.Errorf("BytesRead = %d; the bytes did not come from the reference client", captured.BytesRead)
 	}
 	// The unselected neighbours are not captured, even the one sharing a piece.
-	for _, asset := range cap.Assets {
+	for _, asset := range captured.Assets {
 		if strings.HasSuffix(asset.Path, "c.bin") {
 			t.Errorf("unselected file was captured: %s", asset.Path)
 		}
@@ -226,8 +225,8 @@ func TestCrossClientQbtSeedsProvenanceFetches(t *testing.T) {
 	if cap2.BytesRead != 0 {
 		t.Errorf("restart read %d bytes from peers, want 0", cap2.BytesRead)
 	}
-	if cap2.CaptureKey != cap.CaptureKey {
-		t.Errorf("capture key changed across restart: %s -> %s", cap.CaptureKey, cap2.CaptureKey)
+	if cap2.CaptureKey != captured.CaptureKey {
+		t.Errorf("capture key changed across restart: %s -> %s", captured.CaptureKey, cap2.CaptureKey)
 	}
 }
 
@@ -284,12 +283,12 @@ func TestCrossClientSelectiveSeedServesOurSelection(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
-	cap, err := sess.Fetch(ctx, torrentPath, []string{labFixtureName + "/b.bin"})
+	captured, err := sess.Fetch(ctx, torrentPath, []string{labFixtureName + "/b.bin"})
 	if err != nil {
 		t.Fatalf("fetch the selection the peer has: %v", err)
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].SHA256 != sha256Hex(files["b.bin"]) {
-		t.Fatalf("capture = %+v, want only b.bin with its fixture digest", cap.Assets)
+	if len(captured.Assets) != 1 || captured.Assets[0].SHA256 != sha256Hex(files["b.bin"]) {
+		t.Fatalf("capture = %+v, want only b.bin with its fixture digest", captured.Assets)
 	}
 
 	// The peer deliberately does not have a.bin. The attempt must be bounded and
@@ -366,8 +365,8 @@ func TestCrossClientProvenanceSeedsQbtDownloads(t *testing.T) {
 	go func() {
 		fctx, fcancel := context.WithTimeout(seedCtx, 300*time.Second)
 		defer fcancel()
-		cap, err := sess.Fetch(fctx, torrentPath, labPaths())
-		served <- fetchResult{cap: cap, err: err}
+		captured, err := sess.Fetch(fctx, torrentPath, labPaths())
+		served <- fetchResult{cap: captured, err: err}
 	}()
 
 	// Wait until the seeder has verified its payload and is serving.

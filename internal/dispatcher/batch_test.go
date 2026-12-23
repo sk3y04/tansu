@@ -12,10 +12,8 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/extractor"
 )
 
-// TestWriteLinkCacheSanitizesHost: the cache file name embeds the source
-// host, which may carry a port or IPv6 brackets. Those characters are not
-// portable filename characters (':' is invalid on Windows), so the host
-// must be sanitized like the path tail already is.
+// The cache file name embeds the source host, which may carry a port or IPv6
+// brackets; ':' is invalid on Windows, so the host must be sanitized.
 func TestWriteLinkCacheSanitizesHost(t *testing.T) {
 	for _, src := range []string{
 		"https://example.com:8080/list/abc",
@@ -40,9 +38,8 @@ func TestWriteLinkCacheSanitizesHost(t *testing.T) {
 	}
 }
 
-// TestBatchYtOptsPropagatesRuntimeFields: the batch/crawler path must hand
-// yt-dlp the same runtime fields as the single-URL Dispatch path, or
-// event-sink transports lose structured progress and auto-install.
+// The batch/crawler path must hand yt-dlp the same runtime fields as the
+// single-URL Dispatch path, or event transports lose progress and auto-install.
 func TestBatchYtOptsPropagatesRuntimeFields(t *testing.T) {
 	var received []event.Event
 	sink := event.Func(func(_ context.Context, e event.Event) { received = append(received, e) })

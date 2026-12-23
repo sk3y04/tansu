@@ -20,7 +20,6 @@ import (
 	infohash_v2 "github.com/anacrolix/torrent/types/infohash-v2"
 )
 
-// isolatedConfig is the direct, hermetic configuration for workspace tests.
 func isolatedConfig(root string, peers ...string) Config {
 	return Config{
 		StagingDir:      root,
@@ -102,8 +101,8 @@ func TestIsolatedTwoConcurrentJobsSameName(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			cap, ferr := job.Fetch(ctx, []string{"fixture/a.bin"})
-			results <- result{cap: cap, err: ferr}
+			captured, ferr := job.Fetch(ctx, []string{"fixture/a.bin"})
+			results <- result{cap: captured, err: ferr}
 		}()
 	}
 	close(start)
@@ -186,12 +185,11 @@ func TestIsolatedTwoConcurrentJobsSameName(t *testing.T) {
 	}
 }
 
-// identityOfCapture recovers the identity from a capture's job id.
-func identityOfCapture(t *testing.T, cap Capture) Identity {
+func identityOfCapture(t *testing.T, captured Capture) Identity {
 	t.Helper()
-	job, err := readJob(filepath.Join(cap.StagingDir, filepath.FromSlash(torrentStateDir), cap.JobID+".job.json"))
+	job, err := readJob(filepath.Join(captured.StagingDir, filepath.FromSlash(torrentStateDir), captured.JobID+".job.json"))
 	if err != nil {
-		t.Fatalf("read job record for %s: %v", cap.JobID, err)
+		t.Fatalf("read job record for %s: %v", captured.JobID, err)
 	}
 	id, err := identityFromJob(job)
 	if err != nil {
@@ -427,15 +425,15 @@ func TestIsolatedHybridResolvesToOneWorkspace(t *testing.T) {
 			if again.JobID() != id.JobID() {
 				t.Fatalf("%s magnet resolved to job %s, want %s", tc.name, again.JobID(), id.JobID())
 			}
-			cap, cerr := again.Fetch(ctx, []string{"hybridfixture/a.bin"})
+			captured, cerr := again.Fetch(ctx, []string{"hybridfixture/a.bin"})
 			if cerr != nil {
 				t.Fatalf("fetch from %s magnet: %v", tc.name, cerr)
 			}
-			if !cap.Reconciled {
+			if !captured.Reconciled {
 				t.Errorf("%s magnet wrote a new capture instead of reconciling", tc.name)
 			}
-			if cap.CaptureKey != first.CaptureKey {
-				t.Errorf("%s magnet capture key %s, want %s", tc.name, cap.CaptureKey, first.CaptureKey)
+			if captured.CaptureKey != first.CaptureKey {
+				t.Errorf("%s magnet capture key %s, want %s", tc.name, captured.CaptureKey, first.CaptureKey)
 			}
 			if got := len(captureManifests(t, ws)); got != 1 {
 				t.Errorf("%s magnet produced %d run manifests, want 1", tc.name, got)
@@ -524,33 +522,33 @@ func TestIsolatedCaptureIsReadableByExistingReaders(t *testing.T) {
 	seed := newSeeder(t, "fixture", 16<<10, files)
 	root := t.TempDir()
 
-	cap, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
+	captured, err := FetchIsolated(context.Background(), isolatedConfig(root, seed.peer()), seed.magnet(), []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("FetchIsolated: %v", err)
 	}
-	if !strings.HasPrefix(cap.ManifestPath, ".provenance/runs/") {
-		t.Errorf("manifest path %q is not workspace-relative", cap.ManifestPath)
+	if !strings.HasPrefix(captured.ManifestPath, ".provenance/runs/") {
+		t.Errorf("manifest path %q is not workspace-relative", captured.ManifestPath)
 	}
-	if !filepath.IsAbs(cap.StagingDir) {
-		t.Errorf("capture staging dir %q is not absolute", cap.StagingDir)
+	if !filepath.IsAbs(captured.StagingDir) {
+		t.Errorf("capture staging dir %q is not absolute", captured.StagingDir)
 	}
 	// Log the real tree: it is the layout the docs describe, and a failure
 	// elsewhere is easier to read next to it.
-	t.Logf("workspace tree for %s:\n%s", cap.JobID, workspaceTree(t, cap.StagingDir))
+	t.Logf("workspace tree for %s:\n%s", captured.JobID, workspaceTree(t, captured.StagingDir))
 
 	// The status reader (same decoder as the writer) sees exactly one job.
-	status, err := ReadJobStatus(cap.StagingDir, cap.JobID)
+	status, err := ReadJobStatus(captured.StagingDir, captured.JobID)
 	if err != nil {
 		t.Fatalf("ReadJobStatus on workspace: %v", err)
 	}
-	if status.JobID != cap.JobID || status.RecordedState.Capture != CaptureCommitted {
+	if status.JobID != captured.JobID || status.RecordedState.Capture != CaptureCommitted {
 		t.Errorf("status = %+v, want the committed isolated job", status)
 	}
 	// And the capture namespace holds exactly one run plus its item.
-	if got := len(captureManifests(t, cap.StagingDir)); got != 1 {
+	if got := len(captureManifests(t, captured.StagingDir)); got != 1 {
 		t.Errorf("%d runs in the workspace capture namespace, want 1", got)
 	}
-	entries, err := os.ReadDir(filepath.Join(cap.StagingDir, ".provenance", "items"))
+	entries, err := os.ReadDir(filepath.Join(captured.StagingDir, ".provenance", "items"))
 	if err != nil || len(entries) != 1 {
 		t.Errorf("items = %v (%v), want exactly 1", entries, err)
 	}

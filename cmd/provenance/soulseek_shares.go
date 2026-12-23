@@ -48,7 +48,7 @@ func sharesListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List opted-in share rules",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			m, err := shareManager()
 			if err != nil {
 				return err
@@ -75,7 +75,7 @@ func sharesPreviewCmd() *cobra.Command {
 		Use:   "preview <path>",
 		Short: "Show exactly what sharing a folder would expose",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			m, err := shareManager()
 			if err != nil {
 				return err
@@ -151,7 +151,7 @@ func sharesStatusCmd() *cobra.Command {
 		Use:   "status",
 		Short: "Show what slskd reports as shared",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			m, err := shareManager()
 			if err != nil {
 				return err
@@ -191,7 +191,7 @@ func sharesRescanCmd() *cobra.Command {
 		Use:   "rescan",
 		Short: "Ask slskd to rebuild its share index (or cancel a running scan)",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			m, err := shareManager()
 			if err != nil {
 				return err
@@ -219,7 +219,7 @@ func sharesFilesCmd() *cobra.Command {
 		Use:   "files",
 		Short: "Browse the shared file index, paginated",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			m, err := shareManager()
 			if err != nil {
 				return err
@@ -259,7 +259,7 @@ func uploadsListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List active and queued uploads",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, _, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -307,7 +307,7 @@ func uploadsClearCmd() *cobra.Command {
 		Use:   "clear-completed",
 		Short: "Remove completed upload records from slskd",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, _, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -322,7 +322,6 @@ func uploadsClearCmd() *cobra.Command {
 	}
 }
 
-// shareManager builds a ShareManager from the stored profile.
 func shareManager() (*slskd.ShareManager, error) {
 	client, settings, err := slskdClient(context.Background())
 	if err != nil {

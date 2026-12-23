@@ -43,9 +43,6 @@ func withStdRedirects(t *testing.T, fn func()) (stdout, stderr string) {
 	return ob.String(), eb.String()
 }
 
-// TestNarrateIsTransportNeutral proves the gate: with a sink on the context no
-// terminal write happens, and without a sink the legacy CLI text is preserved
-// byte-for-byte.
 func TestNarrateIsTransportNeutral(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -87,8 +84,6 @@ func TestNarrateIsTransportNeutral(t *testing.T) {
 	}
 }
 
-// TestNarrateRedactsSecrets proves that a canary cookie, token, or query string
-// never reaches an event Detail.
 func TestNarrateRedactsSecrets(t *testing.T) {
 	canary := "sessionid=CANARYCOOKIEVALUE"
 	var got []event.Event

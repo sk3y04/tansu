@@ -90,7 +90,7 @@ func New(cfg Config) (*Engine, error) {
 // Capabilities reports the external tools reachable for this engine. The probe is
 // read-only: it never installs a tool, never downloads anything, and never
 // mutates the filesystem, so a health check has no side effects.
-func (e *Engine) Capabilities(ctx context.Context) []ToolStatus {
+func (e *Engine) Capabilities(_ context.Context) []ToolStatus {
 	set := e.deps.Probe(e.cfg.ChromePath)
 	out := make([]ToolStatus, 0, len(set))
 	for _, t := range set {
@@ -116,11 +116,11 @@ func (e *Engine) Resolve(ctx context.Context, req ResolveRequest, sink EventSink
 	defer func() {
 		if r := recover(); r != nil {
 			src = Source{}
-			err = e.panicErr("resolve", req.URL, ctx, r)
+			err = e.panicErr(ctx, "resolve", req.URL, r)
 		}
 	}()
 
-	if err = checkContext("resolve", req.URL, ctx); err != nil {
+	if err = checkContext(ctx, "resolve", req.URL); err != nil {
 		return Source{}, err
 	}
 	if err = e.validateURL("resolve", req.URL); err != nil {
@@ -161,11 +161,11 @@ func (e *Engine) Download(ctx context.Context, req DownloadRequest, sink EventSi
 	defer func() {
 		if r := recover(); r != nil {
 			res = Result{}
-			err = e.panicErr("download", req.URL, ctx, r)
+			err = e.panicErr(ctx, "download", req.URL, r)
 		}
 	}()
 
-	if err = checkContext("download", req.URL, ctx); err != nil {
+	if err = checkContext(ctx, "download", req.URL); err != nil {
 		return Result{}, err
 	}
 	if err = e.validateURL("download", req.URL); err != nil {
@@ -272,8 +272,7 @@ func (e *Engine) newWorkspace() (*workspace.Workspace, error) {
 	return workspace.New(e.cfg.WorkDir, e.cfg.IsolatedWorkspace)
 }
 
-// effectiveLimit clamps a request limit into the configured bound. A
-// non-positive or oversized request limit becomes Config.MaxItems.
+// A non-positive or oversized request limit becomes Config.MaxItems.
 func (e *Engine) effectiveLimit(limit int) int {
 	if limit <= 0 || limit > e.cfg.MaxItems {
 		return e.cfg.MaxItems
@@ -281,7 +280,6 @@ func (e *Engine) effectiveLimit(limit int) int {
 	return limit
 }
 
-// withTimeout derives the operation context, adding Config.Timeout when set.
 func (e *Engine) withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -306,7 +304,7 @@ func (e *Engine) sink(sink EventSink) (ievent.Sink, func()) {
 	return notifier, notifier.Close
 }
 
-func checkContext(op, rawURL string, ctx context.Context) error {
+func checkContext(ctx context.Context, op, rawURL string) error {
 	if ctx == nil {
 		return nil
 	}
@@ -402,7 +400,7 @@ func mapKind(kind engineerr.Kind) ErrorKind {
 // panicErr converts a recovered panic (for example from a third-party
 // executable installer) into a categorized error so a hosted worker cannot
 // crash on it. If the operation's context is done, cancellation wins.
-func (e *Engine) panicErr(op, rawURL string, ctx context.Context, r any) error {
+func (e *Engine) panicErr(ctx context.Context, op, rawURL string, r any) error {
 	if ctx != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return &Error{Kind: ErrorCanceled, Op: op, URL: redact.URL(rawURL), Err: redact.Error(cerr)}
@@ -521,8 +519,6 @@ func (r *countingReporter) snapshot() Counts {
 	}
 }
 
-// warningCollector records warning facts while forwarding events to an
-// optional caller sink.
 type warningCollector struct {
 	mu       sync.Mutex
 	warnings []string

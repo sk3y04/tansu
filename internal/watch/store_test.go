@@ -72,7 +72,6 @@ func TestWatchMarkRunWithStatus(t *testing.T) {
 		t.Fatalf("LastRunStatus = %q, want success", sub.LastRunStatus)
 	}
 
-	// A subsequent failed run should overwrite status and duration.
 	if err := MarkRunWithStatus("feed", time.Second, "failed"); err != nil {
 		t.Fatalf("MarkRunWithStatus (second): %v", err)
 	}
@@ -95,7 +94,6 @@ func TestWatchMarkInterruptedIfRunning(t *testing.T) {
 		t.Fatalf("Add: %v", err)
 	}
 
-	// No run yet: nothing to recover.
 	if recovered, err := MarkInterruptedIfRunning("feed"); err != nil || recovered {
 		t.Fatalf("recovered = %v, err = %v; want false, nil", recovered, err)
 	}
@@ -117,12 +115,10 @@ func TestWatchMarkInterruptedIfRunning(t *testing.T) {
 		t.Fatalf("crashed run's start/duration not preserved: %+v vs %+v", sub, before)
 	}
 
-	// Idempotent: a second call finds nothing to recover.
 	if recovered, err := MarkInterruptedIfRunning("feed"); err != nil || recovered {
 		t.Fatalf("second call recovered = %v, err = %v; want false, nil", recovered, err)
 	}
 
-	// A completed run is not rewritten.
 	if err := MarkRunWithStatus("feed", time.Second, "success"); err != nil {
 		t.Fatalf("MarkRunWithStatus: %v", err)
 	}

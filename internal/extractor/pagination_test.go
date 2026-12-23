@@ -18,7 +18,7 @@ import (
 func TestFetchAllTwTweetsRepeatedCursorStops(t *testing.T) {
 	page := 0
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		page++
 		id := fmt.Sprintf("t%d", page)
 		entries := []interface{}{
@@ -58,7 +58,7 @@ func TestFetchAllTwTweetsRepeatedCursorStops(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	posts, err := FetchAllTwTweets(ctx, d, "", "csrf", "42", 0, nil)
+	posts, err := fetchAllTwTweets(ctx, d, "", "csrf", "42", 0, nil)
 	if err != nil {
 		t.Fatalf("FetchAllTwTweets: %v (repeated cursor must stop pagination, not loop until timeout)", err)
 	}
@@ -67,12 +67,10 @@ func TestFetchAllTwTweetsRepeatedCursorStops(t *testing.T) {
 	}
 }
 
-// TestFetchAllIgPostsRepeatedCursorStops: same guard for the Instagram
-// profile feed paginator — a repeated next_max_id must end the scan.
 func TestFetchAllIgPostsRepeatedCursorStops(t *testing.T) {
 	page := 0
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		page++
 		resp := map[string]interface{}{
 			"items": []interface{}{
@@ -99,7 +97,7 @@ func TestFetchAllIgPostsRepeatedCursorStops(t *testing.T) {
 	defer cancel()
 	// Empty username skips the server-rendered profile path and exercises
 	// the API pagination loop directly.
-	posts, err := FetchAllIgPosts(ctx, testDeps(srv.Client()), "", "", "42", "", 0, nil)
+	posts, err := fetchAllIgPosts(ctx, testDeps(srv.Client()), "", "", "42", "", 0, nil)
 	if err != nil {
 		t.Fatalf("FetchAllIgPosts: %v (repeated cursor must stop pagination, not loop until timeout)", err)
 	}

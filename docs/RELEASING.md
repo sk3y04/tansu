@@ -10,6 +10,7 @@ legal review before the first tag.
 |------|-------|
 | Go module | `github.com/sk3y04/provenance-engine` |
 | Public facade | `github.com/sk3y04/provenance-engine/engine` |
+| API documentation | <https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine> |
 | CLI binary / command | `provenance` (unchanged across the repository rename) |
 | License | MIT (`LICENSE`) |
 | Go version | 1.27 (see `go.mod`) |
@@ -23,10 +24,7 @@ itself is consumed by import path at a tagged version; it has no build step.
 Run from a clean checkout before tagging:
 
 ```bash
-gofmt -l .                 # must print nothing
-go vet ./...
-golangci-lint run ./...
-go test -race ./...
+make check                 # fmt-check, vet, lint, go test -race across modules
 go build -o provenance ./cmd/provenance
 make engine-example        # external-consumer module compiles
 make release-dry-run       # cross-compiles + checksums into dist/
@@ -39,16 +37,27 @@ and `-trimpath`, then write `dist/checksums.txt`.
 ## Exported API surface
 
 Release review covers every exported identifier in `engine/`. The current
-surface is intentional and is limited to:
+surface is intentional and includes:
 
-- `Engine`, `New`, `Config`, and the `Resolve`/`Download` methods;
-- request/selection types `ResolveRequest`, `DownloadRequest`, `FilterOptions`;
-- result types `Source`, `Item`, `MediaAsset`, `TextContent`, `Artifact`,
-  `Counts`, `Result`, and their kind string types;
-- event types `Event`, `EventKind`, `Stage`, `EventSink`, `NopSink`,
-  `SinkFunc`;
-- error types `Error`, `ErrorKind`, `ErrorKindOf`, `IsErrorKind`;
-- the documented default constants.
+- core: `Engine`, `New`, `Config`, and the `Resolve`/`Download` methods;
+- request/result types: `ResolveRequest`, `DownloadRequest`, `FilterOptions`,
+  `Source`, `Item`, `MediaAsset`, `TextContent`, `Artifact`, `Counts`,
+  `Result`, and their kind string types;
+- events and errors: `Event`, `EventKind`, `Stage`, `EventSink`, `NopSink`,
+  `SinkFunc`, `Error`, `ErrorKind`, `ErrorKindOf`, `IsErrorKind`;
+- Torrent: `InspectTorrent`, `FetchTorrent`, and their options/result types;
+- Vault: `VaultBrowse`, `VaultSearch`, and overview/capture/collection DTOs;
+- Encode: `EncodeCapabilities`, `Encode`, and request/options/progress types;
+- Soulseek: `CheckSoulseek`, `SoulseekSearch`, `SoulseekEnqueue`,
+  `SoulseekJobs`, `SoulseekCancel`, `SoulseekPoll`, `SoulseekIngest`,
+  `LoadSoulseekProfile`, `DefaultSoulseekProfilePath`, and their DTOs;
+- Subscriptions: `Collections`, `Watches`, and summary DTOs;
+- the documented default and bound constants.
+
+`make check` and `make engine-example` verify the exported surface compiles for
+an external consumer. After tagging, confirm the generated reference at
+<https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine> reflects the
+new version.
 
 `internal/*` packages are not importable outside the module. No SQL, HTTP,
 queue, object-storage, billing, or other private-product concern appears in the
@@ -70,11 +79,11 @@ The repository root carries a `go.work` workspace that provides the parent modul
 to `engine/externaltest`. This avoids a `replace` directive and, more
 importantly, a pinned `require`: a pinned tag would compile the consumer against
 the last release instead of the working tree, defeating the point of verifying
-unreleased facade changes at HEAD. Tags v0.7.0-v0.11.0 are published; a real
+unreleased facade changes at HEAD. Tags v0.7.0-v0.12.0 are published; a real
 consumer depends on a tag directly with no workspace:
 
 ```bash
-go get github.com/sk3y04/provenance-engine@v0.11.0
+go get github.com/sk3y04/provenance-engine@v0.12.0
 ```
 
 Because the workspace is the only provider of the parent module, the external
@@ -170,6 +179,8 @@ any of them:
 ## Distribution channels
 
 - **GitHub releases** — binaries, checksums, SBOM, cosign material, notes.
+- **Go module / API docs** — the tagged Go module and generated reference at
+  <https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine>.
 - **Container image** — `ghcr.io/sk3y04/provenance-engine:<tag>` and `:latest`
   (see the Dockerfile; static binary, distro ffmpeg, yt-dlp auto-installs on
   first use, Chrome not bundled).
@@ -207,17 +218,17 @@ any of them:
 
 ## Tagging (manual, after review)
 
-The prepared release is `v0.12.0` (see Versioning above): the dependency
-refresh, the audit-response fixes and the operator-completeness feature pass,
-all additive to the exported API. `v0.11.0` is the previous published release.
-(`v0.10.0` was tagged but never published — its release gate failed on the
-seeding defect fixed in 0.10.1; the tag remains an unreleased marker.)
+The latest published release is `v0.12.0`; `v0.11.0` was the previous
+published release. (`v0.10.0` was tagged but never published — its release
+gate failed on the seeding defect fixed in 0.10.1; the tag remains an
+unreleased marker.)
 
-After the human review gate — `make release-dry-run VERSION=v0.12.0` is the
-local evidence for the artifact set:
+For each new release, run `make check`; after the human review gate,
+`make release-dry-run VERSION=vX.Y.Z` is the local evidence for the artifact
+set. Tag and push the reviewed version:
 
 ```bash
-git tag -a v0.12.0 -m "Completeness release: dependency refresh + Charm v2 TUI, proxy/subtitles/retries/hooks, config file, update-check/dedup/cookies commands, real vault backup, container image, CI+release hardening"
+git tag -a vX.Y.Z -m "<release summary>"
 git push origin master --tags
 ```
 

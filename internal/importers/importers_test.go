@@ -21,10 +21,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/event"
 )
 
-// ---------------------------------------------------------------------------
-// Git argument validation (security boundary)
-// ---------------------------------------------------------------------------
-
 func TestValidateGitArgs(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -70,15 +66,13 @@ func TestImportGitCanceledBeforeStart(t *testing.T) {
 	}
 }
 
-// TestImportGitCloneHonorsCancellation proves the git subprocess is killed when
-// the operation is canceled mid-clone instead of running to completion.
 func TestImportGitCloneHonorsCancellation(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
 	hit := make(chan struct{}, 1)
 	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		select {
 		case hit <- struct{}{}:
 		default:
@@ -109,10 +103,6 @@ func TestImportGitCloneHonorsCancellation(t *testing.T) {
 		t.Fatalf("clone ignored cancellation: %v", elapsed)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// PDF import
-// ---------------------------------------------------------------------------
 
 // buildTestPDF writes a minimal single-page PDF with correct xref offsets.
 func buildTestPDF(t *testing.T) string {
@@ -176,10 +166,6 @@ func TestImportPDF(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI import
-// ---------------------------------------------------------------------------
-
 func TestImportOpenAPI(t *testing.T) {
 	vault := t.TempDir()
 	specPath := filepath.Join(t.TempDir(), "openapi.yaml")
@@ -226,14 +212,10 @@ paths:
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Docs crawl
-// ---------------------------------------------------------------------------
-
 func TestImportDocsCrawlsWithinScope(t *testing.T) {
 	mux := http.NewServeMux()
 	page := func(title, links string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
+		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			fmt.Fprintf(w, "<html><body><h1>%s</h1>%s</body></html>", title, links)
 		}
@@ -268,7 +250,6 @@ func TestImportDocsCrawlsWithinScope(t *testing.T) {
 		}
 	}
 
-	// maxPages bounds the crawl.
 	rev, err = ImportDocs(context.Background(), vault, srv.URL+"/docs/", srv.URL+"/docs/", 2, "coll")
 	if err != nil {
 		t.Fatalf("ImportDocs bounded: %v", err)
@@ -330,10 +311,6 @@ func TestImportDocsRejectsNonHTTPScheme(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Web import pre-flight (no Chrome required)
-// ---------------------------------------------------------------------------
-
 func TestImportWebPreflight(t *testing.T) {
 	if _, err := ImportWeb(context.Background(), t.TempDir(), "ftp://example.com/", "", 5, false, "coll", ""); err == nil ||
 		!strings.Contains(err.Error(), "unsupported url scheme") {
@@ -345,10 +322,6 @@ func TestImportWebPreflight(t *testing.T) {
 		t.Fatalf("canceled err = %v, want context.Canceled", err)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 func TestSafeTruncate(t *testing.T) {
 	cases := []struct {
@@ -406,9 +379,6 @@ func captureStderr(t *testing.T, fn func()) string {
 	return <-done
 }
 
-// TestNarrateIsTransportNeutral pins the importer narration contract: with a
-// sink no terminal write happens and the event carries the stable fact; without
-// a sink the legacy CLI text is preserved byte-for-byte.
 func TestNarrateIsTransportNeutral(t *testing.T) {
 	var got []event.Event
 	sink := event.Func(func(_ context.Context, e event.Event) { got = append(got, e) })
@@ -442,9 +412,6 @@ func TestNarrateIsTransportNeutral(t *testing.T) {
 	}
 }
 
-// TestImportPDFWithDoclingPagePinning proves printed labels travel beside the
-// zero-based physical page index and that a re-index still resolves the same
-// archived PDF page offline.
 func TestImportPDFWithDoclingPagePinning(t *testing.T) {
 	vault := t.TempDir()
 	pdfPath := buildTestPDF(t)
@@ -467,7 +434,7 @@ func TestImportPDFWithDoclingPagePinning(t *testing.T) {
 	}`
 	rev, err := ImportPDFWithOptions(context.Background(), vault, pdfPath, "papers", PDFOptions{
 		DoclingVersion: "9.9.9",
-		DoclingRunner: func(ctx context.Context, path string) ([]byte, error) {
+		DoclingRunner: func(_ context.Context, _ string) ([]byte, error) {
 			return []byte(fixture), nil
 		},
 	})
@@ -515,7 +482,7 @@ func TestImportPDFWithDoclingPagePinning(t *testing.T) {
 	reordered := strings.Replace(fixture, `{"text": "Front matter"`, `{"text": "Front matter b"`, 1)
 	rev2, err := ImportPDFWithOptions(context.Background(), vault, pdfPath, "papers", PDFOptions{
 		DoclingVersion: "9.9.9",
-		DoclingRunner: func(ctx context.Context, path string) ([]byte, error) {
+		DoclingRunner: func(_ context.Context, _ string) ([]byte, error) {
 			return []byte(reordered), nil
 		},
 	})

@@ -1,10 +1,5 @@
 package main
 
-// applyFlagDefaults implements the flag-defaults file: JSON settings that
-// supply values for any flag the command line did not set. The file is the
-// --config path when given, otherwise the XDG default location. A missing
-// default file is not an error; a missing --config file is.
-
 import (
 	"errors"
 	"fmt"
@@ -55,7 +50,6 @@ func applyFlagDefaults(cmd *cobra.Command, configPath string) ([]string, error) 
 	return warnings, nil
 }
 
-// reportFlagConfigWarnings prints applyFlagDefaults warnings once per run.
 func reportFlagConfigWarnings(warnings []string) {
 	for _, w := range warnings {
 		fmt.Fprintf(os.Stderr, "[provenance] warning: flag config: %s\n", w)

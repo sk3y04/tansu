@@ -1,7 +1,5 @@
 package tui
 
-// BT-10d: queue actions from the TUI.
-
 import (
 	"strings"
 	"testing"
@@ -480,7 +478,6 @@ func TestQueueActionSurvivesAnInterleavedPoll(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no action command")
 	}
-	// A poll completes while the write is in flight.
 	_, _ = m.Update(queueLiveMsg{gen: 11, root: root, snap: liveSnap()})
 	_, _ = m.Update(queueDurableMsg{gen: 11, root: root, entries: m.queueEntriesSnapshot()})
 	if m.queue.gen != 11 {
@@ -497,5 +494,4 @@ func TestQueueActionSurvivesAnInterleavedPoll(t *testing.T) {
 	}
 }
 
-// queueEntriesSnapshot is the model's current durable rows.
 func (m *model) queueEntriesSnapshot() []torrentqueue.Entry { return m.queue.entries }

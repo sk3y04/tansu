@@ -145,7 +145,6 @@ func TestJobStoreDuplicateDetection(t *testing.T) {
 		t.Fatal("matched a different peer")
 	}
 
-	// A finished job no longer blocks a re-grab.
 	if _, err := s.Update(id, func(j *Job) error { j.Status = JobFailed; return nil }); err != nil {
 		t.Fatal(err)
 	}

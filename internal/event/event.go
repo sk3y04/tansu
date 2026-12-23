@@ -16,6 +16,7 @@ import (
 // Stage is the coarse phase of an operation.
 type Stage string
 
+// Stages reported on Event.Stage.
 const (
 	StageResolving   Stage = "resolving"
 	StageDownloading Stage = "downloading"
@@ -27,6 +28,7 @@ const (
 // Kind is the event type.
 type Kind string
 
+// Event kinds reported on Event.Kind.
 const (
 	KindStageChanged Kind = "stage_changed"
 	KindProgress     Kind = "progress"
@@ -158,7 +160,7 @@ type Notifier struct {
 	ch   chan Event
 	quit chan struct{}
 	once sync.Once
-	done chan struct{} // closed when the delivery goroutine exits
+	done chan struct{}
 }
 
 // NewNotifier starts a notifier around sink. A nil sink becomes Nop. A

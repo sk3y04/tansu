@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// writeBlob creates a blob file under the content-addressed layout.
 func writeBlob(t *testing.T, vaultRoot, sha string) string {
 	t.Helper()
 	path := filepath.Join(vaultRoot, "blobs", "sha256", sha[:2], sha)
@@ -31,9 +30,8 @@ func writeRevisionManifest(t *testing.T, vaultRoot, id, body string) {
 	}
 }
 
-// TestGarbageCollectKeepsBlobsReferencedInUpperCase proves the reference scan is
-// case-insensitive: blob names on disk are lower-case, and a manifest carrying
-// upper-case hex must not make its blob look orphaned.
+// Blob names on disk are lower-case; a manifest carrying upper-case hex must
+// not make its blob look orphaned.
 func TestGarbageCollectKeepsBlobsReferencedInUpperCase(t *testing.T) {
 	vault := t.TempDir()
 	sha := strings.Repeat("ab", 32)
@@ -53,8 +51,8 @@ func TestGarbageCollectKeepsBlobsReferencedInUpperCase(t *testing.T) {
 	}
 }
 
-// TestGarbageCollectRefusesAnUnreadableRevision proves the collector fails closed:
-// a revision it cannot read aborts the run instead of orphaning its blobs.
+// The collector fails closed: a revision it cannot read aborts the run instead
+// of orphaning its blobs.
 func TestGarbageCollectRefusesAnUnreadableRevision(t *testing.T) {
 	vault := t.TempDir()
 	sha := strings.Repeat("cd", 32)
@@ -71,8 +69,6 @@ func TestGarbageCollectRefusesAnUnreadableRevision(t *testing.T) {
 	}
 }
 
-// TestGarbageCollectRemovesARealOrphan keeps the basic contract covered: an
-// unreferenced blob is collected.
 func TestGarbageCollectRemovesARealOrphan(t *testing.T) {
 	vault := t.TempDir()
 	sha := strings.Repeat("ef", 32)
@@ -90,8 +86,7 @@ func TestGarbageCollectRemovesARealOrphan(t *testing.T) {
 	}
 }
 
-// TestExtractSHA256sReadsTheFinalPosition proves the scanner does not miss a
-// digest that ends the file, which the old bound did.
+// The scanner must not miss a digest that ends the file, as the old bound did.
 func TestExtractSHA256sReadsTheFinalPosition(t *testing.T) {
 	sha := strings.Repeat("ab", 32)
 	if got := extractSHA256s([]byte(sha)); len(got) != 1 || got[0] != sha {

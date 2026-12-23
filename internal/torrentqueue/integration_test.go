@@ -24,7 +24,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
-// loopbackSeeder serves one fixture over loopback at a chosen rate.
 type loopbackSeeder struct {
 	client *at.Client
 	mi     *metainfo.MetaInfo
@@ -115,7 +114,6 @@ func itoa(n int) string {
 	return string(b)
 }
 
-// enqueueHelper adds a resolved magnet entry for a seeder fixture.
 func enqueue(t *testing.T, store *Store, seed *loopbackSeeder, selection ...string) Entry {
 	t.Helper()
 	entry, _, err := store.Add(AddRequest{
@@ -221,7 +219,6 @@ func TestQueueRealInterruptAndResume(t *testing.T) {
 		t.Fatalf("interrupted entry recorded a capture: %+v", interrupted.Capture)
 	}
 
-	// Restart, same workspace, finish.
 	sum, err := NewRunner(store, realAdapter(), Options{PollInterval: 10 * time.Millisecond}).Run(context.Background())
 	if err != nil {
 		t.Fatalf("restart drain: %v", err)
@@ -253,7 +250,6 @@ func TestQueueRealInterruptAndResume(t *testing.T) {
 	if string(payload) != string(files["a.bin"]) {
 		t.Error("resumed payload does not match the fixture")
 	}
-	// The unselected neighbour was never captured.
 	if countCaptureItems(t, deployed) != 1 {
 		t.Errorf("%d capture items, want 1 (only the selected file)", countCaptureItems(t, deployed))
 	}
@@ -420,7 +416,6 @@ func TestQueueConflictingSelectionIsRejected(t *testing.T) {
 	if !strings.Contains(strings.ToLower(conflicted.LastError), "selection") {
 		t.Errorf("error = %q, want a selection explanation", conflicted.LastError)
 	}
-	// The published capture and its job are untouched.
 	again, _ := store.Get(first.ID)
 	if again.Capture == nil || again.Capture.Key != firstKey {
 		t.Errorf("the first entry's capture changed: %+v", again.Capture)
@@ -517,8 +512,8 @@ type countingAdapter struct {
 func (c *countingAdapter) Run(ctx context.Context, req Request) (Outcome, error) {
 	cur := atomic.AddInt32(&c.active, 1)
 	for {
-		max := atomic.LoadInt32(&c.maxSeen)
-		if cur <= max || atomic.CompareAndSwapInt32(&c.maxSeen, max, cur) {
+		peak := atomic.LoadInt32(&c.maxSeen)
+		if cur <= peak || atomic.CompareAndSwapInt32(&c.maxSeen, peak, cur) {
 			break
 		}
 	}
@@ -561,8 +556,8 @@ func TestQueueRealConcurrentSameName(t *testing.T) {
 	if sum.Completed != 2 || sum.Failed != 0 || sum.Blocked != 0 {
 		t.Fatalf("summary = %+v", sum)
 	}
-	if max := atomic.LoadInt32(&counter.maxSeen); max != 2 {
-		t.Errorf("peak concurrent attempts = %d, want 2", max)
+	if peak := atomic.LoadInt32(&counter.maxSeen); peak != 2 {
+		t.Errorf("peak concurrent attempts = %d, want 2", peak)
 	}
 
 	for _, tc := range []struct {

@@ -29,10 +29,10 @@ var encoderShortcuts = map[string]string{
 	"av1_nvenc": EncoderNVENC,
 }
 
-// EncodeJob is a single transcode task: one input file mapped to one output
+// Job is a single transcode task: one input file mapped to one output
 // file, with the per-file properties each backend needs. Device is the render
 // node (QSV/AMF) or GPU index (NVENC) assigned by the fan-out.
-type EncodeJob struct {
+type Job struct {
 	Input     string
 	Output    string
 	FPS       float64
@@ -57,11 +57,11 @@ type Encoder interface {
 	DeviceArgs(device string) []string
 	// BuildArgs returns every ffmpeg argument after the binary (no leading
 	// "ffmpeg", no -i/output). The container is always Matroska.
-	BuildArgs(job EncodeJob) []string
+	BuildArgs(job Job) []string
 	// Run executes the encode, streaming ffmpeg stderr to log. In dry-run mode
 	// it prints the constructed command and returns nil without touching the
 	// filesystem.
-	Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job EncodeJob, dryRun bool) error
+	Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job Job, dryRun bool) error
 }
 
 // av1Params captures the per-backend variation that av1Args cannot infer, so
@@ -82,7 +82,7 @@ type av1Params struct {
 // av1Args assembles the complete ffmpeg argument slice for a job. All three
 // backends funnel through here so the container, mapping, and stream handling
 // stay consistent.
-func av1Args(job EncodeJob, p av1Params) []string {
+func av1Args(job Job, p av1Params) []string {
 	args := make([]string, 0, 40)
 	args = append(args, "-hide_banner", "-nostdin", "-y")
 	args = append(args, p.deviceArgs...)
@@ -128,7 +128,7 @@ func (av1QSV) DeviceArgs(device string) []string {
 }
 
 // BuildArgs implements Encoder.
-func (av1QSV) BuildArgs(job EncodeJob) []string {
+func (av1QSV) BuildArgs(job Job) []string {
 	return av1Args(job, av1Params{
 		codec:             EncoderQSV,
 		deviceArgs:        av1QSV{}.DeviceArgs(job.Device),
@@ -141,7 +141,7 @@ func (av1QSV) BuildArgs(job EncodeJob) []string {
 }
 
 // Run implements Encoder.
-func (e av1QSV) Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job EncodeJob, dryRun bool) error {
+func (e av1QSV) Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job Job, dryRun bool) error {
 	if dryRun {
 		narrate(ctx, os.Stderr, kindEncodeInfo, event.ReasonDryRun, filepath.Base(job.Input), "", nil,
 			"[provenance] dry-run (%s): ffmpeg %s", e.Name(), formatCmdline(e.BuildArgs(job)))
@@ -174,7 +174,7 @@ func (av1AMF) DeviceArgs(device string) []string {
 }
 
 // BuildArgs implements Encoder.
-func (av1AMF) BuildArgs(job EncodeJob) []string {
+func (av1AMF) BuildArgs(job Job) []string {
 	return av1Args(job, av1Params{
 		codec:             EncoderAMF,
 		deviceArgs:        av1AMF{}.DeviceArgs(job.Device),
@@ -187,7 +187,7 @@ func (av1AMF) BuildArgs(job EncodeJob) []string {
 }
 
 // Run implements Encoder.
-func (e av1AMF) Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job EncodeJob, dryRun bool) error {
+func (e av1AMF) Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job Job, dryRun bool) error {
 	if dryRun {
 		narrate(ctx, os.Stderr, kindEncodeInfo, event.ReasonDryRun, filepath.Base(job.Input), "", nil,
 			"[provenance] dry-run (%s): ffmpeg %s", e.Name(), formatCmdline(e.BuildArgs(job)))
@@ -221,7 +221,7 @@ func (av1NVENC) DeviceArgs(device string) []string {
 }
 
 // BuildArgs implements Encoder.
-func (av1NVENC) BuildArgs(job EncodeJob) []string {
+func (av1NVENC) BuildArgs(job Job) []string {
 	return av1Args(job, av1Params{
 		codec:             EncoderNVENC,
 		deviceArgs:        av1NVENC{}.DeviceArgs(job.Device),
@@ -234,7 +234,7 @@ func (av1NVENC) BuildArgs(job EncodeJob) []string {
 }
 
 // Run implements Encoder.
-func (e av1NVENC) Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job EncodeJob, dryRun bool) error {
+func (e av1NVENC) Run(ctx context.Context, ffmpeg string, runner CommandRunner, log io.Writer, job Job, dryRun bool) error {
 	if dryRun {
 		narrate(ctx, os.Stderr, kindEncodeInfo, event.ReasonDryRun, filepath.Base(job.Input), "", nil,
 			"[provenance] dry-run (%s): ffmpeg %s", av1NVENC{}.Name(), formatCmdline(av1NVENC{}.BuildArgs(job)))
@@ -243,7 +243,6 @@ func (e av1NVENC) Run(ctx context.Context, ffmpeg string, runner CommandRunner, 
 	return runner.Run(ctx, ffmpeg, nil, io.Discard, log, av1NVENC{}.BuildArgs(job)...)
 }
 
-// clampInt v into [lo, hi].
 func clampInt(v, lo, hi int) int {
 	if v < lo {
 		return lo
@@ -254,8 +253,6 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
-// qsvPreset maps the canonical preset name onto QSV's vocabulary, falling back
-// to def for unknown inputs.
 func qsvPreset(input, def string) string {
 	switch strings.ToLower(strings.TrimSpace(input)) {
 	case "ultrafast":
@@ -279,9 +276,6 @@ func qsvPreset(input, def string) string {
 	}
 }
 
-// amfPreset maps the canonical preset name onto AMF's quality/speed
-// vocabulary. Speed-oriented inputs map toward "ultrafast", efficiency-oriented
-// inputs toward "maximum".
 func amfPreset(input, def string) string {
 	switch strings.ToLower(strings.TrimSpace(input)) {
 	case "ultrafast", "superfast", "veryfast", "fast", "speed":
@@ -297,8 +291,6 @@ func amfPreset(input, def string) string {
 	}
 }
 
-// nvencPreset maps the canonical preset name onto NVENC's vocabulary
-// (default, hp, hq, slow_hq, fast, hd, studio).
 func nvencPreset(input, def string) string {
 	switch strings.ToLower(strings.TrimSpace(input)) {
 	case "ultrafast", "superfast", "veryfast", "fast", "p1", "p2", "p3":

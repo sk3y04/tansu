@@ -139,14 +139,14 @@ func runHelper() int {
 		}
 		fmt.Printf("OK files=%d\n", len(info.Files))
 	case "fetch":
-		cap, ferr := sess.Fetch(ctx, source, selection)
+		captured, ferr := sess.Fetch(ctx, source, selection)
 		if ferr != nil {
 			fmt.Printf("ERR %v\n", ferr)
 			_ = sess.Close()
 			return helperExitErr
 		}
 		fmt.Printf("OK manifest=%s key=%s reconciled=%t bytes_read=%d\n",
-			cap.ManifestPath, cap.CaptureKey, cap.Reconciled, cap.BytesRead)
+			captured.ManifestPath, captured.CaptureKey, captured.Reconciled, captured.BytesRead)
 	default:
 		fmt.Printf("ERR unknown op %q\n", os.Getenv(helperOp))
 		_ = sess.Close()

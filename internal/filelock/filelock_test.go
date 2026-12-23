@@ -47,7 +47,6 @@ func TestSecondAcquireWaitsForRelease(t *testing.T) {
 	case err := <-errs:
 		t.Fatalf("second Acquire errored: %v", err)
 	case <-time.After(100 * time.Millisecond):
-		// expected: still blocked
 	}
 
 	if err := first.Release(); err != nil {

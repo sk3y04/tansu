@@ -171,7 +171,7 @@ func (s *Server) handleInspectTorrent(w http.ResponseWriter, r *http.Request) {
 	if ct := r.Header.Get("Content-Type"); strings.HasPrefix(ct, "multipart/form-data") {
 		// G120: the multipart body is bounded at 8 MiB, matching the contract's
 		// upload cap; anything larger fails closed with 413.
-		//nolint:gosec
+		//nolint:gosec // G120: upload size is bounded by the contract cap.
 		if err := r.ParseMultipartForm(8 << 20); err != nil {
 			writeError(w, &APIError{Code: CodePayloadTooLarge, Message: "torrent upload too large", Status: http.StatusRequestEntityTooLarge})
 			return

@@ -38,7 +38,6 @@ func newSpyStorage(t *testing.T, staging string) *spyStorage {
 	return &spyStorage{inner: inner}
 }
 
-// writeMetaInfo writes a metainfo to a temp file.
 func writeMetaInfo(t *testing.T, mi *metainfo.MetaInfo) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fixture.torrent")
@@ -155,12 +154,12 @@ func TestInspectedMagnetCanThenBeFetched(t *testing.T) {
 	sess := newTestSession(t, staging, s.peer())
 	ctx, cancel := waitCtx(t)
 	defer cancel()
-	cap, err := sess.Fetch(ctx, s.magnet(), []string{"fixture/a.bin"})
+	captured, err := sess.Fetch(ctx, s.magnet(), []string{"fixture/a.bin"})
 	if err != nil {
 		t.Fatalf("fetch after inspect: %v", err)
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].SHA256 != sha256Hex(content) {
-		t.Fatalf("capture = %+v", cap)
+	if len(captured.Assets) != 1 || captured.Assets[0].SHA256 != sha256Hex(content) {
+		t.Fatalf("capture = %+v", captured)
 	}
 }
 
@@ -252,15 +251,15 @@ func TestFetchRejectsBeforeOpeningStorage(t *testing.T) {
 		ctx, cancel := waitCtx(t)
 		defer cancel()
 
-		cap, err := sess.Fetch(ctx, okSeeder.magnet(), []string{"fixture/a.bin"})
+		captured, err := sess.Fetch(ctx, okSeeder.magnet(), []string{"fixture/a.bin"})
 		if err != nil {
 			t.Fatalf("Fetch: %v", err)
 		}
 		if n := spy.opens.Load(); n != 1 {
 			t.Errorf("payload storage opened %d time(s), want exactly 1", n)
 		}
-		if len(cap.Assets) != 1 || cap.Assets[0].SHA256 != sha256Hex(content) {
-			t.Errorf("capture = %+v", cap)
+		if len(captured.Assets) != 1 || captured.Assets[0].SHA256 != sha256Hex(content) {
+			t.Errorf("capture = %+v", captured)
 		}
 	})
 }

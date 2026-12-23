@@ -38,7 +38,6 @@ func (s *stderrBuf) String() string {
 	return s.b.String()
 }
 
-// child is one real process running the torrent backend in helper mode.
 type child struct {
 	t      *testing.T
 	cmd    *exec.Cmd
@@ -85,8 +84,6 @@ func startChild(t *testing.T, env map[string]string) *child {
 	return c
 }
 
-// expectLine waits for a line with the given prefix and returns all observed
-// lines so far plus the match.
 func (c *child) expectLine(prefix string, timeout time.Duration) (string, string) {
 	c.t.Helper()
 	deadline := time.After(timeout)
@@ -115,7 +112,6 @@ func (c *child) release() {
 	}
 }
 
-// wait blocks for the process and returns its exit code.
 func (c *child) wait(timeout time.Duration) int {
 	c.t.Helper()
 	done := make(chan error, 1)
@@ -140,7 +136,6 @@ func (c *child) kill() {
 	}
 }
 
-// interrupt sends a graceful cancellation request.
 func (c *child) interrupt() {
 	c.t.Helper()
 	if err := c.cmd.Process.Signal(os.Interrupt); err != nil {
@@ -168,7 +163,6 @@ func exitCodeOf(err error) int {
 	return -1
 }
 
-// fields parses the helper's "OK key=value ..." lines.
 func fields(line string) map[string]string {
 	out := map[string]string{}
 	for _, f := range strings.Fields(line) {
@@ -201,7 +195,6 @@ func snapshotTree(t *testing.T, root string) map[string]string {
 	return out
 }
 
-// diffSnapshots reports file-level differences between two snapshots.
 func diffSnapshots(before, after map[string]string) string {
 	var b strings.Builder
 	for p, sig := range after {
@@ -219,7 +212,6 @@ func diffSnapshots(before, after map[string]string) string {
 	return b.String()
 }
 
-// manifestCount is the number of run manifests currently published.
 func manifestCount(t *testing.T, staging string) int {
 	t.Helper()
 	return len(captureManifests(t, staging))

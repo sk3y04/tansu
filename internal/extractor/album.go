@@ -25,9 +25,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/worker"
 )
 
-// ---------------------------------------------------------------------------
-// Album extractor
-//
 // Resolution chain:
 //
 //	index listing site -> album page (/a/<id>) -> per-file page (/f/<id>)
@@ -54,7 +51,6 @@ import (
 //	with hostKey, NUL-separate entries, hex-encode). The live site currently
 //	uses a signing endpoint discovered per page (jsCDN + signUrl), which is
 //	why the API path is treated as a fallback.
-// ---------------------------------------------------------------------------
 
 const (
 	albErrorPreviewLimit = 4 << 10
@@ -86,8 +82,7 @@ var (
 	// albCDNHosts: hosts that serve per-file CDN API / storage. Used by the
 	// historical POST-to-API flow (resolveFileViaAPI) and as fallbacks when a
 	// host is behind a Cloudflare challenge. Same caveat as albAlbumHosts.
-	albCDNHosts []string
-	// albIndexHosts: listing sites that link out to album pages.
+	albCDNHosts   []string
 	albIndexHosts []string
 )
 
@@ -97,7 +92,6 @@ func init() {
 	albIndexHosts = decodeHostTable(albIndexHostsEncoded)
 }
 
-// decodeHostTable reverses the encoding used for the host tables.
 func decodeHostTable(encoded string) []string {
 	raw, err := hex.DecodeString(encoded)
 	if err != nil {
@@ -149,7 +143,6 @@ type AlbumOptions struct {
 	Deps *Deps
 }
 
-// albFile is one media file discovered on an album page.
 type albFile struct {
 	PageURL string // absolute per-file page URL (https://<album host>/f/<slug>)
 	Slug    string // the /f/<slug> path segment
@@ -158,7 +151,6 @@ type albFile struct {
 	Kind    string // "image" | "video"
 }
 
-// albFileInfo is the parsed content of a per-file page.
 type albFileInfo struct {
 	PageURL string
 	Slug    string
@@ -168,7 +160,6 @@ type albFileInfo struct {
 	SignURL string // signUrl endpoint (signing flow)
 }
 
-// albAlbum is a scraped album.
 type albAlbum struct {
 	URL   string
 	Title string
@@ -221,7 +212,6 @@ func hostMatchesAny(host string, list []string) bool {
 	return false
 }
 
-// albHostIsAlbum reports whether host is a known album host.
 func albHostIsAlbum(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	for _, d := range albAlbumHosts {
@@ -232,14 +222,10 @@ func albHostIsAlbum(host string) bool {
 	return false
 }
 
-// ---------------------------------------------------------------------------
-// Public API (mirror Instagram's Download/Scan/ScanResolved signatures)
-// ---------------------------------------------------------------------------
-
 // ScanAlbum discovers the files in an album without downloading them.
 // cookiesFile is accepted for signature parity with the other extractors but
 // is unused: public albums require no authentication.
-func ScanAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts AlbumOptions) (manifest.Manifest, error) {
+func ScanAlbum(ctx context.Context, rawURL, outDir, _ string, opts AlbumOptions) (manifest.Manifest, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
 	albumURL, err := resolveAlbumURL(ctx, d, rawURL, opts.RateLimiter)
@@ -330,7 +316,7 @@ func DownloadAlbum(ctx context.Context, rawURL, outDir, cookiesFile string, opts
 }
 
 // ScanAlbumResolved returns a resolve.Source describing the album's files.
-func ScanAlbumResolved(ctx context.Context, rawURL, outDir, cookiesFile string, opts AlbumOptions) (resolve.Source, error) {
+func ScanAlbumResolved(ctx context.Context, rawURL, _, cookiesFile string, opts AlbumOptions) (resolve.Source, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
 	_ = cookiesFile
@@ -364,10 +350,6 @@ func ScanAlbumResolved(ctx context.Context, rawURL, outDir, cookiesFile string, 
 	return src, nil
 }
 
-// ---------------------------------------------------------------------------
-// Resolution: index listing -> album page
-// ---------------------------------------------------------------------------
-
 // resolveAlbumURL turns the raw input into a direct /a/<id> album URL. A
 // direct album URL passes through untouched; an album-listing page is
 // fetched and the first outbound album link it contains is returned.
@@ -394,8 +376,6 @@ func resolveAlbumURL(ctx context.Context, d *Deps, rawURL string, rl *ratelimit.
 	}
 }
 
-// firstAlbumLink scans HTML for the first anchor whose href points at a known
-// album host (/a/<id>) and returns it.
 func firstAlbumLink(html string) string {
 	for _, m := range albAlbumHrefRe.FindAllStringSubmatch(html, -1) {
 		ref, err := url.Parse(m[1])
@@ -411,13 +391,6 @@ func firstAlbumLink(html string) string {
 
 var albAlbumHrefRe = regexp.MustCompile(`(?i)href=["'](https?://[^"']+)["']`)
 
-// ---------------------------------------------------------------------------
-// Album scraping
-// ---------------------------------------------------------------------------
-
-// scrapeAlbum fetches the album page and extracts the og:title plus the
-// ordered list of per-file entries (link + display filename).
-//
 // Real structure (verified against the live site): each file lives in a
 // `group/item theItem` block containing a hidden `<p style="display:none;">`
 // (the filename), an img, an `<a href="/f/<slug>">` download link, and a
@@ -499,10 +472,6 @@ func albNameInWindow(window string) string {
 	return ""
 }
 
-// ---------------------------------------------------------------------------
-// Per-file page parsing + CDN download resolution
-// ---------------------------------------------------------------------------
-
 // resolveDownloadURL resolves a single per-file page to a directly downloadable
 // CDN URL, caching per page and reusing any discovered-working CDN endpoint.
 func (s *albResolverState) resolveDownloadURL(ctx context.Context, d *Deps, pageURL string, rl *ratelimit.Manager) (string, string, error) {
@@ -532,16 +501,12 @@ func (s *albResolverState) resolveDownloadURL(ctx context.Context, d *Deps, page
 // directly downloadable CDN URL. It first tries the live signing flow (jsCDN +
 // signUrl) and falls back to the legacy POST-to-CDN-API flow.
 func (s *albResolverState) resolveDownloadURLForInfo(ctx context.Context, d *Deps, info *albFileInfo, rl *ratelimit.Manager) (string, string, error) {
-	// Primary live path: the per-file page exposes a storage URL (jsCDN) and a
-	// signing endpoint (signUrl); a signed GET yields the real file.
 	if info.SignURL != "" && info.CDNUri != "" {
 		if dlURL, ref, ok := albSigningDownloadURL(ctx, d, info, rl); ok {
 			return dlURL, ref, nil
 		}
 	}
 
-	// Fallback path: POST the file id to the CDN API (XOR-decrypting if the
-	// response is encrypted). Probes every (domain, suffix) pair.
 	return resolveFileViaAPI(ctx, d, info, s, rl)
 }
 
@@ -566,7 +531,6 @@ func albParseFilePage(pageURL, html string) *albFileInfo {
 	return info
 }
 
-// fetchFilePage fetches a per-file page and parses it.
 func fetchFilePage(ctx context.Context, d *Deps, pageURL string, rl *ratelimit.Manager) (*albFileInfo, error) {
 	page, err := albFetchHTML(ctx, d, pageURL, pageURL, rl)
 	if err != nil {
@@ -634,7 +598,6 @@ func resolveFileViaAPI(ctx context.Context, d *Deps, info *albFileInfo, s *albRe
 		return "", "", fmt.Errorf("album: per-file page exposed no file id or slug")
 	}
 
-	// Reuse a working endpoint discovered for a previous file in this run.
 	if cdn, suffix, ok := s.workingAPIEndpoint(); ok {
 		u, ref, ok2, err := albAPIGet(ctx, d, cdn, suffix, info, s, rl)
 		if err == nil && ok2 {
@@ -679,7 +642,7 @@ type albAPIResponse struct {
 
 // albAPIGet POSTs the file id to one (domain, suffix) endpoint and interprets
 // the response. ok=false means "not usable right now, try another endpoint".
-func albAPIGet(ctx context.Context, d *Deps, cdn, suffix string, info *albFileInfo, s *albResolverState, rl *ratelimit.Manager) (string, string, bool, error) {
+func albAPIGet(ctx context.Context, d *Deps, cdn, suffix string, info *albFileInfo, _ *albResolverState, rl *ratelimit.Manager) (string, string, bool, error) {
 	endpoint := "https://" + cdn + suffix
 	ref := "https://" + cdn + "/file/" + firstNonEmpty(info.FileID, info.Slug)
 	payload, err := json.Marshal(map[string]string{"id": firstNonEmpty(info.FileID, info.Slug)})
@@ -720,10 +683,6 @@ func albIsMaintenanceVideo(url string) bool {
 	return strings.Contains(low, "maintenance-vid")
 }
 
-// ---------------------------------------------------------------------------
-// XOR decryption (legacy API flow)
-// ---------------------------------------------------------------------------
-
 // albXORDecrypt decodes an API-provided encrypted URL. The encoded string is
 // base64-decoded and XORed byte-wise against the repeating ASCII key
 // "SECRET_KEY_" + (timestamp/3600) (bucketed hourly). It returns "" when the
@@ -748,7 +707,6 @@ func albXORDecrypt(encoded string, timestamp int64) string {
 	return string(out)
 }
 
-// albBase64Decode tries standard base64 first, then url-safe base64.
 func albBase64Decode(s string) ([]byte, error) {
 	if raw, err := base64.StdEncoding.DecodeString(s); err == nil {
 		return raw, nil
@@ -758,10 +716,6 @@ func albBase64Decode(s string) ([]byte, error) {
 	}
 	return nil, fmt.Errorf("base64 decode failed")
 }
-
-// ---------------------------------------------------------------------------
-// Resolver state (per album run)
-// ---------------------------------------------------------------------------
 
 type albResolverState struct {
 	mu         sync.Mutex
@@ -812,10 +766,6 @@ func (s *albResolverState) apiMarkWorking(cdn, suffix string) {
 	s.apiWorking[cdn+suffix] = true
 	s.mu.Unlock()
 }
-
-// ---------------------------------------------------------------------------
-// Item / classification helpers
-// ---------------------------------------------------------------------------
 
 func albFileItems(albumTitle, rawURL, outDir string, files []albFile) []manifest.Item {
 	base := filepath.Join(outDir, "album", sanitizeFilename(firstNonEmpty(albumTitle, albAlbumIDFromURL(rawURL))))
@@ -901,11 +851,6 @@ func albAlbumIDFromURL(rawURL string) string {
 func albUnescapeJS(s string) string {
 	return strings.ReplaceAll(s, `\/`, "/")
 }
-
-// ---------------------------------------------------------------------------
-// HTTP helpers (retry/backoff + error-preview logging, mirroring the ig/rd
-// extractors)
-// ---------------------------------------------------------------------------
 
 func albFetchHTML(ctx context.Context, d *Deps, rawURL, referer string, rl *ratelimit.Manager) ([]byte, error) {
 	var lastErr error

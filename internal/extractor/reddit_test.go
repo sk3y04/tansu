@@ -8,13 +8,13 @@ import (
 )
 
 func TestRdNormalizeExt(t *testing.T) {
-	cases := map[string]string{
-		"png": "png", ".PNG": "png", " jpg ": "jpg", "Image": "", "": "",
-		"gifv": "gifv", "webp": "webp", "svg": "",
+	cases := []struct{ in, want string }{
+		{"png", "png"}, {".PNG", "png"}, {" jpg ", "jpg"}, {"Image", ""}, {"", ""},
+		{"gifv", "gifv"}, {"webp", "webp"}, {"svg", ""},
 	}
-	for in, want := range cases {
-		if got := rdNormalizeExt(in); got != want {
-			t.Errorf("rdNormalizeExt(%q) = %q, want %q", in, got, want)
+	for _, tc := range cases {
+		if got := rdNormalizeExt(tc.in); got != tc.want {
+			t.Errorf("rdNormalizeExt(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }

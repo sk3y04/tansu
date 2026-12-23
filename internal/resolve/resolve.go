@@ -7,14 +7,17 @@ import (
 	"time"
 )
 
+// SourceKind describes how a source expands into items.
 type SourceKind string
 
+// Source kinds reported on Source.Kind.
 const (
 	KindFeed     SourceKind = "feed"
 	KindSingle   SourceKind = "single"
 	KindPlaylist SourceKind = "playlist"
 )
 
+// Source is a resolved input URL and the items discovered from it.
 type Source struct {
 	URL          string     `json:"url"`
 	CanonicalURL string     `json:"canonical_url"`
@@ -25,6 +28,7 @@ type Source struct {
 	Items        []Item     `json:"items"`
 }
 
+// Item is one media or text item discovered from a source.
 type Item struct {
 	ExternalID  string          `json:"external_id"`
 	URL         string          `json:"url"`
@@ -36,6 +40,7 @@ type Item struct {
 	RawMetadata json.RawMessage `json:"raw_metadata,omitempty"`
 }
 
+// MediaAsset describes one downloadable media file for an item.
 type MediaAsset struct {
 	URL       string    `json:"url"`
 	Filename  string    `json:"filename,omitempty"`
@@ -44,27 +49,33 @@ type MediaAsset struct {
 	Kind      MediaKind `json:"kind,omitempty"`
 }
 
+// MediaKind classifies a media asset.
 type MediaKind string
 
+// Media kinds reported on MediaAsset.Kind.
 const (
 	MediaImage MediaKind = "image"
 	MediaVideo MediaKind = "video"
 	MediaAudio MediaKind = "audio"
 )
 
+// TextContent holds text content associated with an item.
 type TextContent struct {
 	Body   string     `json:"body"`
 	Format TextFormat `json:"format"`
 }
 
+// TextFormat identifies the format of a TextContent body.
 type TextFormat string
 
+// Text formats reported on TextContent.Format.
 const (
 	FormatPlain    TextFormat = "plain"
 	FormatMarkdown TextFormat = "markdown"
 	FormatHTML     TextFormat = "html"
 )
 
+// NewSource returns a Source, defaulting canonicalURL to url when empty.
 func NewSource(url, canonicalURL string, kind SourceKind, extractor string) Source {
 	if canonicalURL == "" {
 		canonicalURL = url
@@ -77,6 +88,7 @@ func NewSource(url, canonicalURL string, kind SourceKind, extractor string) Sour
 	}
 }
 
+// NewItem returns an Item with the given external ID and URL.
 func NewItem(externalID, url string) Item {
 	return Item{
 		ExternalID: externalID,
@@ -84,6 +96,7 @@ func NewItem(externalID, url string) Item {
 	}
 }
 
+// NewMediaAsset returns a MediaAsset with the given URL and kind.
 func NewMediaAsset(url string, kind MediaKind) MediaAsset {
 	return MediaAsset{
 		URL:  url,
@@ -91,6 +104,7 @@ func NewMediaAsset(url string, kind MediaKind) MediaAsset {
 	}
 }
 
+// NewTextContent returns a TextContent with the given body and format.
 func NewTextContent(body string, format TextFormat) *TextContent {
 	return &TextContent{Body: body, Format: format}
 }

@@ -13,7 +13,6 @@ import (
 // end to end. They are skipped (not failed) when FFmpeg is absent from PATH,
 // since it is an external prerequisite; CI installs FFmpeg so they run there.
 
-// haveFFmpeg reports whether both ffmpeg and ffprobe are available on PATH.
 func haveFFmpeg() bool {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		return false
@@ -22,10 +21,6 @@ func haveFFmpeg() bool {
 	return err == nil
 }
 
-// TestIntegrationFFprobeFPS generates a small 25 fps test video with the real
-// ffmpeg, reads its frame rate back through the real ffprobe, and checks the
-// parsing against the probe output. This verifies the probe's argument
-// construction and error behavior against a real installation.
 func TestIntegrationFFprobeFPS(t *testing.T) {
 	if !haveFFmpeg() {
 		t.Skip("ffmpeg/ffprobe not on PATH; skipping integration test (external prerequisite)")

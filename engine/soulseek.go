@@ -11,9 +11,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/slskd"
 )
 
-// Soulseek
-// -----------------------------------------------------------------------------
-//
 // Provenance talks to an external, unmodified slskd. It never stores Soulseek
 // credentials of its own: the login, listen port, quotas and share list stay in
 // slskd, and the only secret here is the slskd API key that an operator put in
@@ -23,7 +20,6 @@ import (
 // reconciling transfers and importing a capture need the durable job store and
 // the capture pipeline, so they are not reachable from here yet.
 
-// Errors a caller can distinguish without parsing strings.
 var (
 	// ErrSoulseekProfile rejects a connection profile: no scheme, no key.
 	ErrSoulseekProfile = errors.New("engine: invalid soulseek profile")
@@ -98,7 +94,6 @@ func DefaultSoulseekProfilePath() (string, error) {
 
 // SoulseekQuery is one search request.
 type SoulseekQuery struct {
-	// Text is the search string.
 	Text string
 	// TimeoutMS is slskd's own timeout in milliseconds (the binary's unit).
 	TimeoutMS int
@@ -106,8 +101,7 @@ type SoulseekQuery struct {
 	WallClock time.Duration
 	// MinPeerSpeed drops peers slower than this, in bytes per second.
 	MinPeerSpeed int
-	// IgnorePeers drops these usernames entirely.
-	IgnorePeers []string
+	IgnorePeers  []string
 	// MaxResults bounds the ranked groups returned; zero means all.
 	MaxResults int
 }
@@ -251,7 +245,6 @@ func SoulseekSearch(ctx context.Context, profile SoulseekProfile, query Soulseek
 	return out, nil
 }
 
-// soulseekClient validates the profile and builds a client.
 func soulseekClient(profile SoulseekProfile) (*slskd.Client, error) {
 	base := strings.TrimSpace(profile.BaseURL)
 	if base == "" {
@@ -278,7 +271,6 @@ func soulseekClient(profile SoulseekProfile) (*slskd.Client, error) {
 	})
 }
 
-// normalizeSoulseekQuery validates the search text and bounds the options.
 func normalizeSoulseekQuery(query SoulseekQuery) (string, error) {
 	text := strings.TrimSpace(query.Text)
 	if text == "" || len(text) > MaxSoulseekQueryLen {

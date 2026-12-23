@@ -83,7 +83,7 @@ func TestVerifyVaultReportsMissingMismatchAndUnreadableManifest(t *testing.T) {
 	missingSum := sha256.Sum256([]byte("never stored"))
 	missing := hex.EncodeToString(missingSum[:])
 
-	// Corrupt the bytes without changing the address referenced by the manifest.
+	// Corrupt the blob in place so its address no longer matches.
 	f, err := blobstore.New(root).Get(corrupt)
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestVerifyVaultReportsMissingMismatchAndUnreadableManifest(t *testing.T) {
 		t.Fatalf("manifest findings = %+v", report.Manifests)
 	}
 
-	// Verification is read-only: the corrupt and missing blobs are unchanged.
+	// Verification must not repair or rewrite anything.
 	after, err := os.ReadFile(corruptPath)
 	if err != nil || string(after) != "after!" {
 		t.Fatalf("verify rewrote a corrupt blob: %q err=%v", after, err)

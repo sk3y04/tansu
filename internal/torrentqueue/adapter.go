@@ -40,8 +40,7 @@ func (a Adapter) config(req Request) bittorrent.Config {
 		MetadataTimeout: a.MetadataTimeout,
 		// Seeding is deliberately out of this slice: a queue entry completes at
 		// its capture and releases its slot.
-		KeepSeeding: false,
-		// Download preference within the immutable selection.
+		KeepSeeding:    false,
 		FilePriorities: req.Priorities,
 		// The runner's shared budgets; nil means unlimited. Every client the
 		// adapter builds (metadata resolver, payload session) inherits them.
@@ -59,7 +58,7 @@ func (a Adapter) config(req Request) bittorrent.Config {
 // identity and the published capture.
 func (a Adapter) Run(ctx context.Context, req Request) (Outcome, error) {
 	cfg := a.config(req)
-	var cap bittorrent.Capture
+	var captured bittorrent.Capture
 	var err error
 	// Resume only when there is a job to resume: a known identity with no job
 	// record yet is a first attempt, which still needs one metadata exchange.
@@ -67,9 +66,9 @@ func (a Adapter) Run(ctx context.Context, req Request) (Outcome, error) {
 	if req.KnownJobID != "" && bittorrent.HasJob(req.Root, req.KnownJobID) {
 		// Resolved and started before: reopen the workspace and resume from the
 		// persisted metainfo. No metadata exchange, no peer needed to verify.
-		cap, err = bittorrent.RunKnownWorkspace(ctx, cfg, req.KnownJobID, req.Selection)
+		captured, err = bittorrent.RunKnownWorkspace(ctx, cfg, req.KnownJobID, req.Selection)
 	} else {
-		cap, err = bittorrent.FetchIsolated(ctx, cfg, req.Source, req.Selection)
+		captured, err = bittorrent.FetchIsolated(ctx, cfg, req.Source, req.Selection)
 	}
 	if err != nil {
 		if errors.Is(err, bittorrent.ErrStagingBusy) {
@@ -77,18 +76,18 @@ func (a Adapter) Run(ctx context.Context, req Request) (Outcome, error) {
 		}
 		return Outcome{}, err
 	}
-	ws, werr := relativeTo(req.Root, cap.StagingDir)
+	ws, werr := relativeTo(req.Root, captured.StagingDir)
 	if werr != nil {
 		return Outcome{}, werr
 	}
 	return Outcome{
-		JobID:        cap.JobID,
-		InfoHash:     cap.InfoHash,
-		InfoHashV2:   cap.InfoHashV2,
+		JobID:        captured.JobID,
+		InfoHash:     captured.InfoHash,
+		InfoHashV2:   captured.InfoHashV2,
 		Workspace:    ws,
-		CaptureKey:   cap.CaptureKey,
-		ManifestPath: cap.ManifestPath,
-		Reconciled:   cap.Reconciled,
+		CaptureKey:   captured.CaptureKey,
+		ManifestPath: captured.ManifestPath,
+		Reconciled:   captured.Reconciled,
 	}, nil
 }
 

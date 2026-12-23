@@ -101,7 +101,6 @@ func Default() *Deps { return defaultDeps }
 
 var defaultDeps = NewDeps()
 
-// depsFor returns d when an engine supplied one, otherwise the shared default.
 func depsFor(d *Deps) *Deps {
 	if d == nil {
 		return defaultDeps

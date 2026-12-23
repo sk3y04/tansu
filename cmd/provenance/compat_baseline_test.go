@@ -69,8 +69,6 @@ func runCLI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	return out.String(), errb.String(), code
 }
 
-// TestCLIHelpAndVersionExitZero covers the documented success codes for the
-// surface every script depends on.
 func TestCLIHelpAndVersionExitZero(t *testing.T) {
 	cases := []struct {
 		name  string

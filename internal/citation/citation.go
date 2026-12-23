@@ -10,6 +10,8 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/archive"
 )
 
+// Reference is a stable citation pointing to one entity in an archived
+// revision.
 type Reference struct {
 	Collection string `json:"collection"`
 	RevisionID string `json:"revision_id"`
@@ -27,6 +29,7 @@ type Reference struct {
 	Excerpt string           `json:"excerpt,omitempty"`
 }
 
+// Parse parses a provenance://<collection>@<revision>#<entity> reference.
 func Parse(s string) (*Reference, error) {
 	if !strings.HasPrefix(s, "provenance://") {
 		return nil, fmt.Errorf("invalid citation reference %q: expected provenance://<collection>@<revision>#<entity>", s)
@@ -54,6 +57,7 @@ func Parse(s string) (*Reference, error) {
 	return ref, nil
 }
 
+// Format builds a provenance://<collection>@<revision>#<entity> reference.
 func Format(collection, revisionID, entityID string) string {
 	return fmt.Sprintf("provenance://%s@%s#%s", collection, revisionID, entityID)
 }
@@ -62,6 +66,7 @@ func (r *Reference) String() string {
 	return Format(r.Collection, r.RevisionID, r.EntityID)
 }
 
+// Markdown renders the reference as a Markdown link.
 func (r *Reference) Markdown() string {
 	title := r.Title
 	if title == "" {
@@ -73,6 +78,7 @@ func (r *Reference) Markdown() string {
 	return fmt.Sprintf("[%s](%s)", title, r.String())
 }
 
+// Plain renders the reference as indented human-readable text.
 func (r *Reference) Plain() string {
 	if r.Title == "" {
 		return r.String()
@@ -101,6 +107,7 @@ func (r *Reference) Plain() string {
 	return out
 }
 
+// ToJSON renders the reference as indented JSON.
 func (r *Reference) ToJSON() ([]byte, error) {
 	return json.MarshalIndent(r, "", "  ")
 }
@@ -125,6 +132,7 @@ func FromDocument(collection, revisionID string, ent *archive.Entity, doc *archi
 	return ref
 }
 
+// FromEntity builds a reference for an archived entity.
 func FromEntity(collection, revisionID string, ent *archive.Entity) *Reference {
 	sha := ""
 	if len(ent.Artifacts) > 0 {
@@ -142,6 +150,8 @@ func FromEntity(collection, revisionID string, ent *archive.Entity) *Reference {
 	}
 }
 
+// Short returns a compact revision@entity identifier with a truncated revision
+// digest.
 func Short(revisionID, entityID string) string {
 	if len(revisionID) > 12 {
 		revisionID = revisionID[:12]

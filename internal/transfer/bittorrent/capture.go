@@ -30,7 +30,7 @@ type itemMetadata struct {
 // each one is finalized under its metainfo length and computes the
 // Provenance-owned SHA-256 digest. The torrent infohash stays on the job; the
 // digest here identifies the artifact bytes only.
-func (s *Session) hashSelectedAssets(o *opened, selected []validatedFile) ([]Asset, error) {
+func (s *Session) hashSelectedAssets(_ *opened, selected []validatedFile) ([]Asset, error) {
 	assets := make([]Asset, 0, len(selected))
 	for _, sf := range selected {
 		full, err := resolveCaptured(s.staging, sf.rel)
@@ -171,7 +171,6 @@ func (s *Session) commitCapture(job *jobRecord, assets []Asset, key string) (str
 	return filepath.ToSlash(rel), nil
 }
 
-// captureResult assembles the value returned to callers.
 func (s *Session) captureResult(job *jobRecord, assets []Asset, key, manifestPath string, bytesRead int64, warnings []string, reconciled bool) Capture {
 	return Capture{
 		InfoHash:     job.InfoHash,

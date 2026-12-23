@@ -26,7 +26,8 @@ type openAPISpec struct {
 	Paths map[string]interface{} `yaml:"paths" json:"paths"`
 }
 
-func ImportOpenAPI(ctx context.Context, vaultRoot, specPath, collectionName string) (*archive.Revision, error) {
+// ImportOpenAPI imports an OpenAPI spec and stores its endpoints as documents.
+func ImportOpenAPI(ctx context.Context, vaultRoot, specPath, _ string) (*archive.Revision, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

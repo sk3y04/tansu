@@ -19,7 +19,6 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 )
 
-// attemptPhase returns the live phase of one entry's attempt of the given kind.
 func attemptPhase(s LiveSnapshot, entryID, kind string) string {
 	for _, a := range s.Attempts {
 		if a.EntryID == entryID && a.Kind == kind {
@@ -29,8 +28,6 @@ func attemptPhase(s LiveSnapshot, entryID, kind string) string {
 	return ""
 }
 
-// waitSnapshot polls the real live endpoint until cond holds, returning the single
-// snapshot that satisfied it.
 func waitSnapshot(t *testing.T, root string, limit time.Duration, cond func(LiveSnapshot) bool) (LiveSnapshot, bool) {
 	t.Helper()
 	deadline := time.Now().Add(limit)
@@ -55,7 +52,6 @@ func TestLiveOverlapDownloadAndSeed(t *testing.T) {
 		t.Fatalf("setup: open store: %v", err)
 	}
 
-	// --- Entry A: completed capture through the queue, then seed intent -----------
 	seedA := newLoopbackSeeder(t, "alpha", map[string][]byte{"a.bin": patternedBytes(96<<10, 167)}, 0)
 	entryA := enqueue(t, store, seedA, "alpha/a.bin")
 	startEntry(t, store, entryA.ID)
@@ -70,7 +66,6 @@ func TestLiveOverlapDownloadAndSeed(t *testing.T) {
 		t.Fatalf("setup: enable seed intent: %v", serr)
 	}
 
-	// --- Entry B: matched fixture, throttled peer, not started yet ----------------
 	payload := patternedBytes(6<<20, 173)
 	dir := t.TempDir()
 	writeFixtureFile(t, dir, "fixture", "b.bin", payload)
@@ -111,7 +106,6 @@ func TestLiveOverlapDownloadAndSeed(t *testing.T) {
 	// entry started after it has drained downloads would never be claimed in this pass.
 	startEntry(t, store, entryB.ID)
 
-	// --- Runner: one download slot, one seed slot --------------------------------
 	ctx, cancel := context.WithCancel(context.Background())
 	runDone := make(chan struct{})
 	go func() {
@@ -145,7 +139,6 @@ func TestLiveOverlapDownloadAndSeed(t *testing.T) {
 		}
 	}()
 
-	// --- ONE snapshot with both attempts ----------------------------------------
 	snap, ok := waitSnapshot(t, root, 90*time.Second, func(s LiveSnapshot) bool {
 		return attemptPhase(s, entryA.ID, "seed") == "serving" &&
 			attemptPhase(s, entryB.ID, "download") == "running" &&
@@ -181,7 +174,6 @@ func TestLiveOverlapDownloadAndSeed(t *testing.T) {
 	// bytes have been pushed. Uploaded bytes were measured separately in BT-08d.1
 	// (aggregate budget) and BT-08d.3 (release gate).
 
-	// --- Clean shutdown ----------------------------------------------------------
 	if !stopRunner(60 * time.Second) {
 		t.Fatalf("the runner did not shut down after cancellation")
 	}

@@ -18,7 +18,6 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 )
 
-// benchFilesFor returns validatedFile entries for every file of a torrent.
 func benchFilesFor(tor *at.Torrent) []validatedFile {
 	out := make([]validatedFile, 0, len(tor.Files()))
 	for _, f := range tor.Files() {
@@ -27,8 +26,6 @@ func benchFilesFor(tor *at.Torrent) []validatedFile {
 	return out
 }
 
-// completeFixtureClient builds a verified, fully complete torrent with real payload:
-// size bytes in one file, split into 16 KiB pieces.
 func completeFixtureClient(b *testing.B, size int, pieceLen int64) (*at.Torrent, int) {
 	b.Helper()
 	root := b.TempDir()
@@ -115,7 +112,6 @@ func benchSelectedVerified(b *testing.B, files []validatedFile) {
 	}
 }
 
-// 8 MiB in 16 KiB pieces: 512 pieces, every piece verified complete.
 func BenchmarkSelectedVerifiedComplete512(b *testing.B) {
 	tor, pieces := completeFixtureClient(b, 8<<20, 16<<10)
 	files := benchFilesFor(tor)
@@ -129,7 +125,6 @@ func BenchmarkSelectedVerifiedComplete512(b *testing.B) {
 	benchSelectedVerified(b, files)
 }
 
-// 32 MiB in 16 KiB pieces: 2048 pieces, every piece verified complete.
 func BenchmarkSelectedVerifiedComplete2048(b *testing.B) {
 	tor, pieces := completeFixtureClient(b, 32<<20, 16<<10)
 	files := benchFilesFor(tor)
@@ -143,7 +138,6 @@ func BenchmarkSelectedVerifiedComplete2048(b *testing.B) {
 	benchSelectedVerified(b, files)
 }
 
-// 1 GiB in 16 KiB pieces: 65,536 pieces, none complete, no payload on disk.
 func BenchmarkSelectedVerifiedIncomplete65536(b *testing.B) {
 	tor, pieces := syntheticTorrent(b, 1<<30, 16<<10)
 	files := benchFilesFor(tor)
@@ -157,7 +151,6 @@ func BenchmarkSelectedVerifiedIncomplete65536(b *testing.B) {
 	benchSelectedVerified(b, files)
 }
 
-// 4 GiB in 16 KiB pieces: 262,144 pieces, none complete, no payload on disk.
 func BenchmarkSelectedVerifiedIncomplete262144(b *testing.B) {
 	tor, pieces := syntheticTorrent(b, 4<<30, 16<<10)
 	files := benchFilesFor(tor)

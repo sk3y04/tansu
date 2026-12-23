@@ -41,8 +41,8 @@ func TestSeedingOutlivesTransferTimeout(t *testing.T) {
 	done := make(chan result, 1)
 	start := time.Now()
 	go func() {
-		cap, err := sess.Fetch(ctx, s.magnet(), []string{"fixture/a.bin"})
-		done <- result{cap, err}
+		captured, err := sess.Fetch(ctx, s.magnet(), []string{"fixture/a.bin"})
+		done <- result{captured, err}
 	}()
 
 	jobPath := filepath.Join(staging, filepath.FromSlash(torrentStateDir), jobID(s.infohash())+".job.json")

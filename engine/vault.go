@@ -16,9 +16,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 )
 
-// Vault
-// -----------------------------------------------------------------------------
-//
 // The vault's Postgres-backed half (revisions, blobs, citations) belongs to the
 // CLI: initialising a database is not something an app should do behind a user.
 // What the app can do is read what is already on disk — the collections file, the
@@ -29,7 +26,6 @@ import (
 // titles and authors in capture manifests. Anything wider needs the Postgres
 // catalog, which this facade does not claim.
 
-// Errors a caller can distinguish without parsing strings.
 var (
 	// ErrVaultRoot rejects a root that is empty, relative or not a directory.
 	ErrVaultRoot = errors.New("engine: invalid vault root")
@@ -232,7 +228,6 @@ func collectCaptures(ctx context.Context, base string, limit int) ([]VaultCaptur
 	return captures, truncated, nil
 }
 
-// mapCapture converts a manifest into the browse shape.
 func mapCapture(capture *manifest.CaptureManifest, dir string) VaultCapture {
 	out := VaultCapture{
 		OutputDir:    dir,
@@ -251,7 +246,6 @@ func mapCapture(capture *manifest.CaptureManifest, dir string) VaultCapture {
 	return out
 }
 
-// readDirIfPresent lists a directory, treating a missing one as empty.
 func readDirIfPresent(dir string) ([]fs.DirEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -263,7 +257,6 @@ func readDirIfPresent(dir string) ([]fs.DirEntry, error) {
 	return entries, nil
 }
 
-// vaultRoot validates the vault directory.
 func vaultRoot(root string) (string, error) {
 	base := strings.TrimSpace(root)
 	if base == "" || !filepath.IsAbs(base) {

@@ -57,7 +57,7 @@ func toHistoryRunDTO(run history.Run, rootDir string) historyRunDTO {
 	return dto
 }
 
-func (s *Server) handleListHistory(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleListHistory(w http.ResponseWriter, _ *http.Request) {
 	runs, err := history.List()
 	if err != nil {
 		writeError(w, &APIError{Code: CodeInternal, Message: "list history: " + err.Error(), Status: http.StatusInternalServerError})
@@ -86,7 +86,7 @@ func (s *Server) handleDeleteHistory(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) handleClearHistory(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleClearHistory(w http.ResponseWriter, _ *http.Request) {
 	if err := history.Clear(); err != nil {
 		writeError(w, &APIError{Code: CodeInternal, Message: "clear history: " + err.Error(), Status: http.StatusInternalServerError})
 		return

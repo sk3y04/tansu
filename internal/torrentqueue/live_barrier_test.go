@@ -75,7 +75,7 @@ type barrierOpener struct {
 	n    atomic.Int32
 }
 
-func (o *barrierOpener) OpenSeed(entry Entry, req Request) (SeedSession, error) {
+func (o *barrierOpener) OpenSeed(entry Entry, _ Request) (SeedSession, error) {
 	o.n.Add(1)
 	fmt.Fprintf(os.Stderr, "TRACE session=%s entry=%s event=open call=%d\n", o.sess.id, entry.ID, o.n.Load())
 	return o.sess, nil
@@ -97,8 +97,6 @@ func seedableEntry(t *testing.T, store *Store) Entry {
 	return mustGet(t, store, entry.ID)
 }
 
-// liveText reports the snapshot and, on failure, everything needed to see which
-// endpoint the query reached.
 func liveProbe(t *testing.T, root string) (LiveSnapshot, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -139,7 +137,6 @@ func dumpEndpoint(t *testing.T, root string) {
 	t.Logf("DUMP direct read n=%d err=%v body=%s", n, rerr, string(buf[:n]))
 }
 
-// runBarrierCase starts one Run over a prepared entry and holds its Close.
 func runBarrierCase(t *testing.T, root string, tag string) {
 	t.Helper()
 	store, err := OpenStore(root)
@@ -226,7 +223,6 @@ func TestLiveCloseBarrierFreshRoot(t *testing.T) {
 
 func TestLiveCloseBarrierReusedRoot(t *testing.T) {
 	root := t.TempDir()
-	// One prior Run that publishes and cleanly closes an endpoint on this root.
 	store, err := OpenStore(root)
 	if err != nil {
 		t.Fatalf("open store: %v", err)

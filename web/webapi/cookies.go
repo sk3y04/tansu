@@ -9,10 +9,9 @@ import (
 	"time"
 )
 
-// Cookies (M5): a Netscape cookie-jar CRUD surface. Values are write-only — GET
-// reports counts and names per domain, never a value. The jar is the same file
-// the extractors read (SessionConfig.CookiesFile), so a cookie set here is used
-// by a subsequent grab.
+// Values are write-only — GET reports counts and names per domain, never a
+// value. The jar is the same file the extractors read (SessionConfig.CookiesFile),
+// so a cookie set here is used by a subsequent grab.
 
 type netscapeCookie struct {
 	Domain            string
@@ -113,7 +112,6 @@ type cookieInputDTO struct {
 	Expires string `json:"expires,omitempty"`
 }
 
-// cookieJarPath is the configured cookie file, or "" when none is configured.
 func (s *Server) cookieJarPath() string {
 	return strings.TrimSpace(s.cfg.SessionConfig.CookiesFile)
 }
@@ -234,13 +232,13 @@ func (s *Server) handleDeleteCookie(w http.ResponseWriter, r *http.Request) {
 	}
 	before := len(cookies)
 	var kept []netscapeCookie
-	if domain == "" && name == "" {
-		// No filter clears the whole jar.
+	switch {
+	case domain == "" && name == "":
 		kept = nil
-	} else if domain == "" {
+	case domain == "":
 		writeError(w, &APIError{Code: CodeValidation, Message: "domain is required with name", Status: http.StatusBadRequest})
 		return
-	} else {
+	default:
 		for _, c := range cookies {
 			remove := c.Domain == domain && (name == "" || c.Name == name)
 			if !remove {

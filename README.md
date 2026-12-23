@@ -1,6 +1,7 @@
 # provenance
 
 [![CI](https://github.com/sk3y04/provenance-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/sk3y04/provenance-engine/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/sk3y04/provenance-engine/engine.svg)](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine)
 [![Release](https://img.shields.io/github/v/release/sk3y04/provenance-engine)](https://github.com/sk3y04/provenance-engine/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -88,6 +89,14 @@ Pre-warm tools into cache:
 ```bash
 provenance install
 ```
+
+## Go library
+
+The public facade is the importable package
+`github.com/sk3y04/provenance-engine/engine`. See
+[`docs/ENGINE.md`](docs/ENGINE.md) for scope, configuration, and examples, and
+the generated API reference on
+[pkg.go.dev](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine).
 
 ## Web UI
 
@@ -177,6 +186,7 @@ Deep dive: [`docs/EXTRACTORS.md`](docs/EXTRACTORS.md)
 
 | File | Contents |
 |---|---|
+| [`docs/ENGINE.md`](docs/ENGINE.md) | Go engine facade — scope, configuration, events, errors, and [pkg.go.dev reference](https://pkg.go.dev/github.com/sk3y04/provenance-engine/engine) |
 | [`docs/CLI.md`](docs/CLI.md) | Full CLI reference — every command, flag, default, exit code |
 | [`docs/EXAMPLES.md`](docs/EXAMPLES.md) | Cookbook — Twitter, Reddit, YouTube, Instagram, Patreon, batch, cron |
 | [`docs/EXTRACTORS.md`](docs/EXTRACTORS.md) | Per-extractor internals — yt-dlp, Twitter GraphQL, Reddit JSON, Instagram REST, chromedp |

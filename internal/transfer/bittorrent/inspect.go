@@ -85,8 +85,7 @@ func Inspect(ctx context.Context, rawSource string, cfg InspectConfig) (Info, er
 	}
 }
 
-// inspectMetainfoFile reads a local .torrent in memory. No client, listener,
-// socket or temporary directory is involved.
+// No client, listener, socket or temporary directory is involved.
 func inspectMetainfoFile(src source) (Info, error) {
 	base := filepath.Base(src.path)
 	mi, err := metainfo.LoadFromFile(src.path)
@@ -227,8 +226,8 @@ func requireIdentity(mi *metainfo.MetaInfo, info *metainfo.Info) (Identity, erro
 	return IdentityFromInfo(info, mi.InfoBytes)
 }
 
-// infoFromMetainfo projects a validated info dictionary. Offsets mirror the
-// library's own file layout (initFiles), so a caller can reason about pieces.
+// Offsets mirror the library's own file layout (initFiles), so a caller can
+// reason about pieces.
 func infoFromMetainfo(src source, info *metainfo.Info, rels []string) Info {
 	list := Info{
 		InfoHash:    src.id.V1Hex(),

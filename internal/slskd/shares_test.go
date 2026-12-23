@@ -77,8 +77,6 @@ func TestSharePreviewExcludesSecrets(t *testing.T) {
 	if preview.TotalBytes != 4+2+1+2 {
 		t.Fatalf("total bytes = %d", preview.TotalBytes)
 	}
-	// Thumbs.db, .DS_Store, notes.ini, settings.json, secret.env, key.pem,
-	// backup.sqlite, readme.pdf, .hidden.flac
 	if preview.Excluded != 9 {
 		t.Fatalf("excluded = %d, want 9", preview.Excluded)
 	}
@@ -174,9 +172,7 @@ func TestShareAddCreatesHardlinksAndRescans(t *testing.T) {
 // naming both roots instead of a half-materialised share.
 func TestShareAddFailsFastOnCrossDevice(t *testing.T) {
 	m, src, root := shareFixture(t, map[string]string{"Album/track.flac": "aaaa"})
-	m.link = func(oldname, newname string) error {
-		return crossDeviceLinkError(oldname, newname)
-	}
+	m.link = crossDeviceLinkError
 	_, _, err := m.Add(context.Background(), src, "MyMusic")
 	if err == nil {
 		t.Fatal("cross-device link reported as success")

@@ -10,9 +10,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/archive"
 )
 
-// makeRevision writes a collection revision captured at at and returns its id.
-// The id is a real content address (sha256 hex), matching what production
-// ingestion produces.
+// The id is a real content address (sha256 hex), matching production ingestion.
 func makeRevision(t *testing.T, vaultRoot, col string, at time.Time) string {
 	t.Helper()
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s-%d", col, at.UnixNano())))
@@ -54,9 +52,6 @@ func sameSet(a, b map[string]bool) bool {
 	return true
 }
 
-// TestPruneRevisionsKeepsNewestAndIgnoresOtherCollections: pruning keeps the
-// newest revisions of the target collection only; other collections and the
-// kept revisions must be untouched.
 func TestPruneRevisionsKeepsNewestAndIgnoresOtherCollections(t *testing.T) {
 	vault := t.TempDir()
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -87,8 +82,6 @@ func TestPruneRevisionsKeepsNewestAndIgnoresOtherCollections(t *testing.T) {
 	}
 }
 
-// TestPruneRevisionsNoOpWithinKeep: at or under the keep threshold nothing is
-// removed.
 func TestPruneRevisionsNoOpWithinKeep(t *testing.T) {
 	vault := t.TempDir()
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

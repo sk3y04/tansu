@@ -56,18 +56,16 @@ func narrate(ctx context.Context, w io.Writer, kind event.Kind, reason, url, fac
 	}
 }
 
-// narratef narrates to the legacy stderr stream.
 func narratef(ctx context.Context, kind event.Kind, reason, url, fact, legacyFormat string, args ...any) {
 	narrate(ctx, os.Stderr, kind, reason, url, fact, legacyFormat, args...)
 }
 
-// narrateOut narrates to the legacy stdout stream.
 func narrateOut(ctx context.Context, kind event.Kind, reason, url, fact, legacyFormat string, args ...any) {
 	narrate(ctx, os.Stdout, kind, reason, url, fact, legacyFormat, args...)
 }
 
-// sleepCtx waits d unless ctx is done first. Retry and backoff paths must be
-// cancellable, otherwise a canceled operation keeps burning a platform quota.
+// Retry and backoff paths must be cancellable, otherwise a canceled operation
+// keeps burning a platform quota.
 func sleepCtx(ctx context.Context, d time.Duration) error {
 	if d <= 0 {
 		return nil

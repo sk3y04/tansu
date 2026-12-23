@@ -126,7 +126,6 @@ type jobRecord struct {
 	fileFormat string
 }
 
-// formatLabel is the on-disk format of the record, for read-only reporting.
 func (j *jobRecord) formatLabel() string {
 	if j.fileFormat != "" {
 		return j.fileFormat
@@ -153,7 +152,6 @@ func (s *Session) enrichJobIdentity(job *jobRecord, got Identity) error {
 	return nil
 }
 
-// jobIdentity derives the identity a job record describes.
 func jobIdentity(job *jobRecord) Identity {
 	id, _ := identityFromJob(job)
 	return id
@@ -181,12 +179,10 @@ func (s *Session) jobPath(jobID string) string {
 	return s.statePath(jobID + ".job.json")
 }
 
-// metainfoRel is the job-root-relative metainfo path recorded in a job.
 func metainfoRel(name string) string {
 	return strings.TrimPrefix(filepath.ToSlash(filepath.Join(torrentStateDir, name+".torrent")), "./")
 }
 
-// metainfoRelFor is the metainfo path a job with this identity records.
 func metainfoRelFor(id Identity) string {
 	return metainfoRel(strings.TrimSuffix(id.MetainfoFile(), ".torrent"))
 }
@@ -405,8 +401,7 @@ func (s *Session) saveJob(job *jobRecord) error {
 	return nil
 }
 
-// markPayloadReady records the verified selection. Callers pass assets sorted
-// by path so the capture key is stable.
+// Callers pass assets sorted by path so the capture key is stable.
 func (s *Session) markPayloadReady(job *jobRecord, assets []Asset) error {
 	sorted := append([]Asset(nil), assets...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
@@ -415,15 +410,13 @@ func (s *Session) markPayloadReady(job *jobRecord, assets []Asset) error {
 	return s.saveJob(job)
 }
 
-// markPayloadPending drops back to unverified. Used when staged bytes no longer
-// match the record, so the next run re-verifies and repairs instead of trusting
-// a stale attestation.
+// Used when staged bytes no longer match the record, so the next run re-verifies
+// and repairs instead of trusting a stale attestation.
 func (s *Session) markPayloadPending(job *jobRecord) error {
 	job.State.Payload = PayloadPending
 	return s.saveJob(job)
 }
 
-// markCaptureCommitted records the committed capture against the job.
 func (s *Session) markCaptureCommitted(job *jobRecord, key, manifestPath string, reconciled bool) error {
 	job.Capture = &captureRecord{
 		Key:         key,
@@ -435,7 +428,6 @@ func (s *Session) markCaptureCommitted(job *jobRecord, key, manifestPath string,
 	return s.saveJob(job)
 }
 
-// markSeeding records whether the client is still available after capture.
 func (s *Session) markSeeding(job *jobRecord, state string) error {
 	if job.State.Seeding == state {
 		return nil

@@ -119,8 +119,8 @@ func TestClassifyErrorIsTyped(t *testing.T) {
 	}
 }
 
-// TestEmitEventRedacts proves the sanctioned direct-emission path cannot carry a
-// canary cookie, token, or query string in URL, Detail, or Err.
+// The sanctioned direct-emission path must not carry a canary cookie, token,
+// or query string in URL, Detail, or Err.
 func TestEmitEventRedacts(t *testing.T) {
 	var got []event.Event
 	sink := event.Func(func(_ context.Context, e event.Event) { got = append(got, e) })

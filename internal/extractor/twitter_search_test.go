@@ -16,10 +16,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 )
 
-// ---------------------------------------------------------------------------
-// Fixture builders
-// ---------------------------------------------------------------------------
-
 func twTestLegacy(text, createdAt string, media []map[string]interface{}, extra map[string]interface{}) map[string]interface{} {
 	legacy := map[string]interface{}{
 		"full_text":  text,
@@ -164,10 +160,6 @@ func twGifMedia() map[string]interface{} {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Test server
-// ---------------------------------------------------------------------------
-
 type twSearchTestRequest struct {
 	Method  string
 	Path    string
@@ -258,10 +250,6 @@ func writeTwCookies(t *testing.T) string {
 	return path
 }
 
-// ---------------------------------------------------------------------------
-// Parsing / media selection
-// ---------------------------------------------------------------------------
-
 func TestFetchTwSearchPagePostsPhotoAndCursor(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	srv := newTwSearchServer(t, func(cursor, _ string) []byte {
@@ -348,10 +336,6 @@ func twMediaFromMap(t *testing.T, m map[string]interface{}) twMedia {
 	return out
 }
 
-// ---------------------------------------------------------------------------
-// Pagination / dedup / termination
-// ---------------------------------------------------------------------------
-
 func TestFetchAllTwSearchPostsPaginationDedupAndLimit(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	newTwSearchServer(t, func(cursor, _ string) []byte {
@@ -371,7 +355,7 @@ func TestFetchAllTwSearchPostsPaginationDedupAndLimit(t *testing.T) {
 		}
 	})
 
-	posts, err := FetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
+	posts, err := fetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
 	if err != nil {
 		t.Fatalf("FetchAllTwSearchPosts: %v", err)
 	}
@@ -403,7 +387,7 @@ func TestFetchAllTwSearchPostsRepeatedCursorStops(t *testing.T) {
 		}, "LOOP")
 	})
 
-	posts, err := FetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
+	posts, err := fetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
 	if err != nil {
 		t.Fatalf("FetchAllTwSearchPosts: %v", err)
 	}
@@ -415,7 +399,7 @@ func TestFetchAllTwSearchPostsRepeatedCursorStops(t *testing.T) {
 func TestFetchAllTwSearchPostsNoProgressStops(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	page := 0
-	newTwSearchServer(t, func(cursor, _ string) []byte {
+	newTwSearchServer(t, func(_, _ string) []byte {
 		page++
 		// Every page yields the same already-seen post and a fresh cursor.
 		return twTestSearchResponse([]interface{}{
@@ -423,7 +407,7 @@ func TestFetchAllTwSearchPostsNoProgressStops(t *testing.T) {
 		}, fmt.Sprintf("C%d", page))
 	})
 
-	posts, err := FetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
+	posts, err := fetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
 	if err != nil {
 		t.Fatalf("FetchAllTwSearchPosts: %v", err)
 	}
@@ -435,7 +419,7 @@ func TestFetchAllTwSearchPostsNoProgressStops(t *testing.T) {
 func TestFetchAllTwSearchPostsPartialFailureIsNotSilent(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	page := 0
-	newTwSearchServer(t, func(cursor, _ string) []byte {
+	newTwSearchServer(t, func(_, _ string) []byte {
 		page++
 		if page == 1 {
 			return twTestSearchResponse([]interface{}{
@@ -446,7 +430,7 @@ func TestFetchAllTwSearchPostsPartialFailureIsNotSilent(t *testing.T) {
 		return []byte(`{"data":{"something_changed":true}}`)
 	})
 
-	posts, err := FetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
+	posts, err := fetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
 	if err == nil {
 		t.Fatal("expected an error so a partial pagination failure is not reported as complete")
 	}
@@ -473,7 +457,7 @@ func TestFetchAllTwSearchPostsLimitAcrossPages(t *testing.T) {
 		}, "C2")
 	})
 
-	posts, err := FetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 3, nil)
+	posts, err := fetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 3, nil)
 	if err != nil {
 		t.Fatalf("FetchAllTwSearchPosts: %v", err)
 	}
@@ -489,7 +473,7 @@ func TestFetchAllTwSearchPostsIgnoresPromotedAndNoMedia(t *testing.T) {
 	metaPromoted := twTestTweetItem("tweet-888", twTestTweet("888", "ad2", "sponsored", "Mon Jan 15 10:00:00 +0000 2024", []map[string]interface{}{twPhotoMedia("AD2")}, nil))
 	metaPromoted["content"].(map[string]interface{})["itemContent"].(map[string]interface{})["promotedMetadata"] = map[string]interface{}{"impressionId": "x"}
 
-	newTwSearchServer(t, func(cursor, _ string) []byte {
+	newTwSearchServer(t, func(_, _ string) []byte {
 		return twTestSearchResponse([]interface{}{
 			promoted,
 			metaPromoted,
@@ -497,7 +481,7 @@ func TestFetchAllTwSearchPostsIgnoresPromotedAndNoMedia(t *testing.T) {
 		}, "")
 	})
 
-	posts, err := FetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
+	posts, err := fetchAllTwSearchPosts(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", 0, nil)
 	if err != nil {
 		t.Fatalf("FetchAllTwSearchPosts: %v", err)
 	}
@@ -508,7 +492,7 @@ func TestFetchAllTwSearchPostsIgnoresPromotedAndNoMedia(t *testing.T) {
 
 func TestFetchAllTwSearchPostsVisibilityAndModule(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
-	newTwSearchServer(t, func(cursor, _ string) []byte {
+	newTwSearchServer(t, func(_, _ string) []byte {
 		return twTestSearchResponse([]interface{}{
 			twTestTweetItem("tweet-vis", twTestVisibilityTweet("555", "vis", "wrapped", []map[string]interface{}{twPhotoMedia("VIS")})),
 			twTestModuleEntry("module-1", []interface{}{
@@ -564,10 +548,6 @@ func TestTwPostsFromResultsQuotedMediaDedup(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Items / paths / manifest
-// ---------------------------------------------------------------------------
-
 func twFixtureCollection(t *testing.T) *twCollection {
 	t.Helper()
 	photo := twTestTweet("111", "alice", "two photos", "Mon Jan 15 10:00:00 +0000 2024", []map[string]interface{}{twPhotoMedia("A"), twPhotoMedia("B")}, nil)
@@ -620,7 +600,7 @@ func keysOf(m map[string]manifest.Item) []string {
 func TestScanTwitterHashtagManifest(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	cookies := writeTwCookies(t)
-	ts := newTwSearchServer(t, func(cursor, _ string) []byte {
+	ts := newTwSearchServer(t, func(_, _ string) []byte {
 		return twTestSearchResponse([]interface{}{
 			twTestTweetItem("tweet-1", twTestTweet("111", "alice", "hello", "Mon Jan 15 10:00:00 +0000 2024", []map[string]interface{}{twPhotoMedia("A")}, nil)),
 		}, "")
@@ -655,7 +635,7 @@ func TestScanTwitterHashtagManifest(t *testing.T) {
 func TestScanTwitterResolvedHashtag(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	cookies := writeTwCookies(t)
-	ts := newTwSearchServer(t, func(cursor, _ string) []byte {
+	ts := newTwSearchServer(t, func(_, _ string) []byte {
 		return twTestSearchResponse([]interface{}{
 			twTestTweetItem("tweet-1", twTestTweet("111", "alice", "hello", "Mon Jan 15 10:00:00 +0000 2024", []map[string]interface{}{twPhotoMedia("A")}, nil)),
 		}, "")
@@ -689,7 +669,7 @@ func TestDownloadTwitterHashtagDryRunDoesNotWrite(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
 	cookies := writeTwCookies(t)
 	outDir := filepath.Join(t.TempDir(), "downloads")
-	ts := newTwSearchServer(t, func(cursor, _ string) []byte {
+	ts := newTwSearchServer(t, func(_, _ string) []byte {
 		return twTestSearchResponse([]interface{}{
 			twTestTweetItem("tweet-1", twTestTweet("111", "alice", "hello", "Mon Jan 15 10:00:00 +0000 2024", []map[string]interface{}{twPhotoMedia("A")}, nil)),
 		}, "")
@@ -703,13 +683,9 @@ func TestDownloadTwitterHashtagDryRunDoesNotWrite(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
-
 func TestFetchTwSearchPageMalformedSchema(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "testqid")
-	newTwSearchServer(t, func(cursor, rawQuery string) []byte {
+	newTwSearchServer(t, func(_, _ string) []byte {
 		return []byte(`{"data":{"something_else":{}}}`)
 	})
 	_, _, err := fetchTwSearchPage(context.Background(), testDeps(http.DefaultClient), "", "csrf", "#tag filter:media", "", nil)
@@ -759,15 +735,11 @@ func TestTwRequireAuthCookies(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Query ID discovery
-// ---------------------------------------------------------------------------
-
 func TestTwSearchQueryIDDiscovery(t *testing.T) {
 	t.Setenv("TWITTER_QUERY_SEARCH_TIMELINE", "")
 	resetTwQueryIDs(testDeps(http.DefaultClient))
 
-	respond := func(cursor, rawQuery string) []byte {
+	respond := func(_, _ string) []byte {
 		return twTestSearchResponse(nil, "")
 	}
 	var srvURL string
@@ -775,7 +747,7 @@ func TestTwSearchQueryIDDiscovery(t *testing.T) {
 	mux.HandleFunc("/home", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `<html><script src="http://%s/main.abc123.js"></script></html>`, r.Host)
 	})
-	mux.HandleFunc("/main.abc123.js", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/main.abc123.js", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `var x={queryId:"discoveredqid",operationName:"SearchTimeline"};`)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

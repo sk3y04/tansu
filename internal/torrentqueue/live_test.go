@@ -1,7 +1,5 @@
 package torrentqueue
 
-// BT-10a: live snapshots for the foreground runner.
-
 import (
 	"context"
 	"errors"
@@ -109,10 +107,6 @@ func TestLiveSnapshotOverlappingAttempts(t *testing.T) {
 // session's own Close, not a hook, so the invariant is about the runner's slot
 // accounting rather than about a test seam.
 func TestLiveStoppingHeldAtClose(t *testing.T) {
-	// The barrier here is the session's own Close, and it is the session handed to the
-	// runner by the opener - not a hook. The old failure was not reproducible once the
-	// barrier was proven to belong to that exact session (see the TRACE lines in
-	// docs/BT-CHECKPOINTS.md and TestLiveCloseBarrierFreshRoot/ReusedRoot).
 	store, err := OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -170,8 +164,6 @@ func TestLiveStoppingHeldAtClose(t *testing.T) {
 		t.Fatalf("a closing attempt released its slot early: %+v", snap.Seeds)
 	}
 
-	// Explicit release: Close returns, the runner joins, ownership frees and the
-	// endpoint stops answering.
 	sess.release(t, "explicit")
 	select {
 	case <-runnerDone:
@@ -186,7 +178,6 @@ func TestLiveStoppingHeldAtClose(t *testing.T) {
 		t.Fatalf("runner ownership was not released after Run returned: %v", lerr)
 	}
 	_ = probe.Release()
-	// The workspace is reusable.
 	ws := workspacePath(t, store, entry)
 	if s2, oerr := bittorrent.OpenSeedSession(context.Background(),
 		bittorrent.Config{StagingDir: ws, Discovery: bittorrent.DiscoveryDirect}, entry.JobID); oerr != nil {
@@ -263,7 +254,6 @@ func TestLiveSlowReaderCannotBlockShutdown(t *testing.T) {
 	defer func() { _ = conn.Close() }()
 	// Send nothing: this reader is stuck before its request even starts.
 
-	// Malformed requests are refused without touching anything.
 	liveQuery(t, store.Root()) // still answers other readers
 	bad, berr := net.Dial("unix", sock)
 	if berr != nil {

@@ -43,10 +43,10 @@ func pgTestStore(t *testing.T) (*PgStore, context.Context) {
 	return s, ctx
 }
 
-func pgTestCollection(t *testing.T, s *PgStore, ctx context.Context) string {
+func pgTestCollection(ctx context.Context, t *testing.T, s *PgStore) string {
 	t.Helper()
 	name := fmt.Sprintf("it_%d", time.Now().UnixNano())
-	if err := s.UpsertCollection(ctx, archive.ArchiveCollection{
+	if err := s.UpsertCollection(ctx, archive.Collection{
 		Name:      name,
 		VaultRoot: t.TempDir(),
 		CreatedAt: time.Now().UTC(),
@@ -65,12 +65,9 @@ func pgTestRevisionID(seed string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// TestPgRevisionRoundTrip proves InsertRevision and GetRevision preserve the
-// whole revision: entities (with raw metadata and published_at), entity text,
-// entity-level and revision-level documents, artifacts, and relations.
 func TestPgRevisionRoundTrip(t *testing.T) {
 	s, ctx := pgTestStore(t)
-	coll := pgTestCollection(t, s, ctx)
+	coll := pgTestCollection(ctx, t, s)
 
 	captured := time.Now().UTC().Truncate(time.Microsecond)
 	published := captured.Add(-24 * time.Hour)
@@ -193,11 +190,10 @@ func TestPgRevisionRoundTrip(t *testing.T) {
 	}
 }
 
-// TestPgGetRevisionPropagatesArtifactErrors proves a broken artifacts query
-// surfaces as an error instead of a silently partial revision.
+// A broken artifacts query must surface as an error, not a silently partial revision.
 func TestPgGetRevisionPropagatesArtifactErrors(t *testing.T) {
 	s, ctx := pgTestStore(t)
-	coll := pgTestCollection(t, s, ctx)
+	coll := pgTestCollection(ctx, t, s)
 	rev := &archive.Revision{
 		ID:         pgTestRevisionID(coll),
 		CapturedAt: time.Now().UTC().Truncate(time.Microsecond),

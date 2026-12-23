@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Settings (M5): a typed, curated view of the server's download configuration.
+// A typed, curated view of the server's download configuration.
 // The API never round-trips unknown config-file keys — GET exposes only the
 // typed fields below and PATCH rejects anything else with the validation code.
 // Settings live in memory for the server's lifetime (a config-file write-back

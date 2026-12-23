@@ -14,6 +14,7 @@ import (
 	"strings"
 )
 
+// ErrExists reports that a blob with the same content hash is already stored.
 var ErrExists = errors.New("blob already exists")
 
 // ErrInvalidHash refuses a reference that is not a lowercase sha256 digest.
@@ -23,10 +24,12 @@ var ErrExists = errors.New("blob already exists")
 // tree would escape it.
 var ErrInvalidHash = errors.New("blobstore: hash is not a sha256 digest")
 
+// Store is a content-addressed blob directory rooted at Root.
 type Store struct {
 	Root string
 }
 
+// New returns a Store rooted at root.
 func New(root string) *Store {
 	return &Store{Root: root}
 }
@@ -38,7 +41,6 @@ func (s *Store) blobPath(hash string) string {
 	return filepath.Join(s.Root, "blobs", "sha256", hash[:2], hash)
 }
 
-// pathFor validates the hash and returns its blob path.
 func (s *Store) pathFor(hash string) (string, error) {
 	normalized := strings.ToLower(strings.TrimSpace(hash))
 	if !isBlobName(normalized) {
@@ -47,6 +49,8 @@ func (s *Store) pathFor(hash string) (string, error) {
 	return s.blobPath(normalized), nil
 }
 
+// Put stores the contents of srcPath under their SHA-256 hash and returns the
+// hash. It returns ErrExists when a blob with the same hash is already stored.
 func (s *Store) Put(srcPath string) (string, error) {
 	hash, err := fileHash(srcPath)
 	if err != nil {
@@ -103,6 +107,8 @@ func (s *Store) Put(srcPath string) (string, error) {
 	return hash, nil
 }
 
+// Get opens the blob with the given hash, rejecting anything that is not a
+// sha256 digest.
 func (s *Store) Get(hash string) (*os.File, error) {
 	path, err := s.pathFor(hash)
 	if err != nil {
@@ -111,6 +117,7 @@ func (s *Store) Get(hash string) (*os.File, error) {
 	return os.Open(path)
 }
 
+// Exists reports whether a blob with the given hash is stored.
 func (s *Store) Exists(hash string) bool {
 	path, err := s.pathFor(hash)
 	if err != nil {
@@ -130,6 +137,8 @@ func (s *Store) Remove(hash string) error {
 	return os.Remove(path)
 }
 
+// List returns the hashes of all blobs in the store, excluding temp files and
+// malformed entries.
 func (s *Store) List() ([]string, error) {
 	dir := filepath.Join(s.Root, "blobs", "sha256")
 	var hashes []string

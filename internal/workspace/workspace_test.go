@@ -18,7 +18,6 @@ func TestCreatedReportsOnlyFilesCreatedByTheOperation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.Root, "new.txt"), []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Bookkeeping and partial files are never artifacts.
 	if err := os.MkdirAll(filepath.Join(w.Root, "_provenance_cache"), 0o755); err != nil {
 		t.Fatal(err)
 	}

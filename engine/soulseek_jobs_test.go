@@ -36,10 +36,6 @@ func (f *fakeSlskd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// TestSoulseekEnqueuePinsTheDestinationAndRecordsTheJob proves the durable half:
-// the job is written before the request, the destination is pinned to the job id,
-// the external id matches, and the transfer ids are stored so a cancel can find
-// them.
 func TestSoulseekEnqueuePinsTheDestinationAndRecordsTheJob(t *testing.T) {
 	fake := &fakeSlskd{
 		t:      t,
@@ -103,7 +99,6 @@ func TestSoulseekEnqueuePinsTheDestinationAndRecordsTheJob(t *testing.T) {
 		t.Fatalf("items = %+v, want both transfer ids recorded", job.Items)
 	}
 
-	// The record survives on disk: a restart can list it.
 	jobs, err := SoulseekJobs(root)
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -185,8 +180,6 @@ func TestSoulseekEnqueueValidatesBeforeTouchingSlskd(t *testing.T) {
 	}
 }
 
-// TestSoulseekCancelCancelsEveryTransfer proves cancellation reaches slskd per
-// transfer and always lands the record in CANCELLED.
 func TestSoulseekCancelCancelsEveryTransfer(t *testing.T) {
 	var cancelled []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +323,6 @@ func TestSoulseekIngestRefusesWhenTheBytesAreMissing(t *testing.T) {
 	if ingested[0].Status != "IMPORT_FAILED" {
 		t.Fatalf("status = %q, want IMPORT_FAILED", ingested[0].Status)
 	}
-	// Nothing was deleted or fabricated.
 	entries, err := os.ReadDir(mount)
 	if err != nil {
 		t.Fatalf("read mount: %v", err)

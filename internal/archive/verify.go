@@ -24,6 +24,7 @@ import (
 // VerifyStatus is the outcome for one revision manifest or one blob.
 type VerifyStatus string
 
+// VerifyStatus values report the outcome of a vault check.
 const (
 	VerifyOK         VerifyStatus = "ok"
 	VerifyMissing    VerifyStatus = "missing"
@@ -247,8 +248,6 @@ func VerifyVault(vaultRoot string) (*VerifyReport, error) {
 		report.Blobs = append(report.Blobs, res)
 	}
 
-	// Manifest-level findings were appended in walk order, which is already
-	// sorted by revision id. Keep them stable for JSON consumers.
 	if report.Invalid > 0 || report.Unreadable > 0 {
 		report.Healthy = false
 	}

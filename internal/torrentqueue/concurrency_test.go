@@ -27,9 +27,8 @@ type gatedTransfer struct {
 	// ignoreCancel makes an attempt ignore context cancellation, which is how a
 	// closing client looks from the scheduler's side: the slot is still held.
 	ignoreCancel bool
-	// behavior, when set, decides the outcome instead of waiting on a gate.
-	behavior func(ctx context.Context, req Request) (Outcome, error)
-	adopted  map[string]CaptureRef
+	behavior     func(ctx context.Context, req Request) (Outcome, error)
+	adopted      map[string]CaptureRef
 }
 
 func newGatedTransfer() *gatedTransfer {
@@ -54,8 +53,8 @@ func (g *gatedTransfer) gate(id string) chan struct{} {
 func (g *gatedTransfer) Run(ctx context.Context, req Request) (Outcome, error) {
 	cur := atomic.AddInt32(&g.active, 1)
 	for {
-		max := atomic.LoadInt32(&g.maxSeen)
-		if cur <= max || atomic.CompareAndSwapInt32(&g.maxSeen, max, cur) {
+		peak := atomic.LoadInt32(&g.maxSeen)
+		if cur <= peak || atomic.CompareAndSwapInt32(&g.maxSeen, peak, cur) {
 			break
 		}
 	}
@@ -90,7 +89,7 @@ func (g *gatedTransfer) Run(ctx context.Context, req Request) (Outcome, error) {
 	}
 }
 
-func (g *gatedTransfer) Adopt(root, jobID string, selection []string) (CaptureRef, bool) {
+func (g *gatedTransfer) Adopt(_ string, jobID string, _ []string) (CaptureRef, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	ref, ok := g.adopted[jobID]
@@ -185,8 +184,8 @@ func TestQueueMaxActiveOverlapAndFIFO(t *testing.T) {
 		t.Fatalf("claims = %v, want the two lowest sequence entries in order", first)
 	}
 	assertNotEntered(t, g, "with both slots full")
-	if max := atomic.LoadInt32(&g.maxSeen); max != 2 {
-		t.Fatalf("observed %d concurrent attempts, want exactly 2", max)
+	if peak := atomic.LoadInt32(&g.maxSeen); peak != 2 {
+		t.Fatalf("observed %d concurrent attempts, want exactly 2", peak)
 	}
 
 	close(g.gate(testJobID(0)))
@@ -200,8 +199,8 @@ func TestQueueMaxActiveOverlapAndFIFO(t *testing.T) {
 	if sum.Completed != 3 || sum.Stale != 0 || sum.Failed != 0 {
 		t.Fatalf("summary = %+v", sum)
 	}
-	if max := atomic.LoadInt32(&g.maxSeen); max != 2 {
-		t.Fatalf("peak concurrency %d, want 2 (the cap must hold)", max)
+	if peak := atomic.LoadInt32(&g.maxSeen); peak != 2 {
+		t.Fatalf("peak concurrency %d, want 2 (the cap must hold)", peak)
 	}
 	for _, id := range ids {
 		entry, _ := store.Get(id)
@@ -211,7 +210,6 @@ func TestQueueMaxActiveOverlapAndFIFO(t *testing.T) {
 	}
 }
 
-// TestQueueDefaultMaxActiveIsOne: the default stays a single worker.
 func TestQueueDefaultMaxActiveIsOne(t *testing.T) {
 	store := newTestStore(t)
 	a := prepared(t, store, testJobID(0))
@@ -230,8 +228,8 @@ func TestQueueDefaultMaxActiveIsOne(t *testing.T) {
 	waitEntered(t, g, 1, 5*time.Second)
 	close(g.gate(testJobID(1)))
 	<-done
-	if max := atomic.LoadInt32(&g.maxSeen); max != 1 {
-		t.Fatalf("default max concurrency = %d, want 1", max)
+	if peak := atomic.LoadInt32(&g.maxSeen); peak != 1 {
+		t.Fatalf("default max concurrency = %d, want 1", peak)
 	}
 }
 
@@ -302,7 +300,6 @@ func TestQueuePauseOneKeepsSibling(t *testing.T) {
 	if stopping.Desired != DesiredPaused {
 		t.Fatalf("desired = %q", stopping.Desired)
 	}
-	// The sibling is untouched: no cancellation, still running.
 	sibling, err := store.Get(b.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -310,10 +307,8 @@ func TestQueuePauseOneKeepsSibling(t *testing.T) {
 	if sibling.Phase != PhaseRunning {
 		t.Fatalf("sibling phase = %q, want running (a pause on A must not touch B)", sibling.Phase)
 	}
-	// And the third entry cannot start: A still holds its slot.
 	assertNotEntered(t, g, "while the paused attempt is still closing")
 
-	// A's client finally closes: now it becomes paused and its slot is freed.
 	close(g.gate(testJobID(0)))
 	waitPhase(t, store, a.ID, PhasePaused, 5*time.Second)
 	third := waitEntered(t, g, 1, 5*time.Second)
@@ -326,8 +321,8 @@ func TestQueuePauseOneKeepsSibling(t *testing.T) {
 	if sum.Paused != 1 || sum.Completed != 2 {
 		t.Fatalf("summary = %+v, want one paused and two completed", sum)
 	}
-	if max := atomic.LoadInt32(&g.maxSeen); max > 2 {
-		t.Fatalf("peak concurrency %d exceeded the cap", max)
+	if peak := atomic.LoadInt32(&g.maxSeen); peak > 2 {
+		t.Fatalf("peak concurrency %d exceeded the cap", peak)
 	}
 }
 
@@ -436,7 +431,7 @@ func TestQueueBusyDoesNotBlockSibling(t *testing.T) {
 	inner := newGatedTransfer()
 	fake := &selectiveTransfer{
 		gatedTransfer: inner,
-		behavior: func(ctx context.Context, req Request) (Outcome, error) {
+		behavior: func(_ context.Context, req Request) (Outcome, error) {
 			if req.KnownJobID == testJobID(0) {
 				atomic.AddInt32(&busyRuns, 1)
 				return Outcome{}, ErrWorkspaceBusy
@@ -463,7 +458,6 @@ func TestQueueBusyDoesNotBlockSibling(t *testing.T) {
 	}
 }
 
-// testWriter routes runner transitions into the test log while debugging.
 type testWriter struct{ t *testing.T }
 
 func (w testWriter) Write(p []byte) (int, error) {
@@ -471,7 +465,6 @@ func (w testWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// selectiveTransfer lets one test decide per request.
 type selectiveTransfer struct {
 	*gatedTransfer
 	behavior func(ctx context.Context, req Request) (Outcome, error)

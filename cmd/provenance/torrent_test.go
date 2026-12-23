@@ -143,8 +143,6 @@ func TestTorrentFetchRejectsUnknownDiscoveryBeforeWork(t *testing.T) {
 	}
 }
 
-// TestParseQueueRate covers the flag contract: the --max-bytes suffix convention,
-// empty meaning unlimited, and refusal of zero, negative and garbage values.
 func TestParseQueueRate(t *testing.T) {
 	for _, tc := range []struct {
 		in   string

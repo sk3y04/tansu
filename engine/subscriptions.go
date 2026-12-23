@@ -8,9 +8,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/watch"
 )
 
-// Subscriptions
-// -----------------------------------------------------------------------------
-//
 // Collections and watch subscriptions are the CLI's own recurring sources. Each
 // entry stores the output directory it was added with, and syncing or running one
 // downloads straight into that directory under a file lock — it does not go

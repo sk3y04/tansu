@@ -34,12 +34,18 @@ const (
 // errors.Is and errors.As continue to work through the chain. The message is
 // the wrapped cause's message, preserving existing CLI text.
 type Error struct {
+	// Kind is the stable failure category.
 	Kind ErrorKind
-	Op   string
-	URL  string
-	Err  error
+	// Op names the operation that failed, such as "resolve" or "download".
+	Op string
+	// URL is the redacted source URL involved in the failure, when known.
+	URL string
+	// Err is the underlying cause.
+	Err error
 }
 
+// Error returns the underlying cause's message, or the kind when no cause is
+// present.
 func (e *Error) Error() string {
 	if e == nil {
 		return "<nil>"
@@ -50,6 +56,8 @@ func (e *Error) Error() string {
 	return string(e.Kind)
 }
 
+// Unwrap returns the underlying cause so errors.Is and errors.As traverse the
+// chain.
 func (e *Error) Unwrap() error {
 	if e == nil {
 		return nil

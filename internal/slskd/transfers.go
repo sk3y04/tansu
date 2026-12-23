@@ -205,7 +205,6 @@ func applyBatchTransfers(j *Job, resp *EnqueueBatchResponse) {
 			j.Items[i].TransferID = id
 		}
 	}
-	// A transfer record carries the state slskd already knows about.
 	for _, t := range resp.Batch.Transfers {
 		for i := range j.Items {
 			if strings.EqualFold(j.Items[i].RemoteFilename, t.Filename) && t.State != "" {

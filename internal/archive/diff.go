@@ -4,6 +4,7 @@ import (
 	"fmt"
 )
 
+// DiffResult summarizes entity-level changes between two revisions.
 type DiffResult struct {
 	RevisionA string       `json:"revision_a"`
 	RevisionB string       `json:"revision_b"`
@@ -13,31 +14,35 @@ type DiffResult struct {
 	Unchanged int          `json:"unchanged"`
 }
 
+// EntityDiff describes one added, removed, or changed entity.
 type EntityDiff struct {
 	ExternalID string      `json:"external_id"`
 	Title      string      `json:"title,omitempty"`
 	Changes    []FieldDiff `json:"changes,omitempty"`
 }
 
+// FieldDiff records the old and new values of a changed entity field.
 type FieldDiff struct {
 	Field  string `json:"field"`
 	OldVal string `json:"old_val"`
 	NewVal string `json:"new_val"`
 }
 
-func DiffRevisions(old, new *Revision) *DiffResult {
+// DiffRevisions compares two revisions and reports added, removed, and changed
+// entities.
+func DiffRevisions(oldRev, newRev *Revision) *DiffResult {
 	result := &DiffResult{
-		RevisionA: old.ID,
-		RevisionB: new.ID,
+		RevisionA: oldRev.ID,
+		RevisionB: newRev.ID,
 	}
 
 	oldMap := make(map[string]*Entity)
-	for i := range old.Entities {
-		oldMap[old.Entities[i].ExternalID] = &old.Entities[i]
+	for i := range oldRev.Entities {
+		oldMap[oldRev.Entities[i].ExternalID] = &oldRev.Entities[i]
 	}
 	newMap := make(map[string]*Entity)
-	for i := range new.Entities {
-		newMap[new.Entities[i].ExternalID] = &new.Entities[i]
+	for i := range newRev.Entities {
+		newMap[newRev.Entities[i].ExternalID] = &newRev.Entities[i]
 	}
 
 	for id, newEnt := range newMap {
@@ -73,32 +78,32 @@ func DiffRevisions(old, new *Revision) *DiffResult {
 	return result
 }
 
-func diffEntity(old, new *Entity) []FieldDiff {
+func diffEntity(oldEnt, newEnt *Entity) []FieldDiff {
 	var diffs []FieldDiff
-	if old.Title != new.Title {
-		diffs = append(diffs, FieldDiff{"title", old.Title, new.Title})
+	if oldEnt.Title != newEnt.Title {
+		diffs = append(diffs, FieldDiff{"title", oldEnt.Title, newEnt.Title})
 	}
-	if old.Author != new.Author {
-		diffs = append(diffs, FieldDiff{"author", old.Author, new.Author})
+	if oldEnt.Author != newEnt.Author {
+		diffs = append(diffs, FieldDiff{"author", oldEnt.Author, newEnt.Author})
 	}
-	if old.Kind != new.Kind {
-		diffs = append(diffs, FieldDiff{"kind", old.Kind, new.Kind})
+	if oldEnt.Kind != newEnt.Kind {
+		diffs = append(diffs, FieldDiff{"kind", oldEnt.Kind, newEnt.Kind})
 	}
 
 	oldText := ""
 	newText := ""
-	if old.Text != nil {
-		oldText = old.Text.Content
+	if oldEnt.Text != nil {
+		oldText = oldEnt.Text.Content
 	}
-	if new.Text != nil {
-		newText = new.Text.Content
+	if newEnt.Text != nil {
+		newText = newEnt.Text.Content
 	}
 	if oldText != newText {
 		diffs = append(diffs, FieldDiff{"text", fmt.Sprintf("%d chars", len(oldText)), fmt.Sprintf("%d chars", len(newText))})
 	}
 
-	oldArts := artifactSet(old.Artifacts)
-	newArts := artifactSet(new.Artifacts)
+	oldArts := artifactSet(oldEnt.Artifacts)
+	newArts := artifactSet(newEnt.Artifacts)
 	if fmt.Sprint(oldArts) != fmt.Sprint(newArts) {
 		diffs = append(diffs, FieldDiff{"artifacts", fmt.Sprintf("%v", oldArts), fmt.Sprintf("%v", newArts)})
 	}

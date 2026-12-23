@@ -111,17 +111,17 @@ func TestExplicitPeerIsReofferedAfterAFailedHandshake(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	started := time.Now()
-	cap, err := sess.Fetch(ctx, seed.magnet(), []string{"fixture/a.bin"})
+	captured, err := sess.Fetch(ctx, seed.magnet(), []string{"fixture/a.bin"})
 	elapsed := time.Since(started)
 	if err != nil {
 		accepted, dropped := proxy.stats()
 		t.Fatalf("fetch through a peer that dropped one connection: %v (proxy accepted=%d dropped=%d)", err, accepted, dropped)
 	}
-	if cap.BytesRead <= 0 {
-		t.Errorf("BytesRead = %d, want bytes from the peer", cap.BytesRead)
+	if captured.BytesRead <= 0 {
+		t.Errorf("BytesRead = %d, want bytes from the peer", captured.BytesRead)
 	}
-	if len(cap.Assets) != 1 || cap.Assets[0].SHA256 != sha256Hex(patterned(30000, 53)) {
-		t.Errorf("capture = %+v, want the fixture digest", cap.Assets)
+	if len(captured.Assets) != 1 || captured.Assets[0].SHA256 != sha256Hex(patterned(30000, 53)) {
+		t.Errorf("capture = %+v, want the fixture digest", captured.Assets)
 	}
 	accepted, dropped := proxy.stats()
 	if dropped != 2 {
@@ -164,7 +164,6 @@ func TestHealthyPeerIsNotRedialled(t *testing.T) {
 	}
 }
 
-// countingProxy forwards every connection and counts them.
 type countingProxy struct {
 	ln     net.Listener
 	target string

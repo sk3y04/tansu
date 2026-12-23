@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestNopAndNilSink(t *testing.T) {
+func TestNopAndNilSink(_ *testing.T) {
 	Nop().Emit(context.Background(), Event{Kind: KindProgress})
 	Emit(context.Background(), nil, Event{Kind: KindProgress})
 }
@@ -107,7 +107,7 @@ func TestNotifierNeverBlocksOnSlowSink(t *testing.T) {
 	n.Close()
 }
 
-func TestNotifierCloseIdempotentAndDropsAfterClose(t *testing.T) {
+func TestNotifierCloseIdempotentAndDropsAfterClose(_ *testing.T) {
 	n := NewNotifier(Nop(), 4)
 	n.Close()
 	n.Close()
@@ -148,7 +148,6 @@ func TestNotifierCloseTwiceWithBlockedSinkLeavesNoWaiters(t *testing.T) {
 		}
 	}
 
-	// The sink is still blocked: only the delivery goroutine may remain.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		got := runtime.NumGoroutine()
@@ -161,7 +160,6 @@ func TestNotifierCloseTwiceWithBlockedSinkLeavesNoWaiters(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	// Once the sink unblocks, delivery finishes and every goroutine exits.
 	close(block)
 	deadline = time.Now().Add(2 * time.Second)
 	for runtime.NumGoroutine() > base {

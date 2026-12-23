@@ -13,20 +13,11 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/event"
 )
 
-// Encoding
-// -----------------------------------------------------------------------------
-//
-// Encode transcodes local video files to hardware-accelerated AV1. It is the
-// `provenance encode` command behind a typed surface: the same discovery,
-// encoder resolution, device fan-out and dry-run behaviour, with a progress
-// callback instead of terminal narration.
-//
 // Paths are the caller's. The engine reads a directory or a file it is given and
 // writes next to the source (or into the output directory the caller names); it
 // never accepts one from a remote party, and it never follows a path out of the
 // tree it was pointed at.
 
-// Errors a caller can distinguish without parsing strings.
 var (
 	// ErrEncodeInput rejects the source description: neither, both, relative, or
 	// missing.
@@ -61,10 +52,8 @@ var encodeExtensionPattern = regexp.MustCompile(`^[a-z0-9]{1,8}$`)
 
 // EncodeRequest names the inputs. Exactly one of Directory or File is required.
 type EncodeRequest struct {
-	// Directory is a source directory to scan.
 	Directory string
-	// File is a single input video.
-	File string
+	File      string
 	// OutputDirectory receives the .mkv files; empty means next to each source.
 	OutputDirectory string
 }
@@ -86,20 +75,17 @@ type EncodeOptions struct {
 	// Lookahead is the look-ahead depth (QSV max 100).
 	Lookahead int
 	// BFrames is the B-frame depth; zero disables B-frames.
-	BFrames int
-	// Recursive recurses into subdirectories of Directory.
+	BFrames   int
 	Recursive bool
 	// Extensions limits the inputs by extension (no leading dot).
 	Extensions []string
 	// Suffix is inserted before ".mkv"; empty means "av1-qN".
-	Suffix string
-	// Overwrite re-encodes inputs whose output already exists.
+	Suffix    string
 	Overwrite bool
 	// RemoveOriginal deletes a source file after its encode succeeds. It is
 	// refused together with DryRun.
 	RemoveOriginal bool
-	// DryRun prints the ffmpeg commands without encoding.
-	DryRun bool
+	DryRun         bool
 	// Devices pins render nodes (QSV/AMF) or GPU indices (NVENC).
 	Devices []string
 }
@@ -234,7 +220,6 @@ func Encode(ctx context.Context, req EncodeRequest, opts EncodeOptions, progress
 	return out, nil
 }
 
-// encodeSink adapts a function to the internal event sink.
 type encodeSink func(context.Context, event.Event)
 
 func (s encodeSink) Emit(ctx context.Context, e event.Event) { s(ctx, e) }
@@ -246,8 +231,6 @@ func errText(err error) string {
 	return err.Error()
 }
 
-// normalizeEncodeInput validates that exactly one input is named, that it is
-// absolute, and that it exists.
 func normalizeEncodeInput(req EncodeRequest) (dir, file string, err error) {
 	dir = strings.TrimSpace(req.Directory)
 	file = strings.TrimSpace(req.File)
@@ -280,8 +263,7 @@ func normalizeEncodeInput(req EncodeRequest) (dir, file string, err error) {
 	return filepath.Clean(dir), filepath.Clean(file), nil
 }
 
-// normalizeEncodeOutput validates the optional output directory. It does not have
-// to exist yet; encode creates it.
+// The output directory does not have to exist yet; encode creates it.
 func normalizeEncodeOutput(raw string) (string, error) {
 	out := strings.TrimSpace(raw)
 	if out == "" {
@@ -296,8 +278,6 @@ func normalizeEncodeOutput(raw string) (string, error) {
 	return filepath.Clean(out), nil
 }
 
-// normalizeEncodeEncoder maps a short name (or a full codec name) onto the CLI's
-// vocabulary.
 func normalizeEncodeEncoder(raw string) (string, error) {
 	sel := strings.ToLower(strings.TrimSpace(raw))
 	switch sel {
@@ -310,7 +290,6 @@ func normalizeEncodeEncoder(raw string) (string, error) {
 	}
 }
 
-// normalizeEncodeExtensions validates the extension filter.
 func normalizeEncodeExtensions(raw []string) ([]string, error) {
 	if len(raw) == 0 {
 		return nil, nil
@@ -349,7 +328,6 @@ func normalizeEncodeDevices(raw []string) ([]string, error) {
 	return out, nil
 }
 
-// validateEncodeRange bounds the numeric and textual knobs.
 func validateEncodeRange(opts EncodeOptions) error {
 	if opts.Quality != 0 && (opts.Quality < MinEncodeQuality || opts.Quality > MaxEncodeQuality) {
 		return fmt.Errorf("%w: quality %d is outside %d..%d", ErrEncodeOptions, opts.Quality, MinEncodeQuality, MaxEncodeQuality)

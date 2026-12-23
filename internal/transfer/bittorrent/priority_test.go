@@ -1,7 +1,5 @@
 package bittorrent
 
-// BT-09b: Config.FilePriorities reaches the pinned backend's file priorities.
-
 import (
 	"context"
 	"os"
@@ -36,7 +34,7 @@ func TestFilePrioritiesReachBackendBeforeRequests(t *testing.T) {
 	cfg := isolatedConfig(root, peer.addr)
 	cfg.FilePriorities = map[string]string{"fixture/a.bin": "high"}
 	magnet := "magnet:?xt=urn:btih:" + source.HashInfoBytes().HexString()
-	cap, err := FetchIsolated(context.Background(), cfg, magnet, []string{"fixture/a.bin", "fixture/b.bin"})
+	captured, err := FetchIsolated(context.Background(), cfg, magnet, []string{"fixture/a.bin", "fixture/b.bin"})
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -59,11 +57,11 @@ func TestFilePrioritiesReachBackendBeforeRequests(t *testing.T) {
 	// The shared edge piece: 96 KiB is not a multiple of 16 KiB, so a.bin's last
 	// piece carries b.bin's first bytes. Both files must still be present.
 	for _, rel := range []string{"fixture/a.bin", "fixture/b.bin"} {
-		if _, err := os.Stat(filepath.Join(cap.StagingDir, rel)); err != nil {
+		if _, err := os.Stat(filepath.Join(captured.StagingDir, rel)); err != nil {
 			t.Fatalf("selected %s missing after a prioritised fetch: %v", rel, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(cap.StagingDir, "fixture/c.bin")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(captured.StagingDir, "fixture/c.bin")); !os.IsNotExist(err) {
 		t.Fatal("an unselected neighbour was written")
 	}
 	// An unselected path in the override table is ignored, never requested.

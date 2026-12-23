@@ -11,16 +11,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/sk3y04/provenance-engine/engine"
 	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/web"
 	"github.com/sk3y04/provenance-engine/web/webapi"
-	"github.com/spf13/cobra"
 )
 
-// serve runs the self-hosted web transport: REST + SSE + embedded SPA from
-// one static binary. The server drives the engine in-process; it never shells
-// out to the CLI. See docs/adr/web-ui.md.
+// The server drives the engine in-process; it never shells out to the CLI.
+// See docs/adr/web-ui.md.
 const (
 	defaultWebListen = "127.0.0.1:8791"
 	webTokenEnv      = "PROVENANCE_WEB_TOKEN"
@@ -47,7 +47,7 @@ func serveCmd() *cobra.Command {
 			"persisted to the provenance config directory and printed once. The\n" +
 			"token is never logged, never echoed by the API and never embedded in\n" +
 			"the SPA bundle.",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runServe(cmd)
 		},
 	}
@@ -102,14 +102,14 @@ func runServe(cmd *cobra.Command) error {
 	}
 
 	srv := webapi.New(webapi.Config{
-		Engine:            eng,
-		SessionConfig:     opts.Config,
-		VaultRoot:         flagVaultRoot,
-		ArchiveCollection: flagArchiveCollection,
-		Dist:              web.Dist(),
-		Token:             token,
-		ListenAddr:        listen,
-		StartedAt:         time.Now(),
+		Engine:        eng,
+		SessionConfig: opts.Config,
+		VaultRoot:     flagVaultRoot,
+		Collection:    flagArchiveCollection,
+		Dist:          web.Dist(),
+		Token:         token,
+		ListenAddr:    listen,
+		StartedAt:     time.Now(),
 	})
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
@@ -134,7 +134,7 @@ func firstNonEmpty(values ...string) string {
 
 // resolveWebToken picks the token: flag > env > persisted file > generate.
 // A generated token is persisted (0600) and flagged for the one-time print.
-func resolveWebToken(cmd *cobra.Command) (token string, source string, err error) {
+func resolveWebToken(_ *cobra.Command) (token string, source string, err error) {
 	if t := strings.TrimSpace(flagWebToken); t != "" {
 		return t, "flag", nil
 	}

@@ -129,7 +129,7 @@ func (r *Recovery) filesOnDisk(job Job) bool {
 		return false
 	}
 	found := false
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}

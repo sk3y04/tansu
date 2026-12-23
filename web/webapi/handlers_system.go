@@ -10,7 +10,7 @@ import (
 
 // handleHealth is the only unauthenticated route: liveness plus the basics an
 // operator needs to confirm they reached the right binary.
-func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":        "ok",
 		"uptimeSeconds": int64(time.Since(s.cfg.StartedAt).Seconds()),
@@ -23,7 +23,7 @@ type versionResponse struct {
 	Version string `json:"version"`
 }
 
-func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, versionResponse{Version: version.Version})
 }
 
@@ -135,8 +135,7 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleJobEvents streams one job's events with Last-Event-ID resume and
-// terminal close. Registered from M2 alongside the job registry; the handler
-// lives here so the SSE trio is testable from M1.
+// terminal close.
 func (s *Server) handleJobEvents(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("id")
 	if jobID == "" {

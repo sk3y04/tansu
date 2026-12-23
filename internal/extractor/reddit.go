@@ -135,6 +135,7 @@ type rdResponse struct {
 	} `json:"data"`
 }
 
+// RdOptions configures Reddit scanning and downloading.
 type RdOptions struct {
 	CookiesFile     string
 	Filter          manifest.FilterOptions
@@ -154,6 +155,7 @@ type RdOptions struct {
 	Deps *Deps
 }
 
+// RdTarget is a parsed Reddit subreddit or user target.
 type RdTarget struct {
 	Name        string
 	IsSubreddit bool
@@ -166,6 +168,7 @@ func (t RdTarget) apiPath() string {
 	return "/user/" + t.Name + "/submitted.json"
 }
 
+// ParseRdURL parses a Reddit subreddit or user URL.
 func ParseRdURL(rawURL string) (RdTarget, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -299,17 +302,18 @@ func fetchRdPage(ctx context.Context, d *Deps, cookiesFile string, target RdTarg
 	return nil, "", lastErr
 }
 
-func FetchAllRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTarget, rl *ratelimit.Manager) ([]rdPost, error) {
-	return fetchAllRdPosts(ctx, d, cookiesFile, target, rl, false)
+// fetchAllRdPosts pages through a Reddit listing until it is exhausted.
+func fetchAllRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTarget, rl *ratelimit.Manager) ([]rdPost, error) {
+	return fetchRdPosts(ctx, d, cookiesFile, target, rl, false)
 }
 
-// fetchAllRdPosts pages through the listing, preferring the JSON API. When
+// fetchRdPosts pages through the listing, preferring the JSON API. When
 // Reddit's network security answers the JSON API with 403 (it blocks
 // cookie-authenticated .json requests from non-browser clients), it falls
 // back to scraping the equivalent old.reddit.com HTML pages, which the same
 // cookies still unlock. includePosts requests selftext enrichment for self
 // posts, which the HTML listing does not carry.
-func fetchAllRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTarget, rl *ratelimit.Manager, includePosts bool) ([]rdPost, error) {
+func fetchRdPosts(ctx context.Context, d *Deps, cookiesFile string, target RdTarget, rl *ratelimit.Manager, includePosts bool) ([]rdPost, error) {
 	var all []rdPost
 	after := ""
 	htmlMode := false
@@ -612,6 +616,7 @@ func rdPostItems(rawURL, outDir string, posts []rdPost, includePosts bool) []man
 	return items
 }
 
+// ScanReddit discovers posts and media from a Reddit URL without downloading them.
 func ScanReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, opts RdOptions) (manifest.Manifest, error) {
 	dep := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
@@ -619,7 +624,7 @@ func ScanReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, 
 	if err != nil {
 		return manifest.Manifest{}, err
 	}
-	posts, err := fetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
+	posts, err := fetchRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
 	if err != nil {
 		return manifest.Manifest{}, err
 	}
@@ -630,6 +635,7 @@ func ScanReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, 
 	return m.Filter(opts.Filter)
 }
 
+// DownloadReddit downloads posts and media from a Reddit URL into outDir.
 func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile string, opts RdOptions, dryRun bool) (err error) {
 	defer func() { err = classifyNativeError("reddit", rawURL, err) }()
 	dep := depsFor(opts.Deps)
@@ -637,7 +643,7 @@ func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile stri
 	if err != nil {
 		return err
 	}
-	posts, err := fetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
+	posts, err := fetchRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
 	if err != nil {
 		return err
 	}
@@ -755,6 +761,7 @@ func DownloadReddit(ctx context.Context, rawURL, outDir string, cookiesFile stri
 	return nil
 }
 
+// RdPostToItem converts a Reddit post into a resolved item.
 func RdPostToItem(d rdPostData) resolve.Item {
 	canonicalURL := "https://reddit.com" + d.Permalink
 	item := resolve.NewItem(d.ID, canonicalURL)
@@ -796,14 +803,15 @@ func RdPostToItem(d rdPostData) resolve.Item {
 	return item
 }
 
-func ScanRedditResolved(ctx context.Context, rawURL, outDir, cookiesFile string, opts RdOptions) (resolve.Source, error) {
+// ScanRedditResolved discovers posts and media from a Reddit URL as a resolve source.
+func ScanRedditResolved(ctx context.Context, rawURL, _, cookiesFile string, opts RdOptions) (resolve.Source, error) {
 	dep := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
 	target, err := ParseRdURL(rawURL)
 	if err != nil {
 		return resolve.Source{}, err
 	}
-	posts, err := fetchAllRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
+	posts, err := fetchRdPosts(ctx, dep, cookiesFile, target, opts.RateLimiter, opts.IncludePosts)
 	if err != nil {
 		return resolve.Source{}, err
 	}
@@ -940,11 +948,11 @@ func decodeRdComments(resp *http.Response) ([]rdCommentsRaw, error) {
 	return raw, nil
 }
 
-func walkRdComments(out *[]rdComment, id, parentID, author, body string, created float64, repliesRaw json.RawMessage, depth int, max *int) {
-	if *max <= 0 {
+func walkRdComments(out *[]rdComment, id, parentID, author, body string, created float64, repliesRaw json.RawMessage, depth int, remaining *int) {
+	if *remaining <= 0 {
 		return
 	}
-	*max--
+	*remaining--
 	*out = append(*out, rdComment{
 		ID:        id,
 		ParentID:  parentID,
@@ -975,6 +983,6 @@ func walkRdComments(out *[]rdComment, id, parentID, author, body string, created
 		return
 	}
 	for _, child := range replies.Data.Children {
-		walkRdComments(out, child.Data.ID, child.Data.ParentID, child.Data.Author, child.Data.Body, child.Data.Created, child.Data.Replies, depth+1, max)
+		walkRdComments(out, child.Data.ID, child.Data.ParentID, child.Data.Author, child.Data.Body, child.Data.Created, child.Data.Replies, depth+1, remaining)
 	}
 }

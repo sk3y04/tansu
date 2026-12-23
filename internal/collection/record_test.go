@@ -1,9 +1,5 @@
 package collection
 
-// The shared capture recorder: `archive url` depends on RecordCaptures writing
-// a sourced run manifest for a download that app.Download itself does not
-// record, so ingestRuns has something durable to ingest.
-
 import (
 	"crypto/sha256"
 	"encoding/hex"
@@ -69,7 +65,6 @@ func TestRecordCapturesWritesRunManifest(t *testing.T) {
 		t.Fatalf("capture item status = %q, want ok", ci.Status)
 	}
 
-	// The per-item record must exist beside the run manifest.
 	itemPath := manifest.ItemPath(outputDir, ci.ExternalID)
 	if _, err := os.Stat(itemPath); err != nil {
 		t.Fatalf("per-item capture missing: %v", err)

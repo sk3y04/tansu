@@ -9,6 +9,8 @@ import (
 	utls "github.com/refraction-networking/utls"
 )
 
+// NewChromeTLSRoundTripper returns an HTTP transport that mimics Chrome's TLS
+// ClientHello fingerprint.
 func NewChromeTLSRoundTripper() http.RoundTripper {
 	dialer := &net.Dialer{
 		Timeout:   15 * time.Second,

@@ -1,7 +1,5 @@
 package tui
 
-// BT-10b integration: the view against the real local snapshot endpoint.
-
 import (
 	"context"
 	"os"
@@ -15,7 +13,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
-// drainCmd runs a command and flattens a batch into its messages.
 func drainCmd(t *testing.T, cmd tea.Cmd) []tea.Msg {
 	t.Helper()
 	if cmd == nil {
@@ -107,7 +104,6 @@ func TestQueueViewAgainstRealEndpoint(t *testing.T) {
 		t.Fatalf("the view never showed the live seed; last render:\n%s", m.viewTorrentQueue())
 	}
 
-	// Stop the runner: the same durable entries must remain, with no live overlay.
 	cancel()
 	<-runnerDone
 	for _, msg := range drainCmd(t, m.refreshQueue()) {
@@ -121,7 +117,6 @@ func TestQueueViewAgainstRealEndpoint(t *testing.T) {
 		t.Fatalf("the queue was not browsable after the runner exited:\n%s", out)
 	}
 
-	// The view must not have mutated anything.
 	after, gerr := store.Get(entry.ID)
 	if gerr != nil {
 		t.Fatalf("entry disappeared: %v", gerr)

@@ -39,20 +39,25 @@ const (
 	heartbeatInterval = 20 * time.Second
 )
 
-// streamEvent is one buffered SSE frame.
-type streamEvent struct {
+// StreamEvent is one buffered SSE frame.
+type StreamEvent struct {
 	id       int64
 	name     string
 	payload  []byte
 	terminal bool
 }
 
-type subscriber struct {
-	ch chan streamEvent
+type streamEvent = StreamEvent
+
+// Subscriber is a registered SSE stream subscription.
+type Subscriber struct {
+	ch chan StreamEvent
 	// Overflow is set (by Publish, under the stream mutex) when a send could
 	// not be queued: the channel is closed and the handler must resync.
 	Overflow bool
 }
+
+type subscriber = Subscriber
 
 type jobStream struct {
 	mu     sync.Mutex
@@ -70,12 +75,13 @@ type Hub struct {
 }
 
 type globalSub struct {
-	ch chan globalEvent
+	ch chan GlobalEvent
 }
 
-type globalEvent struct {
+// GlobalEvent is an event fanned out on the global /v1/events stream.
+type GlobalEvent struct {
 	JobID string
-	Frame streamEvent
+	Frame StreamEvent
 }
 
 // NewHub constructs an empty hub.
@@ -151,7 +157,7 @@ func (h *Hub) Publish(jobID, name string, payload any, terminal bool) error {
 
 	for _, g := range globals {
 		select {
-		case g.ch <- globalEvent{JobID: jobID, Frame: frame}:
+		case g.ch <- GlobalEvent{JobID: jobID, Frame: frame}:
 		default:
 			// The global hub drops for slow subscribers: the per-job stream
 			// is the reliable path; /v1/events is a dashboard convenience.
@@ -235,7 +241,7 @@ type jobEventPayload struct {
 // from the buffer before going live. The returned cancel function removes
 // the subscription. A closed channel means the stream ended (terminal
 // delivered) or the subscriber overflowed; Overflow tells them apart.
-func (h *Hub) Subscribe(jobID string, lastEventID string) (frames <-chan streamEvent, sub *subscriber, cancel func(), err error) {
+func (h *Hub) Subscribe(jobID string, lastEventID string) (frames <-chan StreamEvent, sub *Subscriber, cancel func(), err error) {
 	s := h.stream(jobID)
 	after := int64(0)
 	if lastEventID != "" {
@@ -245,7 +251,7 @@ func (h *Hub) Subscribe(jobID string, lastEventID string) (frames <-chan streamE
 		}
 		after = n
 	}
-	newSub := &subscriber{ch: make(chan streamEvent, eventBuffer)}
+	newSub := &Subscriber{ch: make(chan StreamEvent, eventBuffer)}
 
 	s.mu.Lock()
 	for _, f := range s.buffer {
@@ -270,8 +276,8 @@ func (h *Hub) Subscribe(jobID string, lastEventID string) (frames <-chan streamE
 }
 
 // GlobalSubscribe attaches a subscriber to the /v1/events hub stream.
-func (h *Hub) GlobalSubscribe() (<-chan globalEvent, func()) {
-	g := &globalSub{ch: make(chan globalEvent, eventBuffer)}
+func (h *Hub) GlobalSubscribe() (<-chan GlobalEvent, func()) {
+	g := &globalSub{ch: make(chan GlobalEvent, eventBuffer)}
 	h.mu.Lock()
 	h.global[g] = struct{}{}
 	h.mu.Unlock()

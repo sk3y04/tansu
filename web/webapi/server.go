@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
 	"github.com/sk3y04/provenance-engine/engine"
 	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/internal/config"
@@ -45,9 +46,9 @@ type Config struct {
 	// archive-url/archive-import ingest into and that verify/backup/collections
 	// read. Empty defaults to ./provenance-vault, matching the CLI.
 	VaultRoot string
-	// ArchiveCollection is the vault collection name archive tasks write into.
+	// Collection is the vault collection name archive tasks write into.
 	// Empty defaults to "default".
-	ArchiveCollection string
+	Collection string
 	// SoulseekSettingsPath is the slskd settings file soulseek reads/writes.
 	// Empty falls back to the CLI default (DefaultSoulseekProfilePath); tests
 	// point it at a temp file.
@@ -152,12 +153,12 @@ func New(cfg Config) *Server {
 	if abs, aerr := filepath.Abs(vaultRoot); aerr == nil {
 		vaultRoot = abs
 	}
-	archiveCollection := strings.TrimSpace(cfg.ArchiveCollection)
+	archiveCollection := strings.TrimSpace(cfg.Collection)
 	if archiveCollection == "" {
 		archiveCollection = "default"
 	}
 	cfg.VaultRoot = vaultRoot
-	cfg.ArchiveCollection = archiveCollection
+	cfg.Collection = archiveCollection
 
 	captureRoot := strings.TrimSpace(cfg.SessionConfig.OutputDir)
 	if captureRoot == "" {
@@ -308,10 +309,6 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	}
 }
 
-// buildRouter registers the routes that exist at this milestone. Feature
-// routes (jobs, sessions, library, torrents, soulseek, encode, settings) are
-// added by their milestones; the contract in contracts/openapi.yaml is the
-// target surface, not a day-one implementation.
 func (s *Server) buildRouter() chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
@@ -329,7 +326,6 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/diagnostics", s.handleDiagnostics)
 			r.Get("/events", s.handleGlobalEvents)
 
-			// Capture (M2): resolve preview, jobs, sessions.
 			r.Post("/resolve", s.handleResolve)
 			r.Post("/jobs", s.handleCreateJob)
 			r.Get("/jobs", s.handleListJobs)
@@ -343,13 +339,11 @@ func (s *Server) buildRouter() chi.Router {
 			r.Post("/sessions/{name}/resume", s.handleResumeSession)
 			r.Post("/sessions/{name}/retry-failed", s.handleRetryFailedSession)
 
-			// History (M2).
 			r.Get("/history", s.handleListHistory)
 			r.Delete("/history", s.handleClearHistory)
 			r.Delete("/history/{id}", s.handleDeleteHistory)
 
-			// Library (M3): collections, watches, archive, vault, files. The
-			// long-running ones (sync, watch run, archive) answer 202 with a
+			// The long-running ones (sync, watch run, archive) answer 202 with a
 			// JobRef and stream progress onto the SSE hub under a synthetic id.
 			r.Route("/collections", func(r chi.Router) {
 				r.Get("/", s.handleListCollections)
@@ -375,8 +369,8 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/files", s.handleListFiles)
 			r.Get("/files/{id}/raw", s.handleGetFileRaw)
 
-			// Torrent queue (M4). serve owns the run loop when it holds the
-			// runner lock; otherwise these routes are view-only.
+			// serve owns the run loop when it holds the runner lock; otherwise
+			// these routes are view-only.
 			r.Post("/torrents/inspect", s.handleInspectTorrent)
 			r.Route("/torrents/queue", func(r chi.Router) {
 				r.Get("/", s.handleListTorrentQueue)
@@ -389,7 +383,6 @@ func (s *Server) buildRouter() chi.Router {
 			})
 			r.Get("/torrents/status", s.handleTorrentStatus)
 
-			// Soulseek (M4).
 			r.Get("/soulseek/health", s.handleSoulseekHealth)
 			r.Get("/soulseek/settings", s.handleGetSoulseekSettings)
 			r.Put("/soulseek/settings", s.handlePutSoulseekSettings)
@@ -400,7 +393,6 @@ func (s *Server) buildRouter() chi.Router {
 			r.Get("/soulseek/watch", s.handleGetSoulseekWatch)
 			r.Put("/soulseek/watch", s.handlePutSoulseekWatch)
 
-			// Encode (M5).
 			r.Get("/encode/backends", s.handleEncodeBackends)
 			r.Route("/encode/jobs", func(r chi.Router) {
 				r.Get("/", s.handleListEncodeJobs)
@@ -409,12 +401,10 @@ func (s *Server) buildRouter() chi.Router {
 				r.Get("/{id}/events", s.handleEncodeJobEvents)
 			})
 
-			// System (M5). /v1/diagnostics is registered with the M1 group.
 			r.Post("/doctor", s.handleDoctor)
 			r.Post("/install", s.handleInstall)
 			r.Post("/update-check", s.handleUpdateCheck)
 
-			// Settings + cookies (M5).
 			r.Get("/settings", s.handleGetSettings)
 			r.Patch("/settings", s.handlePatchSettings)
 			r.Get("/cookies", s.handleListCookies)
@@ -422,9 +412,6 @@ func (s *Server) buildRouter() chi.Router {
 			r.Delete("/cookies", s.handleDeleteCookie)
 		})
 	})
-
-	// M2+: capture (resolve/jobs/sessions), history, library, torrents,
-	// soulseek, encode, settings, cookies, install, update-check.
 
 	// SPA: everything that is not /v1 falls through to the embedded build.
 	r.NotFound(s.handleSPA)
@@ -510,7 +497,6 @@ func (s *Server) requestID(next http.Handler) http.Handler {
 
 type requestIDKey struct{}
 
-// requestIDFrom returns the request ID stored by the requestID middleware.
 func requestIDFrom(ctx context.Context) string {
 	if id, ok := ctx.Value(requestIDKey{}).(string); ok {
 		return id
@@ -609,15 +595,14 @@ func bearerToken(r *http.Request) (string, bool) {
 	return "", false
 }
 
-// bodyLimit caps the request body; routes opt into larger limits.
-func (s *Server) bodyLimit(max int64) func(http.Handler) http.Handler {
+func (s *Server) bodyLimit(limit int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.ContentLength > max {
+			if r.ContentLength > limit {
 				writeError(w, &APIError{Code: CodePayloadTooLarge, Message: "request body too large", Status: http.StatusRequestEntityTooLarge})
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, max)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 		})
 	}

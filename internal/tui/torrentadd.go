@@ -1,7 +1,5 @@
 package tui
 
-// BT-10c: add a torrent to the paused queue from the TUI.
-//
 // Inspection uses the metadata-only API: a local .torrent is parsed offline, a magnet
 // gets a short-lived client that carries no payload storage. Adding goes through the
 // same admission path as the CLI (torrentqueue.Admit), so duplicates, conflicts and
@@ -64,7 +62,7 @@ type torrentAdmitMsg struct {
 	err       error
 }
 
-func newTorrentAddState(root string) torrentAddState {
+func newTorrentAddState(_ string) torrentAddState {
 	in := textinput.New()
 	in.Placeholder = "path/to/file.torrent or magnet:?xt=urn:btih:…"
 	in.CharLimit = 4096
@@ -91,7 +89,6 @@ func (m *model) openTorrentAdd() (tea.Model, tea.Cmd) {
 	return m, textinput.Blink
 }
 
-// discovery is the profile the picker offers: the last one used, else public.
 func (m *model) queueDiscovery() bittorrent.Discovery {
 	if m.queue.discoveryMode == "" {
 		return bittorrent.DiscoveryPublic

@@ -155,7 +155,6 @@ func TestTorrentStatusListJSON(t *testing.T) {
 	}
 }
 
-// TestTorrentStatusSingleJSON: one job by id is a single object.
 func TestTorrentStatusSingleJSON(t *testing.T) {
 	saveTorrentFlags(t)
 	root := t.TempDir()
@@ -190,7 +189,6 @@ func TestTorrentStatusSingleJSON(t *testing.T) {
 	if job.Capture != nil {
 		t.Errorf("record without a capture projected one: %+v", job.Capture)
 	}
-	// The bare infohash is the same lookup.
 	out.Reset()
 	if err := runTorrentStatus([]string{infohashHex('c')}, &out); err != nil {
 		t.Fatalf("status by bare infohash: %v", err)
@@ -239,7 +237,6 @@ func TestTorrentStatusHumanLabelsRecorded(t *testing.T) {
 	}
 }
 
-// TestTorrentStatusEmptyRoot: an untouched root is not an error.
 func TestTorrentStatusEmptyRoot(t *testing.T) {
 	saveTorrentFlags(t)
 	flagTorrentOut = t.TempDir()
@@ -323,8 +320,6 @@ func TestTorrentStatusUnreadableKeepsJSONValid(t *testing.T) {
 	}
 }
 
-// TestTorrentStatusCommandWiring: the subcommand exists, shares the staging-root
-// flag, and propagates errors so main can exit non-zero.
 func TestTorrentStatusCommandWiring(t *testing.T) {
 	saveTorrentFlags(t)
 	cmd := torrentCmd()

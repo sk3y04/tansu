@@ -13,7 +13,7 @@ import (
 func (m *model) loadVaultCmd() tea.Cmd {
 	return func() tea.Msg {
 		hasVault := catalog.HasStore()
-		var cols []archive.ArchiveCollection
+		var cols []archive.Collection
 		if hasVault {
 			c, _ := catalog.Store().ListCollections(m.ctx)
 			cols = c
@@ -24,7 +24,7 @@ func (m *model) loadVaultCmd() tea.Cmd {
 
 type vaultLoadedMsg struct {
 	initialized bool
-	cols        []archive.ArchiveCollection
+	cols        []archive.Collection
 	err         error
 }
 
@@ -114,7 +114,6 @@ func (m *model) updateVaultRevisions(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.vaultDiff = nil
 			return m, nil
 		}
-		// In phase 1, '1' reselects A
 		if len(m.vaultRevisions) == 0 {
 			return m, nil
 		}
@@ -194,7 +193,6 @@ func (m *model) viewVaultRevisions() string {
 		return m.renderDiff(&b)
 	}
 
-	// Render revision list
 	if len(m.vaultRevisions) == 0 {
 		b.WriteString(dim.Render("No revisions found."))
 		return b.String()

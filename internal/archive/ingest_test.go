@@ -14,9 +14,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
-// writeCaptureFixture builds an output dir containing the given files
-// (rel path -> content) and a capture manifest whose items hash the real
-// file contents.
 func writeCaptureFixture(t *testing.T, files map[string]string) (*manifest.CaptureManifest, string) {
 	t.Helper()
 	outDir := t.TempDir()
@@ -60,9 +57,7 @@ func ingestOpts(t *testing.T) IngestOptions {
 	}
 }
 
-// TestIngestStampsToolVersion: revisions must carry the running tool version
-// even when the caller leaves ToolVersion empty (CLI and TUI do), and an
-// explicit caller-provided version must be preserved.
+// Callers such as the CLI and TUI leave ToolVersion empty.
 func TestIngestStampsToolVersion(t *testing.T) {
 	cm, _ := writeCaptureFixture(t, map[string]string{"a.jpg": "x"})
 
@@ -86,9 +81,7 @@ func TestIngestStampsToolVersion(t *testing.T) {
 	}
 }
 
-// TestIngestRejectsPathTraversal: a manifest item pointing outside the
-// capture's output dir must be refused, so the vault never reads or hashes
-// files the capture did not own.
+// A manifest must not make the vault read files the capture did not own.
 func TestIngestRejectsPathTraversal(t *testing.T) {
 	outDir := t.TempDir()
 	evil := filepath.Join(t.TempDir(), "evil.bin")
@@ -117,8 +110,7 @@ func TestIngestRejectsPathTraversal(t *testing.T) {
 	}
 }
 
-// TestIngestRejectsHashMismatch: the recorded sha256 must match the file on
-// disk; a tampered manifest must abort the ingest, not store wrong content.
+// A tampered manifest must abort the ingest rather than store wrong content.
 func TestIngestRejectsHashMismatch(t *testing.T) {
 	cm, _ := writeCaptureFixture(t, map[string]string{"a.bin": "v1"})
 	cm.Items[0].Sha256 = strings.Repeat("0", 64)
@@ -129,9 +121,6 @@ func TestIngestRejectsHashMismatch(t *testing.T) {
 	}
 }
 
-// TestIngestSkipsMissingFilesAndDedupesBlobs: an item whose file is gone is
-// skipped (not an error), and identical content is stored once even when
-// several entities point at it.
 func TestIngestSkipsMissingFilesAndDedupesBlobs(t *testing.T) {
 	cm, outDir := writeCaptureFixture(t, map[string]string{
 		"a.bin": "same content",
@@ -168,9 +157,7 @@ func TestIngestSkipsMissingFilesAndDedupesBlobs(t *testing.T) {
 	_ = outDir
 }
 
-// TestIngestSameContentProducesSameRevisionID: revisions are
-// content-addressed, so re-ingesting the same capture (retry, resume) must
-// produce the same ID instead of a fresh duplicate revision each time.
+// Revisions are content-addressed so retries and resumes are idempotent.
 func TestIngestSameContentProducesSameRevisionID(t *testing.T) {
 	cm1, _ := writeCaptureFixture(t, map[string]string{"a.bin": "hello"})
 	cm2, _ := writeCaptureFixture(t, map[string]string{"a.bin": "hello"})
@@ -212,9 +199,8 @@ func TestWriteReadRevisionRoundTrip(t *testing.T) {
 	}
 }
 
-// TestRevisionIDValidationRejectsTraversal proves revision ids that are not
-// content addresses cannot escape the vault's revisions directory when a user
-// supplies one (for example `vault revision diff <id> <id>`).
+// Revision ids supplied by a user (for example `vault revision diff <id> <id>`)
+// must not escape the vault's revisions directory.
 func TestRevisionIDValidationRejectsTraversal(t *testing.T) {
 	vault := t.TempDir()
 	for _, id := range []string{
@@ -223,8 +209,8 @@ func TestRevisionIDValidationRejectsTraversal(t *testing.T) {
 		"../../etc",
 		"../../../tmp/evil",
 		"/etc/passwd",
-		"ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789", // uppercase
-		strings.Repeat("g", 64), // wrong alphabet
+		"ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+		strings.Repeat("g", 64),
 	} {
 		if _, err := ReadRevision(vault, id); err == nil {
 			t.Errorf("ReadRevision(%q) accepted an invalid id", id)

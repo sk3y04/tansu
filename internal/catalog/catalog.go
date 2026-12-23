@@ -17,7 +17,8 @@ import (
 
 var mu sync.Mutex
 
-func LoadCollections(vaultRoot string) ([]archive.ArchiveCollection, error) {
+// LoadCollections reads the collection metadata stored in vaultRoot.
+func LoadCollections(vaultRoot string) ([]archive.Collection, error) {
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -29,14 +30,15 @@ func LoadCollections(vaultRoot string) ([]archive.ArchiveCollection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read collections: %w", err)
 	}
-	var cols []archive.ArchiveCollection
+	var cols []archive.Collection
 	if err := json.Unmarshal(data, &cols); err != nil {
 		return nil, fmt.Errorf("unmarshal collections: %w", err)
 	}
 	return cols, nil
 }
 
-func SaveCollections(vaultRoot string, cols []archive.ArchiveCollection) error {
+// SaveCollections atomically writes collection metadata to vaultRoot.
+func SaveCollections(vaultRoot string, cols []archive.Collection) error {
 	mu.Lock()
 	defer mu.Unlock()
 	lk, err := filelock.Acquire(context.Background(), filepath.Join(vaultRoot, "collections.json"))
@@ -56,7 +58,9 @@ func SaveCollections(vaultRoot string, cols []archive.ArchiveCollection) error {
 	return nil
 }
 
-func UpsertCollection(vaultRoot string, col archive.ArchiveCollection) error {
+// UpsertCollection inserts or updates a collection, preserving its creation
+// time on update.
+func UpsertCollection(vaultRoot string, col archive.Collection) error {
 	mu.Lock()
 	defer mu.Unlock()
 	lk, err := filelock.Acquire(context.Background(), filepath.Join(vaultRoot, "collections.json"))
@@ -87,7 +91,8 @@ func UpsertCollection(vaultRoot string, col archive.ArchiveCollection) error {
 	return saveLocked(vaultRoot, cols)
 }
 
-func GetCollection(vaultRoot, name string) (*archive.ArchiveCollection, error) {
+// GetCollection returns the named collection from vaultRoot.
+func GetCollection(vaultRoot, name string) (*archive.Collection, error) {
 	cols, err := LoadCollections(vaultRoot)
 	if err != nil {
 		return nil, err
@@ -100,6 +105,7 @@ func GetCollection(vaultRoot, name string) (*archive.ArchiveCollection, error) {
 	return nil, fmt.Errorf("archive collection %q not found", name)
 }
 
+// ListRevisions returns the IDs of revisions stored in vaultRoot.
 func ListRevisions(vaultRoot string) ([]string, error) {
 	dir := filepath.Join(vaultRoot, "revisions")
 	entries, err := os.ReadDir(dir)
@@ -118,7 +124,7 @@ func ListRevisions(vaultRoot string) ([]string, error) {
 	return ids, nil
 }
 
-func loadLocked(vaultRoot string) ([]archive.ArchiveCollection, error) {
+func loadLocked(vaultRoot string) ([]archive.Collection, error) {
 	path := filepath.Join(vaultRoot, "collections.json")
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -127,14 +133,14 @@ func loadLocked(vaultRoot string) ([]archive.ArchiveCollection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read collections: %w", err)
 	}
-	var cols []archive.ArchiveCollection
+	var cols []archive.Collection
 	if err := json.Unmarshal(data, &cols); err != nil {
 		return nil, fmt.Errorf("unmarshal collections: %w", err)
 	}
 	return cols, nil
 }
 
-func saveLocked(vaultRoot string, cols []archive.ArchiveCollection) error {
+func saveLocked(vaultRoot string, cols []archive.Collection) error {
 	path := filepath.Join(vaultRoot, "collections.json")
 	data, err := json.MarshalIndent(cols, "", "  ")
 	if err != nil {

@@ -162,8 +162,6 @@ func OpenSeedSession(ctx context.Context, cfg Config, jobID string) (*SeedSessio
 	return s, nil
 }
 
-// seedStoreOpts is the storage a seed session uses for both phases.
-//
 // UsePartFiles is disabled deliberately. With part files enabled the file storage
 // truncates a file to its last complete piece and renames it to *.part as soon as a
 // piece reads back incomplete - so hashing a damaged workspace would DELETE the very
@@ -255,7 +253,6 @@ func (s *SeedSession) Serve(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// start builds the serving client around the state verification produced.
 func (s *SeedSession) start(ctx context.Context) error {
 	if s.own == nil {
 		return errors.New("seed session is closed")
@@ -383,7 +380,6 @@ func samePathSet(a, b []string) bool {
 	return true
 }
 
-// pieceCounts reports how many pieces are complete and how many are not.
 func pieceCounts(t *at.Torrent) (complete, missing int) {
 	for i := 0; i < t.NumPieces(); i++ {
 		if t.Piece(i).State().Complete {

@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestCollectionsAndWatchesReadTheCLIStores proves the app can show the recurring
-// sources an operator configured, with their last run, without touching them.
 func TestCollectionsAndWatchesReadTheCLIStores(t *testing.T) {
 	dir := t.TempDir()
 
@@ -86,8 +84,6 @@ func TestCollectionsAndWatchesReadTheCLIStores(t *testing.T) {
 	}
 }
 
-// TestSubscriptionsAreEmptyWithoutStores proves a fresh install lists nothing
-// instead of failing.
 func TestSubscriptionsAreEmptyWithoutStores(t *testing.T) {
 	t.Setenv("PROVENANCE_COLLECTION_FILE", filepath.Join(t.TempDir(), "none.json"))
 	t.Setenv("PROVENANCE_WATCH_FILE", filepath.Join(t.TempDir(), "none.json"))

@@ -1,8 +1,5 @@
 package main
 
-// update-check compares the running binary against the latest published GitHub
-// release. It never installs anything; it reports, and lets the caller decide.
-
 import (
 	"context"
 	"encoding/json"
@@ -30,7 +27,7 @@ func updateCheckCmd() *cobra.Command {
 			"a newer release prints its download URL. Exits zero either way; a\n" +
 			"failed lookup is an error.",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Second)
 			defer cancel()
 			tag, err := fetchLatestTag(ctx, latestReleaseEndpoint)
@@ -50,8 +47,6 @@ func updateCheckCmd() *cobra.Command {
 	}
 }
 
-// fetchLatestTag reads the tag_name of the latest release from a GitHub-style
-// releases API endpoint.
 func fetchLatestTag(ctx context.Context, endpoint string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

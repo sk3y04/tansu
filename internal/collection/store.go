@@ -21,6 +21,7 @@ import (
 
 var storeMu sync.Mutex
 
+// Collection is a named, repeatable source with its options and seen-item set.
 type Collection struct {
 	Name       string          `json:"name"`
 	URL        string          `json:"url"`
@@ -33,6 +34,7 @@ type Collection struct {
 	SeenIDs    map[string]bool `json:"seen_ids"`
 }
 
+// SyncResult records the outcome of one collection sync.
 type SyncResult struct {
 	At          time.Time `json:"at"`
 	Total       int       `json:"total"`
@@ -42,10 +44,13 @@ type SyncResult struct {
 	SessionName string    `json:"session_name,omitempty"`
 }
 
+// Store is the on-disk collection index keyed by collection name.
 type Store struct {
 	Collections map[string]Collection `json:"collections"`
 }
 
+// Add creates or updates a collection, preserving seen IDs and sync metadata
+// for an existing collection.
 func Add(name, rawURL, site string, opts config.Config) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -90,6 +95,7 @@ func Add(name, rawURL, site string, opts config.Config) error {
 	return save(s)
 }
 
+// List returns all collections sorted by name.
 func List() ([]Collection, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -106,6 +112,7 @@ func List() ([]Collection, error) {
 	return list, nil
 }
 
+// Get returns the named collection.
 func Get(name string) (Collection, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -127,6 +134,7 @@ func Get(name string) (Collection, error) {
 	return c, nil
 }
 
+// Remove deletes the named collection from the store.
 func Remove(name string) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -147,6 +155,7 @@ func Remove(name string) error {
 	return save(s)
 }
 
+// AddSeen marks item IDs as seen for the named collection.
 func AddSeen(name string, ids ...string) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -178,6 +187,7 @@ func AddSeen(name string, ids ...string) error {
 	return save(s)
 }
 
+// RecordSync stores the latest sync result for the named collection.
 func RecordSync(name string, result SyncResult) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()

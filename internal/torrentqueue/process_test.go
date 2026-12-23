@@ -52,7 +52,6 @@ func TestQueueRunnerHelper(t *testing.T) {
 	}
 }
 
-// startHelper launches the runner in a child process.
 func startHelper(t *testing.T, root, mode, marker string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestQueueRunnerHelper$", "-test.timeout=0", "-test.v")

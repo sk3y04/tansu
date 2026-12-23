@@ -1,8 +1,5 @@
 package catalog
 
-// The JSON collection store: the round trip the archive and queue import paths
-// depend on, and the creation-time guarantee a re-archive must not break.
-
 import (
 	"testing"
 	"time"
@@ -14,7 +11,7 @@ func TestJSONCollectionUpsertRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	if err := UpsertCollection(root, archive.ArchiveCollection{
+	if err := UpsertCollection(root, archive.Collection{
 		Name:        "docs",
 		VaultRoot:   root,
 		Description: "first",
@@ -31,10 +28,10 @@ func TestJSONCollectionUpsertRoundTrip(t *testing.T) {
 		t.Fatalf("stored collection = %+v", got)
 	}
 
-	// A second archive to the same collection updates its description but keeps
-	// the recorded creation time, whatever CreatedAt the caller passes.
+	// A re-archive updates the description but keeps the recorded creation time,
+	// whatever CreatedAt the caller passes.
 	later := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	if err := UpsertCollection(root, archive.ArchiveCollection{
+	if err := UpsertCollection(root, archive.Collection{
 		Name:        "docs",
 		VaultRoot:   root,
 		Description: "second",
@@ -54,8 +51,7 @@ func TestJSONCollectionUpsertRoundTrip(t *testing.T) {
 		t.Errorf("CreatedAt = %v, want the recorded %v", got.CreatedAt, created)
 	}
 
-	// A distinct collection is appended, not merged.
-	if err := UpsertCollection(root, archive.ArchiveCollection{
+	if err := UpsertCollection(root, archive.Collection{
 		Name:      "media",
 		VaultRoot: root,
 		CreatedAt: later,

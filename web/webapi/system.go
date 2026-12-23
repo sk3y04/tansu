@@ -15,9 +15,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
-// System (M5): doctor, tool pre-warm (install) and the update check. The
-// diagnostics export already lives in handlers_system.go (M1).
-
 type doctorCheckDTO struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
@@ -178,7 +175,6 @@ func fetchLatestTag(ctx context.Context, endpoint string) (string, error) {
 	return doc.TagName, nil
 }
 
-// isNewerRelease reports whether a > b by numeric dotted-segment comparison.
 func isNewerRelease(a, b string) bool {
 	as := strings.Split(a, ".")
 	bs := strings.Split(b, ".")

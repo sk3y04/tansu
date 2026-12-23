@@ -52,7 +52,6 @@ func provenanceBin(t *testing.T) string {
 	return cliBuildPath
 }
 
-// runCLIStatus runs `provenance torrent status ...` and reports how long it took.
 func runCLIStatus(t *testing.T, args ...string) (stdout, stderr string, code int, elapsed time.Duration) {
 	t.Helper()
 	bin := provenanceBin(t)

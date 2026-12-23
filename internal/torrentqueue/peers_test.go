@@ -21,7 +21,6 @@ import (
 	"time"
 )
 
-// TestQueuePeerLimitPlumbing checks the values each attempt receives (no network).
 func TestQueuePeerLimitPlumbing(t *testing.T) {
 	store := newTestStore(t)
 	a := prepared(t, store, testJobID(0))
@@ -31,7 +30,7 @@ func TestQueuePeerLimitPlumbing(t *testing.T) {
 	g := newGatedTransfer()
 	var mu sync.Mutex
 	var seen []Request
-	g.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	g.behavior = func(_ context.Context, req Request) (Outcome, error) {
 		mu.Lock()
 		seen = append(seen, req)
 		mu.Unlock()
@@ -89,7 +88,6 @@ func seedSwarm(t *testing.T, n int, files map[string][]byte) []*loopbackSeeder {
 	return out
 }
 
-// swarmPeers samples the total established peers across a set of seeders.
 func swarmPeers(swarm []*loopbackSeeder) int {
 	total := 0
 	for _, s := range swarm {
@@ -121,7 +119,7 @@ func TestQueuePerJobPeerLimitIsObserved(t *testing.T) {
 
 	// Every seeder of a swarm is offered to the matching job, and the limit is
 	// lower than the swarm size, so a passing measurement means the cap bound it.
-	if _, uerr := store.Update(a.ID, func(e *Entry) error { return nil }); uerr != nil {
+	if _, uerr := store.Update(a.ID, func(_ *Entry) error { return nil }); uerr != nil {
 		t.Fatal(uerr)
 	}
 	peersA := peerAddrs(swarmA)
@@ -316,7 +314,6 @@ func TestQueueHalfOpenLimitIsObserved(t *testing.T) {
 		done <- sum
 	}()
 
-	// Let the dialer saturate, then sample the peak across every listener.
 	deadline := time.Now().Add(10 * time.Second)
 	peak := 0
 	for time.Now().Before(deadline) {

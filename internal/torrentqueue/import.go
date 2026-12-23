@@ -185,7 +185,7 @@ func importCommittedCapture(entry Entry, root string) (*archive.Revision, error)
 		return nil, fmt.Errorf("write vault revision: %w", err)
 	}
 	now := time.Now()
-	col := archive.ArchiveCollection{
+	col := archive.Collection{
 		Name:      target.Collection,
 		VaultRoot: vault,
 		CreatedAt: now,

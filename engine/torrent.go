@@ -12,9 +12,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
-// Torrent inspection
-// -----------------------------------------------------------------------------
-//
 // InspectTorrent answers "what is in this torrent?" without joining a job: it
 // downloads no payload, takes no staging lock and writes nothing outside a
 // private temporary directory. It is the read-only half of `provenance torrent`
@@ -25,7 +22,6 @@ import (
 // the metadata wait. Everything else (trackers, DHT, PEX, port mapping, storage)
 // stays on the engine's security-reviewed defaults.
 
-// Errors a caller can distinguish without parsing strings.
 var (
 	// ErrTorrentSource rejects a source that is neither a magnet URI nor a
 	// .torrent file path.
@@ -196,19 +192,9 @@ func inspectConfig(opts TorrentInspectOptions) (bittorrent.InspectConfig, error)
 	}, nil
 }
 
-// Torrent fetching
-// -----------------------------------------------------------------------------
-//
-// FetchTorrent downloads exactly the selected files of one torrent into a
-// staging directory the caller owns, and returns an asset for each one with its
-// SHA-256 already computed. It is the payload half of `provenance torrent fetch`:
-// the caller supplies the destination, the source and the selection, and nothing
-// else.
-
 // maxTorrentSelection bounds how many files one fetch may select.
 const maxTorrentSelection = 500
 
-// Errors a caller can distinguish without parsing strings.
 var (
 	// ErrTorrentSelection rejects an empty, oversized or unsafe selection.
 	ErrTorrentSelection = errors.New("engine: invalid torrent selection")
@@ -342,8 +328,6 @@ func normalizeTorrentSelection(selection []string) ([]string, error) {
 	return out, nil
 }
 
-// normalizeFetchTimeout applies the fetch's own bounds: a zero value gets the
-// default, an overlong one is clamped, and a negative one is refused.
 func normalizeFetchTimeout(timeout time.Duration) (time.Duration, error) {
 	if timeout < 0 {
 		return 0, fmt.Errorf("%w: negative timeout %s", ErrTorrentFetchOptions, timeout)

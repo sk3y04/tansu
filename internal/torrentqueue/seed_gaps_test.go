@@ -1,7 +1,5 @@
 package torrentqueue
 
-// BT-08d.4: regression coverage for the gaps BT-08d.3 declared.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -12,8 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 	"golang.org/x/time/rate"
+
+	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
 func completedSeededEntry(t *testing.T, store *Store, seed *loopbackSeeder, rel string) Entry {
@@ -83,7 +82,6 @@ func TestQueueSeedStopStartDuringClose(t *testing.T) {
 
 	waitSeedPhase(t, store, entry.ID, SeedServing, 90*time.Second)
 
-	// Stop it: the attempt is cancelled and enters Close, which the barrier holds.
 	if _, serr := store.SetSeedIntent(entry.ID, false); serr != nil {
 		t.Fatalf("unseed: %v", serr)
 	}
@@ -109,7 +107,6 @@ func TestQueueSeedStopStartDuringClose(t *testing.T) {
 		t.Fatalf("a replacement seed started while the old one was closing: %d sessions", got)
 	}
 
-	// Re-seed while the old attempt is still closing.
 	if _, serr := store.SetSeedIntent(entry.ID, true); serr != nil {
 		t.Fatalf("re-seed: %v", serr)
 	}
@@ -290,7 +287,6 @@ func TestQueueSeedBlockedWorkspaceAndUnrelatedDownload(t *testing.T) {
 	t.Logf("blocked: %q / %q", blocked.SeedError, blocked.Note)
 }
 
-// limiterRecorder captures the upload limiter each attempt receives.
 type limiterRecorder struct {
 	Adapter
 	mu     sync.Mutex

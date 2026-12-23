@@ -14,10 +14,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/filelock"
 )
 
-// ---------------------------------------------------------------------------
-// TUI config persistence
-// ---------------------------------------------------------------------------
-
 // defaultConfig is the config used when no file exists on disk.
 var defaultConfig = tuiConfig{
 	OutputDir:      "./downloads",
@@ -43,7 +39,6 @@ var defaultConfig = tuiConfig{
 	EncodeDir:      "",
 }
 
-// tuiConfig holds last-used TUI form values.
 type tuiConfig struct {
 	OutputDir      string `json:"output_dir"`
 	Concurrency    string `json:"concurrency"`
@@ -68,14 +63,12 @@ type tuiConfig struct {
 	EncodeDir      string `json:"encode_dir"`
 }
 
-// configStore manages the on-disk JSON config for TUI form persistence.
 type configStore struct {
 	mu   sync.Mutex
 	path string
 	data tuiConfig
 }
 
-// newConfigStore creates a config store that reads/writes the TUI config file.
 // The config is loaded synchronously into memory so that all subsequent
 // accesses are from the in-memory copy (protected by the mutex).
 func newConfigStore() *configStore {
@@ -87,14 +80,12 @@ func newConfigStore() *configStore {
 	return cs
 }
 
-// load reads the config from disk, merging into the in-memory defaults.
 func (cs *configStore) load() {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 
 	data, err := os.ReadFile(cs.path)
 	if err != nil {
-		// File doesn't exist or isn't readable – keep defaults.
 		cs.data = defaultConfig
 		return
 	}
@@ -192,7 +183,6 @@ func mergeConfig(dst, src tuiConfig) tuiConfig {
 	return dst
 }
 
-// setFormValues updates the in-memory config from the download form values.
 func (cs *configStore) setFormValues(url, output, concurrency, cookiesFile, sessionName string, quality, cookiesBrowser, includeExt, excludeExt, minSize, maxSize, titleMatch, titleExclude, postLimit, outputLayout, outputTemplate, speedLimit string) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -250,7 +240,6 @@ func (cs *configStore) setFormValues(url, output, concurrency, cookiesFile, sess
 	cs.saveLocked()
 }
 
-// setScanURL remembers the last URL entered in scan & pick.
 func (cs *configStore) setScanURL(url string) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -260,7 +249,6 @@ func (cs *configStore) setScanURL(url string) {
 	cs.saveLocked()
 }
 
-// setScanValues updates the in-memory config from scan & pick advanced form values.
 func (cs *configStore) setScanValues(quality, cookiesBrowser, includeExt, excludeExt, minSize, maxSize, titleMatch, titleExclude, postLimit, outputLayout, outputTemplate, speedLimit string) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -303,7 +291,6 @@ func (cs *configStore) setScanValues(quality, cookiesBrowser, includeExt, exclud
 	cs.saveLocked()
 }
 
-// setEncodeValues updates the in-memory config from the encode form values.
 func (cs *configStore) setEncodeValues(dir, encoder, quality string) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -319,7 +306,6 @@ func (cs *configStore) setEncodeValues(dir, encoder, quality string) {
 	cs.saveLocked()
 }
 
-// applyFormValues fills the download form text inputs with saved values.
 // Saved values override the form's defaults so last-used settings survive
 // navigating away and back.
 func (cs *configStore) applyFormValues(df *downloadForm) {
@@ -335,7 +321,6 @@ func (cs *configStore) applyFormValues(df *downloadForm) {
 	set(&df.concurrency, cs.data.Concurrency)
 	set(&df.cookies, cs.data.CookiesFile)
 	set(&df.sessionName, cs.data.SessionName)
-	// Advanced fields
 	set(&df.quality, cs.data.Quality)
 	set(&df.cookiesBrowser, cs.data.CookiesBrowser)
 	set(&df.includeExt, cs.data.IncludeExt)
@@ -350,8 +335,6 @@ func (cs *configStore) applyFormValues(df *downloadForm) {
 	set(&df.speedLimit, cs.data.SpeedLimit)
 }
 
-// applyScanValues fills the scan advanced form inputs with saved values.
-// Saved values override the form's defaults.
 func (cs *configStore) applyScanValues(f *advOptsForm) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -374,8 +357,6 @@ func (cs *configStore) applyScanValues(f *advOptsForm) {
 	set(&f.speedLimit, cs.data.SpeedLimit)
 }
 
-// applyEncodeValues fills the encode form inputs with saved values.
-// Saved values override the form's defaults.
 func (cs *configStore) applyEncodeValues(m *model) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -389,7 +370,6 @@ func (cs *configStore) applyEncodeValues(m *model) {
 	set(&m.encodeQuality, cs.data.EncodeQuality)
 }
 
-// lastScanURL returns the last URL entered in scan & pick, if any.
 func (cs *configStore) lastScanURL() string {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()

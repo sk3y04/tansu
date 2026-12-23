@@ -24,6 +24,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
+// SyncOptions configures a collection sync.
 type SyncOptions struct {
 	DryRun      bool
 	Record      bool
@@ -48,6 +49,7 @@ var (
 	recordSyncFn    = RecordSync
 )
 
+// Sync scans and downloads new items for one collection.
 func Sync(ctx context.Context, name string, opts SyncOptions) (*SyncResult, error) {
 	c, err := Get(name)
 	if err != nil {
@@ -56,6 +58,8 @@ func Sync(ctx context.Context, name string, opts SyncOptions) (*SyncResult, erro
 	return syncCollection(ctx, &c, opts)
 }
 
+// SyncAll syncs every collection, returning the first error and stopping early
+// when the context is cancelled.
 func SyncAll(ctx context.Context, opts SyncOptions) error {
 	all, err := List()
 	if err != nil {

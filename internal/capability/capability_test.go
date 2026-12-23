@@ -72,7 +72,7 @@ func TestResolveFindsVersionedCacheBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	orig := lookPath
-	lookPath = func(name string) (string, error) { return "", errNotFound }
+	lookPath = func(_ string) (string, error) { return "", errNotFound }
 	defer func() { lookPath = orig }()
 
 	set := Probe(context.Background(), "")
@@ -82,8 +82,6 @@ func TestResolveFindsVersionedCacheBinary(t *testing.T) {
 	}
 }
 
-// TestResolvePrefersPlainCacheName: a plain <name> file in the cache wins
-// over a versioned one, so a manually placed binary is reported.
 func TestResolvePrefersPlainCacheName(t *testing.T) {
 	dir := cacheHome(t)
 	cache := filepath.Join(dir, "go-ytdlp")
@@ -98,7 +96,7 @@ func TestResolvePrefersPlainCacheName(t *testing.T) {
 		t.Fatal(err)
 	}
 	orig := lookPath
-	lookPath = func(name string) (string, error) { return "", errNotFound }
+	lookPath = func(_ string) (string, error) { return "", errNotFound }
 	defer func() { lookPath = orig }()
 
 	set := Probe(context.Background(), "")
@@ -108,9 +106,7 @@ func TestResolvePrefersPlainCacheName(t *testing.T) {
 	}
 }
 
-// TestResolvePicksNewestVersionedCacheBinary: with several versioned
-// installs in the cache, the newest version is reported. Version parts are
-// compared numerically (2026.8.19 > 2026.1.1), not as strings.
+// Version parts are compared numerically (2026.8.19 > 2026.1.1), not as strings.
 func TestResolvePicksNewestVersionedCacheBinary(t *testing.T) {
 	dir := cacheHome(t)
 	cache := filepath.Join(dir, "go-ytdlp")
@@ -123,7 +119,7 @@ func TestResolvePicksNewestVersionedCacheBinary(t *testing.T) {
 		}
 	}
 	orig := lookPath
-	lookPath = func(name string) (string, error) { return "", errNotFound }
+	lookPath = func(_ string) (string, error) { return "", errNotFound }
 	defer func() { lookPath = orig }()
 
 	set := Probe(context.Background(), "")

@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// attemptAt returns one live attempt under the state's mutex.
 func attemptAt(t *testing.T, l *liveState, id string) (LiveAttempt, bool) {
 	t.Helper()
 	l.mu.Lock()

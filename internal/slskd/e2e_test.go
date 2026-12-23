@@ -121,7 +121,6 @@ func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 1. Search.
 	res, err := coordinator.Search(ctx, SearchOptions{
 		Query: "beethoven", PollInitial: 5 * time.Millisecond, PollMax: 5 * time.Millisecond, SettleGrace: -1,
 	})
@@ -136,7 +135,6 @@ func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 		t.Fatalf("group = %+v", group)
 	}
 
-	// 2. Enqueue.
 	enq, err := reconciler.Enqueue(ctx, EnqueueRequest{
 		SearchID:   res.SearchID,
 		SearchText: res.Query,
@@ -150,7 +148,6 @@ func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 		t.Fatalf("status after enqueue = %s", enq.Job.Status)
 	}
 
-	// 3. Poll until the transfer is complete.
 	jobs, err := reconciler.Poll(ctx)
 	if err != nil {
 		t.Fatalf("poll: %v", err)
@@ -159,7 +156,6 @@ func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 		t.Fatalf("poll status = %+v", jobs)
 	}
 
-	// 4. Ingest.
 	imported, err := ingestor.Ingest(ctx, jobs[0])
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
@@ -171,7 +167,6 @@ func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 		t.Fatal("no hash recorded")
 	}
 
-	// 5. The bytes and the provenance record are both on disk.
 	runs, err := manifest.ListRunManifests(mount)
 	if err != nil || len(runs) != 1 {
 		t.Fatalf("runs = %v, err = %v", runs, err)
@@ -195,7 +190,6 @@ func TestEndToEndSearchEnqueuePollIngest(t *testing.T) {
 		t.Fatalf("verification = %+v", results)
 	}
 
-	// 6. The durable job agrees, and nothing is left pending.
 	stored, err := store.Get(imported.ID)
 	if err != nil {
 		t.Fatal(err)

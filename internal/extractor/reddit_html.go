@@ -11,9 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sk3y04/provenance-engine/internal/ratelimit"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/sk3y04/provenance-engine/internal/ratelimit"
 )
 
 // Reddit's network security blocks cookie-authenticated requests to the .json
@@ -132,7 +133,6 @@ func fetchRdListingHTML(ctx context.Context, d *Deps, cookiesFile string, target
 	return posts, next, nil
 }
 
-// rdAttr returns the value of an element attribute, or "".
 func rdAttr(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if a.Key == key {
@@ -142,8 +142,6 @@ func rdAttr(n *html.Node, key string) string {
 	return ""
 }
 
-// rdHasClass reports whether one of the element's space-separated classes
-// matches want.
 func rdHasClass(n *html.Node, want string) bool {
 	for _, c := range strings.Fields(rdAttr(n, "class")) {
 		if c == want {
@@ -153,7 +151,6 @@ func rdHasClass(n *html.Node, want string) bool {
 	return false
 }
 
-// rdWalk calls fn for every element node in the subtree rooted at n.
 func rdWalk(n *html.Node, fn func(*html.Node)) {
 	if n.Type == html.ElementNode {
 		fn(n)
@@ -163,7 +160,6 @@ func rdWalk(n *html.Node, fn func(*html.Node)) {
 	}
 }
 
-// rdTextContent concatenates the text nodes under n.
 func rdTextContent(n *html.Node) string {
 	var b strings.Builder
 	var walk func(*html.Node)
@@ -340,8 +336,6 @@ func rdSelfTextFromDoc(doc *html.Node, postID string) string {
 	return body
 }
 
-// rdRenderBlockText renders an HTML subtree as plain text, inserting newlines
-// at block boundaries and <br>.
 func rdRenderBlockText(n *html.Node) string {
 	var b strings.Builder
 	var walk func(*html.Node)

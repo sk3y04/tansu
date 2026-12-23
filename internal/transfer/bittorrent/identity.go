@@ -208,7 +208,6 @@ func parseIdentityString(raw string) (Identity, error) {
 	return Identity{V1: v1, HasV1: true}, nil
 }
 
-// parseV2Hex decodes a full 32-byte v2 infohash without truncating it.
 func parseV2Hex(s string) (infohash_v2.T, error) {
 	var h infohash_v2.T
 	if len(s) != len(h)*2 {

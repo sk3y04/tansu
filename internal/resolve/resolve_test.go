@@ -101,7 +101,6 @@ func TestErrorIsByCategory(t *testing.T) {
 	if errors.Is(e, &Error{Category: ErrRateLimit}) {
 		t.Fatal("different category should not match")
 	}
-	// A wrapped standard error stays reachable through the cause chain.
 	wrapped := NewError(ErrUnavailable, "canceled", context.Canceled)
 	if !errors.Is(wrapped, context.Canceled) {
 		t.Fatal("cause chain should reach context.Canceled")

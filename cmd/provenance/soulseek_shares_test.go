@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestSoulseekSharesAndUploadsCLI drives the share opt-in and upload monitor
-// against a fake slskd.
 func TestSoulseekSharesAndUploadsCLI(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -119,8 +117,6 @@ func TestSoulseekSharesAndUploadsCLI(t *testing.T) {
 	}
 }
 
-// TestSoulseekSharesRequireConfiguredRoot proves the CLI does not invent a share
-// root.
 func TestSoulseekSharesRequireConfiguredRoot(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

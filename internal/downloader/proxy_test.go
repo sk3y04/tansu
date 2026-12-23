@@ -1,9 +1,5 @@
 package downloader
 
-// Tests for the explicit proxy routing UseProxy adds, and the private-network
-// guards it lifts: an operator who configures a proxy has declared that local
-// and internal destinations are intentional.
-
 import (
 	"context"
 	"io"
@@ -16,9 +12,8 @@ import (
 	"testing"
 )
 
-// newForwardingProxy returns an httptest server that records the request URLs
-// it receives and forwards each hop verbatim. It never follows redirects
-// itself, so the client under test owns its redirect policy.
+// The forwarding proxy never follows redirects itself, so the client under
+// test owns its redirect policy.
 func newForwardingProxy(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Value) {
 	t.Helper()
 	var hits atomic.Int32
@@ -70,7 +65,7 @@ func TestUseProxyRoutesAndLiftsGuards(t *testing.T) {
 	// test proves both routing and the redirect guard lift in one flow.
 	finalBody := "final-payload"
 	var finalHits atomic.Int32
-	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		finalHits.Add(1)
 		_, _ = io.WriteString(w, finalBody)
 	}))
@@ -83,7 +78,6 @@ func TestUseProxyRoutesAndLiftsGuards(t *testing.T) {
 
 	dest := filepath.Join(t.TempDir(), "moved.bin")
 
-	// Without a proxy every hop is private and the URL guard refuses the first.
 	plain := New()
 	plain.Progress = nopProgress{}
 	if err := plain.Download(context.Background(), startSrv.URL+"/a.bin", dest, ""); err == nil || !strings.Contains(err.Error(), "private network") {

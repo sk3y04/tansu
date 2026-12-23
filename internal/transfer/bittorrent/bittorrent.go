@@ -318,16 +318,15 @@ type Session struct {
 	ownStorage storage.ClientImplCloser
 }
 
-// lockPath is the stable sidecar for this root's ownership. filelock appends
-// ".lock"; the path is inside the root so any spelling that resolves to the
-// same directory contends on the same inode.
+// filelock appends ".lock"; the path is inside the root so any spelling that
+// resolves to the same directory contends on the same inode.
 func (s *Session) lockPath() string {
 	return jobLockPath(s.staging)
 }
 
-// jobLockPath is the ownership key for a job root. filelock keys its sidecar on
-// path+".lock", so this is `<root>/.provenance/torrent/staging.lock`. Recheck and
-// a fetch must name the same key or they would not contend at all.
+// filelock keys its sidecar on path+".lock", so this is
+// `<root>/.provenance/torrent/staging.lock`. Recheck and a fetch must name the
+// same key or they would not contend at all.
 func jobLockPath(root string) string {
 	return filepath.Join(root, filepath.FromSlash(torrentStateDir), "staging")
 }
@@ -391,8 +390,8 @@ func New(cfg Config) (*Session, error) {
 	return s, nil
 }
 
-// acquireOwnership takes the root lock without waiting. Contention is the
-// ordinary "another run is active" case and must not block or touch anything.
+// Contention is the ordinary "another run is active" case and must not block or
+// touch anything.
 func (s *Session) acquireOwnership() error {
 	s.ownMu.Lock()
 	defer s.ownMu.Unlock()
@@ -411,10 +410,9 @@ func (s *Session) acquireOwnership() error {
 	return nil
 }
 
-// releaseOwnership drops the lock exactly once. Release is explicit on success,
-// error and cancellation (all of which end at Close); process death releases it
-// through the OS, because the lock is an flock/LockFileEx held on an open
-// descriptor.
+// Release is explicit on success, error and cancellation (all of which end at
+// Close); process death releases it through the OS, because the lock is an
+// flock/LockFileEx held on an open descriptor.
 func (s *Session) releaseOwnership() error {
 	s.ownMu.Lock()
 	defer s.ownMu.Unlock()
@@ -426,7 +424,6 @@ func (s *Session) releaseOwnership() error {
 	return err
 }
 
-// checkOpen fails fast when the session has already been closed.
 func (s *Session) checkOpen() error {
 	s.ownMu.Lock()
 	defer s.ownMu.Unlock()
@@ -465,8 +462,7 @@ func (s *Session) Close() error {
 	return errors.Join(err, s.releaseOwnership())
 }
 
-// clientConfig builds the library client configuration for a session. It is
-// separate from newClient so a test can inspect every switch the discovery
+// Separate from newClient so a test can inspect every switch the discovery
 // profile sets without starting a client (and without opening a socket).
 func clientConfig(staging string, cfg Config) *at.ClientConfig {
 	cc := at.NewDefaultClientConfig()
@@ -537,13 +533,12 @@ var clientOpenHook func(*at.Client)
 // and overrides are applied and before payload requests begin. Nil in production.
 var filePriorityHook func(map[string]int)
 
-// newClient builds the library client. Limits are conservative; the library
-// defaults assume a long-lived desktop client, not one short job.
+// Limits are conservative; the library defaults assume a long-lived desktop
+// client, not one short job.
 func newClient(staging string, cfg Config) (*at.Client, error) {
 	return at.NewClient(clientConfig(staging, cfg))
 }
 
-// parsePeers validates explicit peer addresses.
 func parsePeers(raw []string) ([]at.PeerInfo, error) {
 	out := make([]at.PeerInfo, 0, len(raw))
 	for _, p := range raw {
@@ -564,7 +559,6 @@ func parsePeers(raw []string) ([]at.PeerInfo, error) {
 	return out, nil
 }
 
-// peerAddr is the minimal peer address the library asks for.
 type peerAddr struct {
 	host string
 	port int
@@ -573,9 +567,9 @@ type peerAddr struct {
 func (p peerAddr) String() string  { return net.JoinHostPort(p.host, strconv.Itoa(p.port)) }
 func (p peerAddr) Network() string { return "tcp" }
 
-// source is a parsed torrent source. Raw magnet URIs and local paths stay in
-// memory only: they can carry trackers, passkeys, and local paths that must
-// not reach a capture manifest or a diagnostic.
+// Raw magnet URIs and local paths stay in memory only: they can carry trackers,
+// passkeys, and local paths that must not reach a capture manifest or a
+// diagnostic.
 type source struct {
 	kind string // "magnet" or "file"
 	// id is the canonical identity. v1 and v2 hashes are kept separately and in
@@ -649,7 +643,6 @@ func parseSource(raw string) (source, error) {
 	return source{kind: "file", id: id, infoHash: id.StorageKey(), path: raw}, nil
 }
 
-// opened is one torrent with metadata available and paths validated.
 // applyAdmissionOpts closes the window between "torrent exists" and "layout has
 // been checked": storage is deferred, and no piece data moves in either
 // direction, from the moment the torrent is created. The explicit
@@ -661,8 +654,7 @@ func applyAdmissionOpts(spec *at.TorrentSpec) {
 	spec.DisallowDataUpload = true
 }
 
-// admitSpec applies admission and discovery policy to a spec before the library
-// sees it. It is the single place a torrent enters this session, so a spec that
+// It is the single place a torrent enters this session, so a spec that
 // carries trackers, webseeds, metainfo sources, DHT hints or magnet-supplied
 // peer addresses cannot skip the policy — including on resume, where the spec
 // is rebuilt from the persisted metainfo.
@@ -671,7 +663,6 @@ func (s *Session) admitSpec(spec *at.TorrentSpec) {
 	applySpecDiscovery(spec, s.cfg.Discovery)
 }
 
-// isPrivateInfo reports BEP 27's private=1 flag on a parsed info dictionary.
 func isPrivateInfo(info *metainfo.Info) bool {
 	return info != nil && info.Private != nil && *info.Private
 }
@@ -734,9 +725,9 @@ func (s *Session) checkVerifiable(id Identity, mi metainfo.MetaInfo) error {
 		ErrUnsupportedIdentity)
 }
 
-// openPayload opens payload storage. It is called only after the layout and the
-// requested selection have passed admission, so a rejected job never creates a
-// payload directory, part file or completed piece.
+// It is called only after the layout and the requested selection have passed
+// admission, so a rejected job never creates a payload directory, part file or
+// completed piece.
 func (o *opened) openPayload(ctx context.Context) error {
 	if err := o.t.OpenStorage(ctx, nil); err != nil {
 		return fmt.Errorf("open payload storage: %w", err)
@@ -768,9 +759,8 @@ func (o *opened) validateStagingPaths() error {
 	return nil
 }
 
-// enableTransfer lifts the admission gate once priorities describe the selected
-// files. Uploads stay enabled during the transfer: reciprocity is what keeps
-// some peers willing to send.
+// Uploads stay enabled during the transfer: reciprocity is what keeps some peers
+// willing to send.
 func (o *opened) enableTransfer() {
 	o.t.AllowDataDownload()
 	o.t.AllowDataUpload()
@@ -797,10 +787,9 @@ type opened struct {
 	writeErr error
 }
 
-// noteStorageError records the first storage write failure. Installing this
-// handler replaces the library default, which logs and disables data download
-// without telling the caller: a failed write would otherwise look like a
-// transfer that never finishes.
+// Installing this handler replaces the library default, which logs and disables
+// data download without telling the caller: a failed write would otherwise look
+// like a transfer that never finishes.
 func (o *opened) noteStorageError(err error) {
 	if err == nil {
 		return
@@ -812,7 +801,6 @@ func (o *opened) noteStorageError(err error) {
 	o.errMu.Unlock()
 }
 
-// storageError returns the recorded write failure, if any.
 func (o *opened) storageError() error {
 	o.errMu.Lock()
 	defer o.errMu.Unlock()
@@ -916,32 +904,14 @@ func (s *Session) fetchSource(ctx context.Context, src source, selection []strin
 	if job.Payload != nil {
 		key := captureKey(job.JobID, job.Payload.Assets)
 		if path, ok := s.findCommittedCapture(key); ok {
-			if verr := s.verifyStagedAssets(job.Payload.Assets); verr == nil {
-				cap, cerr := s.adoptCapture(job, key, path, 0, warnings)
+			verr := s.verifyStagedAssets(job.Payload.Assets)
+			if verr == nil {
+				captured, cerr := s.adoptCapture(job, key, path, 0, warnings)
 				if cerr != nil {
 					return Capture{}, cerr
 				}
-				return s.clearStaleSeeding(job, cap)
-			} else {
-				warnings = append(warnings, verr.Error())
-				if err := s.markPayloadPending(job); err != nil {
-					return Capture{}, err
-				}
+				return s.clearStaleSeeding(job, captured)
 			}
-		}
-	}
-
-	// 2. Payload verified on an earlier run: capture from staging only.
-	if job.State.Payload == PayloadReady && job.Payload != nil && len(job.Payload.Assets) > 0 {
-		if verr := s.verifyStagedAssets(job.Payload.Assets); verr == nil {
-			cap, cerr := s.captureStaged(job, 0, warnings)
-			if cerr != nil {
-				return Capture{}, cerr
-			}
-			return s.clearStaleSeeding(job, cap)
-		} else {
-			// The attestation is stale. Report it, drop back to unverified and
-			// let the normal resume path re-verify and repair.
 			warnings = append(warnings, verr.Error())
 			if err := s.markPayloadPending(job); err != nil {
 				return Capture{}, err
@@ -949,7 +919,24 @@ func (s *Session) fetchSource(ctx context.Context, src source, selection []strin
 		}
 	}
 
-	// 3. Transfer.
+	// 2. Payload verified on an earlier run: capture from staging only.
+	if job.State.Payload == PayloadReady && job.Payload != nil && len(job.Payload.Assets) > 0 {
+		verr := s.verifyStagedAssets(job.Payload.Assets)
+		if verr == nil {
+			captured, cerr := s.captureStaged(job, 0, warnings)
+			if cerr != nil {
+				return Capture{}, cerr
+			}
+			return s.clearStaleSeeding(job, captured)
+		}
+		// The attestation is stale. Report it, drop back to unverified and
+		// let the normal resume path re-verify and repair.
+		warnings = append(warnings, verr.Error())
+		if err := s.markPayloadPending(job); err != nil {
+			return Capture{}, err
+		}
+	}
+
 	return s.transferAndCapture(ctx, callerCtx, src, job, warnings, preOpened)
 }
 
@@ -1062,7 +1049,7 @@ func (s *Session) transferAndCapture(ctx context.Context, callerCtx context.Cont
 		}
 	}
 
-	cap, err := s.captureStaged(job, bytesRead, warnings)
+	captured, err := s.captureStaged(job, bytesRead, warnings)
 	if err != nil {
 		return Capture{}, err
 	}
@@ -1071,37 +1058,36 @@ func (s *Session) transferAndCapture(ctx context.Context, callerCtx context.Cont
 		// Capture is committed and returned below; seeding is a separate state
 		// that must not hold the capture back.
 		if err := s.markSeeding(job, SeedingActive); err != nil {
-			return cap, err
+			return captured, err
 		}
 		<-callerCtx.Done()
 		if err := s.markSeeding(job, SeedingStopped); err != nil {
-			return cap, err
+			return captured, err
 		}
 		// Report the state as it is when the command returns, not as it was
 		// when the capture was committed.
-		cap.State = job.State
+		captured.State = job.State
 	}
-	return s.clearStaleSeeding(job, cap)
+	return s.clearStaleSeeding(job, captured)
 }
 
-// clearStaleSeeding records that this run is not seeding. An abruptly killed
-// --seed run leaves "seeding" in the record, and a later run that adopts the
-// capture without seeding must not persist a claim that is already false when
-// it is written. KeepSeeding runs record their own transitions.
-func (s *Session) clearStaleSeeding(job *jobRecord, cap Capture) (Capture, error) {
+// An abruptly killed --seed run leaves "seeding" in the record, and a later run
+// that adopts the capture without seeding must not persist a claim that is
+// already false when it is written. KeepSeeding runs record their own
+// transitions.
+func (s *Session) clearStaleSeeding(job *jobRecord, captured Capture) (Capture, error) {
 	if s.cfg.KeepSeeding || job.State.Seeding == SeedingStopped {
-		cap.State = job.State
-		return cap, nil
+		captured.State = job.State
+		return captured, nil
 	}
 	if err := s.markSeeding(job, SeedingStopped); err != nil {
-		return cap, err
+		return captured, err
 	}
-	cap.State = job.State
-	return cap, nil
+	captured.State = job.State
+	return captured, nil
 }
 
-// captureStaged commits a capture from the job's verified payload. It never
-// touches the torrent client, so a capture retry reuses staged bytes.
+// It never touches the torrent client, so a capture retry reuses staged bytes.
 func (s *Session) captureStaged(job *jobRecord, bytesRead int64, warnings []string) (Capture, error) {
 	assets := job.Payload.Assets
 	key := captureKey(job.JobID, assets)
@@ -1124,8 +1110,6 @@ func (s *Session) captureStaged(job *jobRecord, bytesRead int64, warnings []stri
 	return s.captureResult(job, assets, key, manifestPath, bytesRead, warnings, false), nil
 }
 
-// open adds the torrent, waits for metadata, persists the exact metainfo once,
-// and validates every path in it.
 func (s *Session) open(ctx context.Context, src source) (*opened, error) {
 	miPath := s.metainfoPath(src.id)
 
@@ -1306,11 +1290,10 @@ func (s *Session) open(ctx context.Context, src source) (*opened, error) {
 	return o, nil
 }
 
-// waitForInfo blocks until the torrent has metadata. It re-offers the configured
-// explicit peers while nothing is connected, for the same reason the transfer
-// phase does: the library dials a peer once, drops it on a failed handshake and
-// never retries, and a magnet whose only peer is briefly unavailable would
-// otherwise never resolve.
+// It re-offers the configured explicit peers while nothing is connected, for the
+// same reason the transfer phase does: the library dials a peer once, drops it
+// on a failed handshake and never retries, and a magnet whose only peer is
+// briefly unavailable would otherwise never resolve.
 func (s *Session) waitForInfo(ctx context.Context, t *at.Torrent) error {
 	if len(s.peers) == 0 {
 		select {
@@ -1387,10 +1370,9 @@ func validateInfoPaths(info *metainfo.Info) ([]string, error) {
 	return rels, nil
 }
 
-// validatedFiles pairs library file handles with validated relative paths.
 // Every file in the torrent is validated, not only the selected ones: a piece
 // can span files, so an unsafe neighbour is still a path we would write to.
-func validatedFiles(t *at.Torrent, info *metainfo.Info, name string) ([]validatedFile, map[string]*at.File, error) {
+func validatedFiles(t *at.Torrent, info *metainfo.Info, _ string) ([]validatedFile, map[string]*at.File, error) {
 	rels, err := validateInfoPaths(info)
 	if err != nil {
 		return nil, nil, err
@@ -1422,9 +1404,8 @@ func isPaddingFile(fi metainfo.FileInfo) bool {
 	return strings.ContainsRune(fi.Attr, 'p')
 }
 
-// resolveSelection maps requested paths onto torrent files. Selection is exact
-// and case-sensitive; a mistyped name is an error, never a silent whole-torrent
-// download.
+// Selection is exact and case-sensitive; a mistyped name is an error, never a
+// silent whole-torrent download.
 func (o *opened) resolveSelection(selection []string) ([]validatedFile, error) {
 	seen := make(map[string]struct{}, len(selection))
 	out := make([]validatedFile, 0, len(selection))
@@ -1446,7 +1427,6 @@ func (o *opened) resolveSelection(selection []string) ([]validatedFile, error) {
 	return out, nil
 }
 
-// checkSelectedSize rejects an oversized selection before any payload moves.
 func checkSelectedSize(selected []validatedFile, limit int64) error {
 	if limit <= 0 {
 		return nil
@@ -1461,8 +1441,6 @@ func checkSelectedSize(selected []validatedFile, limit int64) error {
 	return nil
 }
 
-// stagingChecks rejects a staging root that already contains a symlink on the
-// path we are about to write through.
 func (s *Session) stagingChecks(stagingRoot string) error {
 	rel, err := filepath.Rel(s.staging, stagingRoot)
 	if err != nil {
@@ -1471,8 +1449,8 @@ func (s *Session) stagingChecks(stagingRoot string) error {
 	return checkNoSymlink(s.staging, filepath.ToSlash(rel))
 }
 
-// hasRetainedData reports whether anything from a previous attempt is on disk.
-// Only then is a full piece re-hash worth its cost.
+// Only a full piece re-hash is worth its cost when something from a previous
+// attempt is on disk.
 func (o *opened) hasRetainedData() bool {
 	found := false
 	_ = filepath.WalkDir(o.stagingRoot, func(p string, d os.DirEntry, err error) error {
@@ -1705,8 +1683,7 @@ func (o *opened) finalizedPath(rel string) (string, error) {
 	return full, nil
 }
 
-// report emits one throttled progress sample.
-func (s *Session) report(o *opened, selected []validatedFile) {
+func (s *Session) report(_ *opened, selected []validatedFile) {
 	if s.cfg.OnUpdate == nil {
 		return
 	}
@@ -1736,8 +1713,8 @@ func selectedVerified(selected []validatedFile) int64 {
 	return verified
 }
 
-// persistMetainfo writes the exact metainfo bytes the client holds. Re-reading
-// it on the next run is what lets a resume start without a peer.
+// Re-reading the exact bytes on the next run is what lets a resume start without
+// a peer.
 func (s *Session) persistMetainfo(t *at.Torrent, path string, want Identity) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
@@ -1767,8 +1744,6 @@ func (s *Session) persistMetainfo(t *at.Torrent, path string, want Identity) err
 	return nil
 }
 
-// loadPersistedMetainfo loads a previously persisted metainfo and checks that
-// it still describes the requested torrent.
 func loadPersistedMetainfo(path string, want Identity) (*metainfo.MetaInfo, error) {
 	mi, err := metainfo.LoadFromFile(path)
 	if err != nil {

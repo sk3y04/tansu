@@ -1,8 +1,5 @@
 package config
 
-// Tests for the flag-defaults file: parsing, normalization and the XDG path
-// resolution the CLI applies before any command runs.
-
 import (
 	"errors"
 	"io/fs"

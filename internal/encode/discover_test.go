@@ -16,8 +16,6 @@ func TestResolveBinariesMissing(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error when ffmpeg is missing from PATH")
 	}
-	// The preflight error must explain the external prerequisite and give
-	// per-platform installation guidance.
 	for _, want := range []string{
 		"ffmpeg not found on PATH",
 		"external prerequisite",
@@ -144,7 +142,6 @@ func TestAvailableEncodersPartial(t *testing.T) {
 }
 
 func TestResolveEncoderAuto(t *testing.T) {
-	// auto picks the first available in QSV > AMF > NVENC order.
 	fake := &fakeRunner{probeOut: allEncoders()}
 	enc, err := ResolveEncoder(context.Background(), "auto", "ffmpeg", fake)
 	if err != nil {
@@ -154,7 +151,6 @@ func TestResolveEncoderAuto(t *testing.T) {
 		t.Fatalf("auto should prefer qsv, got %s", enc.Name())
 	}
 
-	// With only nvenc present, auto selects nvenc.
 	fake2 := &fakeRunner{probeOut: " V.....    av1_nvenc              NVIDIA NVENC AV1 encoder\n"}
 	enc2, err := ResolveEncoder(context.Background(), "auto", "ffmpeg", fake2)
 	if err != nil {
@@ -166,7 +162,6 @@ func TestResolveEncoderAuto(t *testing.T) {
 }
 
 func TestResolveEncoderExplicitAndError(t *testing.T) {
-	// Explicit alias resolves to the backend.
 	fake := &fakeRunner{probeOut: allEncoders()}
 	enc, err := ResolveEncoder(context.Background(), "av1_amf", "ffmpeg", fake)
 	if err != nil {
@@ -176,20 +171,17 @@ func TestResolveEncoderExplicitAndError(t *testing.T) {
 		t.Fatalf("ResolveEncoder(av1_amf) = %s, want amf", enc.Name())
 	}
 
-	// Explicit codec absent from build -> clear "not supported" error.
 	fakeOnlyQSV := &fakeRunner{probeOut: qsvAvailable()}
 	_, err = ResolveEncoder(context.Background(), "nvenc", "ffmpeg", fakeOnlyQSV)
 	if err == nil || !strings.Contains(err.Error(), "not supported by this ffmpeg build") {
 		t.Fatalf("expected unsupported error, got %v", err)
 	}
 
-	// Unknown codec name.
 	_, err = ResolveEncoder(context.Background(), "theora", "ffmpeg", fakeOnlyQSV)
 	if err == nil || !strings.Contains(err.Error(), "unknown --encoder") {
 		t.Fatalf("expected unknown-encoder error, got %v", err)
 	}
 
-	// No hardware AV1 encoder at all with auto.
 	fakeNone := &fakeRunner{probeOut: " V.....    libvpx-vp9             VP9 encoder\n"}
 	_, err = ResolveEncoder(context.Background(), "auto", "ffmpeg", fakeNone)
 	if err == nil {

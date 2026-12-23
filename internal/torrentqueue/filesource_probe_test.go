@@ -19,7 +19,6 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 )
 
-// writeTorrentFile builds a real .torrent over files and returns its path.
 func writeTorrentFile(t *testing.T, name string, files map[string][]byte) string {
 	t.Helper()
 	dir := t.TempDir()

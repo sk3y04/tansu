@@ -62,7 +62,7 @@ func ImportPDF(ctx context.Context, vaultRoot, pdfPath, collectionName string) (
 // ImportPDFWithOptions extracts page-pinned passages. The PDF itself is stored
 // once and never rewritten; any structured analysis is stored as a separate
 // content-addressed derivation pointing at the PDF's SHA-256.
-func ImportPDFWithOptions(ctx context.Context, vaultRoot, pdfPath, collectionName string, opts PDFOptions) (*archive.Revision, error) {
+func ImportPDFWithOptions(ctx context.Context, vaultRoot, pdfPath, _ string, opts PDFOptions) (*archive.Revision, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -19,6 +19,7 @@ import (
 
 var storeMu sync.Mutex
 
+// Subscription is a recurring download source and its run history.
 type Subscription struct {
 	Name            string                    `json:"name"`
 	URL             string                    `json:"url"`
@@ -31,10 +32,12 @@ type Subscription struct {
 	Metadata        map[string]map[string]int `json:"metadata,omitempty"`
 }
 
+// Store is the on-disk watch subscription document.
 type Store struct {
 	Subscriptions map[string]Subscription `json:"subscriptions"`
 }
 
+// Add creates or updates the named subscription with rawURL and opts.
 func Add(name, rawURL string, opts config.Config) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -63,6 +66,7 @@ func Add(name, rawURL string, opts config.Config) error {
 	return save(s)
 }
 
+// List returns all subscriptions sorted by name.
 func List() ([]Subscription, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -83,6 +87,7 @@ func List() ([]Subscription, error) {
 	return out, nil
 }
 
+// Get returns the named subscription.
 func Get(name string) (Subscription, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -106,6 +111,7 @@ func Get(name string) (Subscription, error) {
 	return sub, nil
 }
 
+// Remove deletes the named subscription.
 func Remove(name string) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -126,6 +132,7 @@ func Remove(name string) error {
 	return save(s)
 }
 
+// MarkRun records a completed run time for the named subscription.
 func MarkRun(name string) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -153,6 +160,8 @@ func MarkRun(name string) error {
 	return save(s)
 }
 
+// MarkRunWithStatus records the last run duration and status for the named
+// subscription.
 func MarkRunWithStatus(name string, duration time.Duration, status string) error {
 	storeMu.Lock()
 	defer storeMu.Unlock()

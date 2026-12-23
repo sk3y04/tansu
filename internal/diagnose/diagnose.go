@@ -3,6 +3,8 @@ package diagnose
 
 import "strings"
 
+// Hint returns a human-readable suggestion for a common download error, or an
+// empty string when err is nil or unrecognized.
 func Hint(err error) string {
 	if err == nil {
 		return ""

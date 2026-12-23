@@ -76,9 +76,7 @@ func redactSecrets(s string) string {
 }
 
 func redactURLs(s string) string {
-	return urlPattern.ReplaceAllStringFunc(s, func(match string) string {
-		return URL(match)
-	})
+	return urlPattern.ReplaceAllStringFunc(s, URL)
 }
 
 var urlPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)

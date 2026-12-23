@@ -1,7 +1,5 @@
 package main
 
-// dedup unit tests: grouping, waste accounting and the delete-keeps-first rule.
-
 import (
 	"os"
 	"path/filepath"
@@ -91,7 +89,6 @@ func TestDeleteDuplicateGroupsKeepsFirst(t *testing.T) {
 	if wasted == 0 {
 		t.Fatal("wasted accounting must be non-zero")
 	}
-	// The lexicographically first path survives.
 	if _, err := os.Stat(filepath.Join(root, "a-first.bin")); err != nil {
 		t.Fatalf("kept file missing: %v", err)
 	}

@@ -13,8 +13,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/atomicfile"
 )
 
-// jobFixture builds a valid v2 record for tests. Callers mutate one field to
-// describe the case they care about.
+// Callers mutate one field to describe the case they care about.
 func jobFixture(ih string, mutate func(*jobRecord)) *jobRecord {
 	job := &jobRecord{
 		Format:     JobFormatVersion,
@@ -44,8 +43,6 @@ func jobFixture(ih string, mutate func(*jobRecord)) *jobRecord {
 	return job
 }
 
-// writeJobFixture persists a record under the canonical name for its id and
-// returns the path.
 func writeJobFixture(t *testing.T, root string, job *jobRecord) string {
 	t.Helper()
 	dir := filepath.Join(root, filepath.FromSlash(torrentStateDir))
@@ -121,7 +118,6 @@ func TestListJobsDeterministicOrderAndProjection(t *testing.T) {
 		t.Errorf("updated_at = %s", first.UpdatedAt)
 	}
 
-	// A second listing must produce the same order.
 	again, err := ListJobs(root)
 	if err != nil {
 		t.Fatalf("ListJobs again: %v", err)
@@ -577,7 +573,7 @@ func TestStatusCanonicalStagingRoot(t *testing.T) {
 func TestStatusRejectsSymlinkedRecord(t *testing.T) {
 	outside := t.TempDir()
 	ih := hashOf('d')
-	real := writeJobFixture(t, outside, jobFixture(ih, nil))
+	realPath := writeJobFixture(t, outside, jobFixture(ih, nil))
 
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(torrentStateDir))
@@ -585,7 +581,7 @@ func TestStatusRejectsSymlinkedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, jobID(ih)+".job.json")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(realPath, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 

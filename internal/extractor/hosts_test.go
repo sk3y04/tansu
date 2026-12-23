@@ -74,8 +74,6 @@ func TestParsersRejectLookalikeHosts(t *testing.T) {
 	}
 }
 
-// TestAlbumURLRejectsLookalikeHosts proves the album router uses exact/domain
-// matching for its index and album hosts.
 func TestAlbumURLRejectsLookalikeHosts(t *testing.T) {
 	if len(albIndexHosts) == 0 || len(albAlbumHosts) == 0 {
 		t.Fatal("album host tables are empty")

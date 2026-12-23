@@ -14,10 +14,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 )
 
-// ---------------------------------------------------------------------------
-// Scan & pick view
-// ---------------------------------------------------------------------------
-
 func (m *model) updateScanPick(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.scan.awaitURL {
 		switch msg.String() {

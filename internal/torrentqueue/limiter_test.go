@@ -32,7 +32,7 @@ func TestQueueSharedLimiterWiring(t *testing.T) {
 	g := newGatedTransfer()
 	var mu sync.Mutex
 	seen := []Request{}
-	g.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	g.behavior = func(_ context.Context, req Request) (Outcome, error) {
 		mu.Lock()
 		seen = append(seen, req)
 		mu.Unlock()
@@ -88,7 +88,7 @@ func TestQueueSharedLimiterWiring(t *testing.T) {
 	startAll(t, store2, c.ID)
 	g2 := newGatedTransfer()
 	var got Request
-	g2.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	g2.behavior = func(_ context.Context, req Request) (Outcome, error) {
 		got = req
 		return successOutcome(req), nil
 	}
@@ -100,7 +100,6 @@ func TestQueueSharedLimiterWiring(t *testing.T) {
 	}
 }
 
-// TestQueueRateValidation is acceptance 1's boundary half.
 func TestQueueRateValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name string

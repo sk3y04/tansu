@@ -65,7 +65,6 @@ func emitEvent(ctx context.Context, sink event.Sink, e event.Event) {
 	event.Emit(ctx, sink, e)
 }
 
-// depsFor returns the engine-owned Deps, falling back to the shared default.
 func depsFor(d *extractor.Deps) *extractor.Deps {
 	if d == nil {
 		return extractor.Default()

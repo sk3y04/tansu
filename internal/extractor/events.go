@@ -19,10 +19,8 @@ type eventProgress struct {
 	ctx  context.Context
 }
 
-// newEventProgress adapts an event.Sink to downloader.ProgressReporter so the
-// existing yt-dlp/HTTP progress machinery can feed structured events. The
-// operation context is carried so progress emission stops when the operation is
-// canceled.
+// The operation context is carried so progress emission stops when the
+// operation is canceled.
 func newEventProgress(ctx context.Context, sink event.Sink) downloader.ProgressReporter {
 	if ctx == nil {
 		ctx = context.Background()

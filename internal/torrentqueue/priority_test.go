@@ -1,7 +1,5 @@
 package torrentqueue
 
-// BT-09b: download priorities inside an immutable selection.
-
 import (
 	"context"
 	"errors"
@@ -46,7 +44,6 @@ func TestQueuePriorityEditsOverrideNotSelection(t *testing.T) {
 		t.Fatalf("clearing left an override: %+v", normal.Priorities)
 	}
 
-	// Refusals: unselected path, invalid level, bad path, unresolved entry.
 	if _, uerr := store.SetPriority(entry.ID, "alpha/c.bin", "high"); !errors.Is(uerr, ErrSelectionNotSelected) {
 		t.Fatalf("unselected path = %v, want ErrSelectionNotSelected", uerr)
 	}
@@ -97,7 +94,6 @@ func TestQueuePriorityRefusedWhileRunnerOwnsQueue(t *testing.T) {
 	}
 }
 
-// priorityRecorder records the priorities each attempt was handed.
 type priorityRecorder struct {
 	Adapter
 	got chan map[string]string
@@ -152,7 +148,6 @@ func TestQueuePriorityReachesRequest(t *testing.T) {
 	if _, serr := os.Stat(ws + "/alpha/c.bin"); !os.IsNotExist(serr) {
 		t.Fatal("an unselected file was fetched")
 	}
-	// The override is not part of the capture identity.
 	if done.Capture == nil {
 		t.Fatal("no capture")
 	}
@@ -210,7 +205,6 @@ func TestQueuePrioritySurvivesInterrupt(t *testing.T) {
 	}); uerr != nil {
 		t.Fatalf("restart entry: %v", uerr)
 	}
-	// Resume with a fresh runner and let it finish.
 	sum, rerr := NewRunner(store, realAdapter(), Options{Log: os.Stderr}).Run(context.Background())
 	if rerr != nil || sum.Completed != 1 {
 		t.Fatalf("resume: %+v %v", sum, rerr)

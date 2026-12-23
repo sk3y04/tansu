@@ -152,8 +152,6 @@ func TestFetchTorrentValidatesBeforeTouchingTheSwarm(t *testing.T) {
 	}
 }
 
-// TestNormalizeTorrentSelectionDedupesAndPreservesOrder pins the selection rules:
-// duplicates collapse, order is kept, and the result is what the caller passed.
 func TestNormalizeTorrentSelectionDedupesAndPreservesOrder(t *testing.T) {
 	got, err := normalizeTorrentSelection([]string{"b/2.bin", " a/1.bin ", "b/2.bin", "c/3.bin"})
 	if err != nil {

@@ -11,7 +11,7 @@ import (
 // Capabilities-vs-operation race: Probe replaces the tool report while
 // operation paths read it. Readers must use the synchronized accessors, the
 // same ones runYtdlpInternal and ensureYtdlpForScan use. Run with -race.
-func TestDepsProbeConcurrentWithToolReads(t *testing.T) {
+func TestDepsProbeConcurrentWithToolReads(_ *testing.T) {
 	d := NewDeps()
 
 	stop := make(chan struct{})

@@ -21,15 +21,12 @@ func testJobID(n byte) string {
 	return "bt-" + strings.Repeat(string(rune('a'+n%6)), 40)
 }
 
-// fakeTransfer is a controllable backend.
 type fakeTransfer struct {
-	mu      sync.Mutex
-	runs    []Request
-	active  int32
-	maxSeen int32
-	// entered receives each run's request as it starts.
-	entered chan Request
-	// behavior decides how a run ends. Default: succeed immediately.
+	mu       sync.Mutex
+	runs     []Request
+	active   int32
+	maxSeen  int32
+	entered  chan Request
 	behavior func(ctx context.Context, req Request) (Outcome, error)
 	adopted  map[string]CaptureRef
 }
@@ -41,8 +38,8 @@ func newFakeTransfer() *fakeTransfer {
 func (f *fakeTransfer) Run(ctx context.Context, req Request) (Outcome, error) {
 	cur := atomic.AddInt32(&f.active, 1)
 	for {
-		max := atomic.LoadInt32(&f.maxSeen)
-		if cur <= max || atomic.CompareAndSwapInt32(&f.maxSeen, max, cur) {
+		peak := atomic.LoadInt32(&f.maxSeen)
+		if cur <= peak || atomic.CompareAndSwapInt32(&f.maxSeen, peak, cur) {
 			break
 		}
 	}
@@ -59,7 +56,7 @@ func (f *fakeTransfer) Run(ctx context.Context, req Request) (Outcome, error) {
 	return successOutcome(req), nil
 }
 
-func (f *fakeTransfer) Adopt(root, jobID string, selection []string) (CaptureRef, bool) {
+func (f *fakeTransfer) Adopt(_ string, jobID string, _ []string) (CaptureRef, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	ref, ok := f.adopted[jobID]
@@ -86,7 +83,6 @@ func successOutcome(req Request) Outcome {
 	}
 }
 
-// waitPhase polls a recorded phase, which is what a user sees, with a deadline.
 func waitPhase(t *testing.T, store *Store, id string, want Phase, timeout time.Duration) Entry {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -183,8 +179,8 @@ func TestQueueAddPausedThenStart(t *testing.T) {
 	if sum.Completed != 2 || len(sum.Ran) != 2 {
 		t.Fatalf("summary = %+v, want 2 completed", sum)
 	}
-	if max := atomic.LoadInt32(&fake.maxSeen); max != 1 {
-		t.Fatalf("observed %d concurrent runs, want 1 worker", max)
+	if peak := atomic.LoadInt32(&fake.maxSeen); peak != 1 {
+		t.Fatalf("observed %d concurrent runs, want 1 worker", peak)
 	}
 	// Queue order: sequence, not submission race.
 	if got := fake.runs[0].KnownJobID; got != first.JobID {
@@ -218,7 +214,7 @@ func TestQueuePauseDuringWork(t *testing.T) {
 	cancelled := make(chan struct{})
 	release := make(chan struct{})
 	fake := newFakeTransfer()
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(ctx context.Context, _ Request) (Outcome, error) {
 		<-ctx.Done()
 		close(cancelled)
 		<-release
@@ -240,7 +236,6 @@ func TestQueuePauseDuringWork(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the worker was never cancelled by the pause")
 	}
-	// stopping is observable while the worker is still closing.
 	stopping := waitPhase(t, store, entry.ID, PhaseStopping, 5*time.Second)
 	if stopping.Desired != DesiredPaused {
 		t.Fatalf("stopping entry desired %q", stopping.Desired)
@@ -274,7 +269,7 @@ func TestQueuePauseRacingCompletion(t *testing.T) {
 	}
 	release := make(chan struct{})
 	fake := newFakeTransfer()
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(_ context.Context, req Request) (Outcome, error) {
 		<-release
 		return successOutcome(req), nil
 	}
@@ -325,7 +320,7 @@ func TestQueueFailureDoesNotBlockLaterJobs(t *testing.T) {
 	}
 	var failOnce sync.Once
 	fake := newFakeTransfer()
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(_ context.Context, req Request) (Outcome, error) {
 		if req.KnownJobID == bad.JobID {
 			var err error
 			failOnce.Do(func() { err = errors.New("storage: no space left on device") })
@@ -365,7 +360,6 @@ func TestQueueFailureDoesNotBlockLaterJobs(t *testing.T) {
 		t.Error("a failed entry was retried without an explicit retry")
 	}
 
-	// The explicit retry makes it runnable again, and it then succeeds.
 	if _, err := store.Update(bad.ID, func(e *Entry) error {
 		e.Desired = DesiredRun
 		e.Phase = PhaseQueued
@@ -399,7 +393,7 @@ func TestQueueShutdownPreservesIntent(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	fake := newFakeTransfer()
-	fake.behavior = func(runCtx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(runCtx context.Context, _ Request) (Outcome, error) {
 		<-runCtx.Done()
 		return Outcome{}, runCtx.Err()
 	}
@@ -467,7 +461,7 @@ func TestQueueReconcileInterruptedObservations(t *testing.T) {
 	}
 	fake := newFakeTransfer()
 	fake.adopted[adopted.JobID] = CaptureRef{Key: "adopted-key", Manifest: ".provenance/runs/2026-11-19T010000Z.json"}
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) { return successOutcome(req), nil }
+	fake.behavior = func(_ context.Context, req Request) (Outcome, error) { return successOutcome(req), nil }
 
 	sum, err := NewRunner(store, fake, Options{PollInterval: 2 * time.Millisecond}).Run(context.Background())
 	if err != nil {
@@ -480,7 +474,6 @@ func TestQueueReconcileInterruptedObservations(t *testing.T) {
 	if !strings.Contains(got.Note, "adopted") {
 		t.Errorf("note = %q, want an adoption explanation", got.Note)
 	}
-	// The adopted entry was never transferred.
 	for _, req := range fake.runs {
 		if req.KnownJobID == adopted.JobID {
 			t.Fatal("an entry with an existing capture was refetched")
@@ -503,7 +496,7 @@ func TestQueueBlockedWorkspaceBacksOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := newFakeTransfer()
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(_ context.Context, _ Request) (Outcome, error) {
 		return Outcome{}, errors.New("job workspace is busy: owned by another process")
 	}
 	runner := NewRunner(store, fake, Options{PollInterval: 2 * time.Millisecond, Backoff: time.Minute})
@@ -528,7 +521,7 @@ func TestQueueBlockedWorkspaceBacksOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	busy := newFakeTransfer()
-	busy.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	busy.behavior = func(_ context.Context, _ Request) (Outcome, error) {
 		return Outcome{}, ErrWorkspaceBusy
 	}
 	r := NewRunner(typed, busy, Options{PollInterval: 2 * time.Millisecond, Backoff: time.Minute})
@@ -552,7 +545,6 @@ func TestQueueBlockedWorkspaceBacksOff(t *testing.T) {
 	}
 }
 
-// TestQueueOneRunnerPerQueue: a second runner is refused by the runner lock.
 func TestQueueOneRunnerPerQueue(t *testing.T) {
 	store := newTestStore(t)
 	entry := addEntry(t, store, testJobID(12))
@@ -736,7 +728,7 @@ func TestQueueUnresolvedEntrySurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := newFakeTransfer()
-	fake.behavior = func(ctx context.Context, req Request) (Outcome, error) {
+	fake.behavior = func(_ context.Context, _ Request) (Outcome, error) {
 		// The backend resolves: only now does a canonical identity exist.
 		return Outcome{
 			JobID:        testJobID(15),

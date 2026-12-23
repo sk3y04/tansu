@@ -18,7 +18,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/watch"
 )
 
-// writeTUIConfigFile places a TUI settings file where newConfigStore reads it.
 func writeTUIConfigFile(t *testing.T, xdg, body string) error {
 	t.Helper()
 	dir := filepath.Join(xdg, "provenance")

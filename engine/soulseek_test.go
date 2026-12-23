@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// TestSoulseekProfileMustBeAnOriginWithAKey pins the profile rules: a bare
-// host:port is refused rather than guessed at, and a key is required.
 func TestSoulseekProfileMustBeAnOriginWithAKey(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -28,7 +26,6 @@ func TestSoulseekProfileMustBeAnOriginWithAKey(t *testing.T) {
 	}
 }
 
-// TestSoulseekQueryBounds covers the search vocabulary, all before any request.
 func TestSoulseekQueryBounds(t *testing.T) {
 	profile := SoulseekProfile{BaseURL: "http://127.0.0.1:5030", APIKey: "k"}
 	cases := []struct {

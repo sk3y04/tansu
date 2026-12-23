@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// writeVaultFixture builds a small on-disk vault: one collection, one revision and
-// two captures with manifests.
 func writeVaultFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -156,7 +154,6 @@ func TestVaultSearchMatchesTitlesAndSources(t *testing.T) {
 	}
 }
 
-// TestVaultRejectsBadRootsAndQueries keeps mistakes local.
 func TestVaultRejectsBadRootsAndQueries(t *testing.T) {
 	root := writeVaultFixture(t)
 

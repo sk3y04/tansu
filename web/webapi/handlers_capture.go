@@ -22,7 +22,6 @@ func newJobID() string {
 	return "job-" + time.Now().UTC().Format("20060102-150405") + "-" + hex.EncodeToString(buf)
 }
 
-// newSessionName derives a session name for a job without an explicit one.
 func newSessionName(urls []string) string {
 	base := "web"
 	if len(urls) > 0 {
@@ -57,7 +56,6 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Resolve the session: an explicit name, or a derived one.
 	sessName := strings.TrimSpace(req.Session)
 	if sessName == "" {
 		sessName = newSessionName(req.URLs)
@@ -82,7 +80,6 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Engine config for this job: server defaults plus per-request overrides.
 	engCfg := engineConfigFromSession(sessCfg)
 	j := newJob(newJobID(), sessName, req.URLs, engCfg)
 	s.jobs.put(j)
@@ -109,7 +106,7 @@ type jobListDTO struct {
 	Jobs []JobDTO `json:"jobs"`
 }
 
-func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleListJobs(w http.ResponseWriter, _ *http.Request) {
 	out := jobListDTO{Jobs: []JobDTO{}}
 	for _, j := range s.jobs.list() {
 		out.Jobs = append(out.Jobs, j.snapshot())
@@ -187,7 +184,6 @@ func decodeOptionalBody[T any](r *http.Request, out *T) error {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
 		if errors.Is(err, io.EOF) {
-			// Empty body: leave the zero value in place.
 			return nil
 		}
 		var maxErr *http.MaxBytesError

@@ -29,7 +29,6 @@ func New() *Manager {
 	return &Manager{limiters: make(map[string]*limiterEntry)}
 }
 
-// normalizeHost strips port and lowercases.
 func normalizeHost(host string) string {
 	host = strings.ToLower(host)
 	if i := strings.Index(host, ":"); i >= 0 {
@@ -38,7 +37,6 @@ func normalizeHost(host string) string {
 	return host
 }
 
-// classify returns the rate limit profile for the given host.
 func classify(host string) (rate.Limit, int) {
 	switch {
 	case strings.Contains(host, "x.com") || strings.Contains(host, "twitter"):
@@ -87,7 +85,6 @@ func (m *Manager) Len() int {
 	return len(m.limiters)
 }
 
-// evictLocked trims the oldest entries if the map exceeds maxLimiters.
 // Must be called while mu is held.
 func (m *Manager) evictLocked() {
 	if len(m.limiters) <= maxLimiters {
@@ -101,10 +98,9 @@ func (m *Manager) evictLocked() {
 	for h, e := range m.limiters {
 		list = append(list, kv{host: h, at: e.lastUsed})
 	}
-	// Sort oldest-first so we drop the most stale entries. sort.Slice keeps
-	// this O(n log n): an O(n^2) sort here runs under mu on every new host
-	// once the cache is at capacity, stalling all concurrent GetLimiter
-	// callers for tens of milliseconds.
+	// sort.Slice keeps this O(n log n): an O(n^2) sort here runs under mu on
+	// every new host once the cache is at capacity, stalling all concurrent
+	// GetLimiter callers for tens of milliseconds.
 	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
 	toDrop := len(m.limiters) - maxLimiters
 	for i := 0; i < toDrop; i++ {

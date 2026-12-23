@@ -15,7 +15,7 @@ import (
 
 const cacheDir = "go-ytdlp"
 
-// Tool names.
+// Tool names reported by Probe and used in Set lookups.
 const (
 	ToolYtdlp   = "yt-dlp"
 	ToolFfmpeg  = "ffmpeg"
@@ -60,10 +60,9 @@ func Probe(ctx context.Context, chromePath string) Set {
 	return Set{ytdlp, resolve(ToolFfmpeg), resolve(ToolFFprobe), resolveChrome(chromePath)}
 }
 
-// resolve reports the best known path for name: a PATH hit first, then the
-// engine's tool download cache. The cache check mirrors go-ytdlp's layout,
-// which stores binaries as "<name>-<version>" (with a plain "<name>" also
-// possible) and must not install anything to report them.
+// The cache check mirrors go-ytdlp's layout, which stores binaries as
+// "<name>-<version>" (with a plain "<name>" also possible) and must not
+// install anything to report them.
 func resolve(name string) Tool {
 	t := Tool{Name: name}
 	if p, err := lookPath(name); err == nil {
@@ -78,8 +77,6 @@ func resolve(name string) Tool {
 	return t
 }
 
-// resolveCache finds name in the go-ytdlp cache directory. A plain "<name>"
-// file wins; otherwise the newest "<name>-<version>" file is preferred.
 func resolveCache(name string) string {
 	base, err := os.UserCacheDir()
 	if err != nil {
@@ -129,8 +126,6 @@ func versionLess(a, b string) bool {
 	return a < b
 }
 
-// parseVersion splits a dotted-numeric version; it returns nil when any
-// part is not a non-negative integer.
 func parseVersion(v string) []int {
 	parts := strings.Split(v, ".")
 	nums := make([]int, len(parts))

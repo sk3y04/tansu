@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -144,7 +145,6 @@ func TestPoolConcurrencyLimit(t *testing.T) {
 					if n <= prev {
 						break
 					}
-					// retry compare-and-update
 					if n <= atomic.LoadInt32(&maxConcurrent) {
 						break
 					}
@@ -227,7 +227,6 @@ func TestPoolCancel(t *testing.T) {
 	ctx := context.Background()
 	pool := NewPool(ctx, 1)
 
-	// Block the semaphore
 	pool.SubmitWithHooks(
 		func() error {
 			time.Sleep(200 * time.Millisecond)
@@ -284,6 +283,7 @@ type spinMutex struct{ locked int32 }
 
 func (m *spinMutex) Lock() {
 	for !atomic.CompareAndSwapInt32(&m.locked, 0, 1) {
+		runtime.Gosched()
 	}
 }
 func (m *spinMutex) Unlock() { atomic.StoreInt32(&m.locked, 0) }

@@ -11,7 +11,7 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/slskd"
 )
 
-// Soulseek (M4). serve manages its own job/share roots under the download root
+// serve manages its own job/share roots under the download root
 // and reads/writes the slskd settings file (CLI-shared in production, a temp
 // file in tests). The four health states map onto the contract vocabulary; the
 // search endpoint surfaces a single-flight coordinator so concurrent identical
@@ -109,7 +109,6 @@ func healthStateFor(state string) string {
 	}
 }
 
-// soulseekProfile loads the settings-backed connection profile.
 func (s *Server) soulseekProfile() (engine.SoulseekProfile, error) {
 	settings, err := s.loadSoulseekSettings()
 	if err != nil {

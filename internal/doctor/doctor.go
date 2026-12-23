@@ -46,8 +46,8 @@ type Check struct {
 
 // Options configures a doctor run.
 type Options struct {
-	CookiesFile string // optional Netscape cookies file to verify
-	ChromePath  string // optional Chrome/Chromium override
+	CookiesFile string
+	ChromePath  string
 	// PingTimeout bounds the database ping. Zero uses DefaultPingTimeout.
 	PingTimeout time.Duration
 	// ToolVersionTimeout bounds one `<tool> --version` probe. Zero uses

@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// fakeTool puts an executable stub on a temp PATH dir.
 func fakeTool(t *testing.T, pathDir, name string) {
 	t.Helper()
 	p := filepath.Join(pathDir, name)
@@ -68,7 +67,6 @@ func TestRunReportsRequiredToolsOK(t *testing.T) {
 			t.Fatalf("check %q must be marked required", name)
 		}
 	}
-	// Optional checks must not break OK.
 	db, ok := findCheck(rep, "database")
 	if !ok || db.Status != NotConfigured {
 		t.Fatalf("database check = %#v, want not_configured", db)
@@ -94,7 +92,6 @@ func TestRunFailsWhenRequiredToolMissing(t *testing.T) {
 	if !ok || c.Status != Missing {
 		t.Fatalf("yt-dlp check = %#v, want missing", c)
 	}
-	// The cache check must pass on the fresh hermetic home.
 	ca, ok := findCheck(rep, "cache")
 	if !ok || ca.Status != OK || !strings.Contains(ca.Detail, home) {
 		t.Fatalf("cache check = %#v", ca)
@@ -131,7 +128,6 @@ func TestRunDatabaseUnreachable(t *testing.T) {
 	t.Setenv("PROVENANCE_DATABASE_URL", "postgres://user:***@127.0.0.1:1/provenance?connect_timeout=2")
 
 	rep := Run(context.Background(), Options{PingTimeout: 2 * time.Second})
-	// Database is optional: OK must stay true.
 	if !rep.OK {
 		t.Fatalf("an unreachable optional database must not fail the report, got %#v", rep.Checks)
 	}

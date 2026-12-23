@@ -70,8 +70,6 @@ func testCLI(t *testing.T) string {
 	return cliPath
 }
 
-// runCLI performs one ordinary CLI queue operation against a root, as a separate
-// process would.
 func runCLI(t *testing.T, root string, args ...string) string {
 	t.Helper()
 	bin := testCLI(t)
@@ -87,7 +85,6 @@ func runCLI(t *testing.T, root string, args ...string) string {
 	return string(out)
 }
 
-// queueList reads the durable queue the way `queue list --json` does.
 func queueList(t *testing.T, root string) []Entry {
 	t.Helper()
 	out := runCLI(t, root, "list", "--json")
@@ -133,7 +130,6 @@ func matchedFixture(t *testing.T, size int, upload int) (string, string) {
 	return torrentPath, peer
 }
 
-// addFileEntry records a download entry for a local .torrent, as `queue add` does.
 func addFileEntry(t *testing.T, root, torrentPath, peer string) Entry {
 	t.Helper()
 	store, err := OpenStore(root)
@@ -221,7 +217,6 @@ func breakEntriesDir(t *testing.T, root string) func() {
 	return func() { _ = os.Chmod(dir, 0o755) }
 }
 
-// watchSession is one running session plus the bound around its cancellation.
 type watchSession struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -247,7 +242,6 @@ func startWatch(t *testing.T, store *Store, transfer Transfer, opts Options) *wa
 	return w
 }
 
-// stop cancels the session and waits for it once, with a bound.
 func (w *watchSession) stop(t *testing.T, limit time.Duration) bool {
 	t.Helper()
 	if w.tried {
@@ -263,7 +257,6 @@ func (w *watchSession) stop(t *testing.T, limit time.Duration) bool {
 	return w.stopped
 }
 
-// alive reports whether the session is still running.
 func (w *watchSession) alive() bool {
 	select {
 	case <-w.done:
@@ -305,7 +298,6 @@ func TestWatchClaimsLateDownloadWhileSeeding(t *testing.T) {
 	}
 	pid := idle.PID
 
-	// A separate process starts B through the ordinary CLI.
 	runCLI(t, root, "start", entryB.ID)
 
 	claimed, ok := waitSnapshot(t, root, 10*time.Second, func(s LiveSnapshot) bool {
@@ -318,7 +310,6 @@ func TestWatchClaimsLateDownloadWhileSeeding(t *testing.T) {
 		t.Fatalf("a different runner claimed B: pid %d, want %d", claimed.PID, pid)
 	}
 
-	// One snapshot with both pools occupied by exactly the two expected attempts.
 	both, ok := waitSnapshot(t, root, 30*time.Second, func(s LiveSnapshot) bool {
 		return attemptPhase(s, entryA.ID, "seed") == "serving" &&
 			attemptPhase(s, entryB.ID, "download") == "running" &&
@@ -465,7 +456,6 @@ func TestDrainDoesNotClaimLateDownloadButNextPassDoes(t *testing.T) {
 		t.Fatal("the drain did not stop")
 	}
 
-	// The next invocation claims it.
 	sum, rerr := NewRunner(store, realAdapter(), Options{PollInterval: watchPoll, Log: nil}).Run(context.Background())
 	if rerr != nil || sum.Completed != 1 {
 		t.Fatalf("second pass: %+v %v", sum, rerr)

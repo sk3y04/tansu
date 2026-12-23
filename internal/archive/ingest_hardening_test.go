@@ -14,9 +14,8 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/manifest"
 )
 
-// TestIngestRefusesAManifestThatNamesAnotherTree proves a manifest cannot point
-// the archive at a directory other than the one it was found in: a downloaded
-// folder can carry a hand-edited manifest, and the archive reads local bytes.
+// A downloaded folder can carry a hand-edited manifest; only the directory it
+// was found in is trusted.
 func TestIngestRefusesAManifestThatNamesAnotherTree(t *testing.T) {
 	capture := t.TempDir()
 	other := t.TempDir()
@@ -27,7 +26,7 @@ func TestIngestRefusesAManifestThatNamesAnotherTree(t *testing.T) {
 	cm := &manifest.CaptureManifest{
 		Format:    manifest.CaptureFormatVersion,
 		SourceURL: "https://example.com/x",
-		OutputDir: other, // a claim that disagrees with the location
+		OutputDir: other,
 		Items: []manifest.CaptureItem{{
 			ExternalID:     "x",
 			URL:            "https://example.com/x",
@@ -50,15 +49,14 @@ func TestIngestRefusesAManifestThatNamesAnotherTree(t *testing.T) {
 	if !strings.Contains(err.Error(), "does not match its location") {
 		t.Fatalf("err = %v, want a location-mismatch refusal", err)
 	}
-	// Nothing was copied into the vault.
 	entries, _ := os.ReadDir(filepath.Join(vault, "blobs", "sha256"))
 	if len(entries) != 0 {
 		t.Fatalf("vault gained %d entries from a refused manifest", len(entries))
 	}
 }
 
-// TestIngestRecordsTheSizeOnDisk proves the manifest's size field is not trusted:
-// the artifact size comes from the bytes that were actually hashed.
+// The manifest's size field is not trusted: the artifact size comes from the
+// bytes that were actually hashed.
 func TestIngestRecordsTheSizeOnDisk(t *testing.T) {
 	capture := t.TempDir()
 	body := []byte("twelve bytes")
@@ -99,8 +97,8 @@ func TestIngestRecordsTheSizeOnDisk(t *testing.T) {
 	}
 }
 
-// TestResolveItemPathKeepsDotDotNames proves the escape check is per component: a
-// file whose name merely starts with ".." is still inside the capture.
+// The escape check is per component: a file whose name merely starts with ".."
+// is still inside the capture.
 func TestResolveItemPathKeepsDotDotNames(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := resolveItemPath(dir, "..notes/track.mp3"); err != nil {
@@ -113,8 +111,7 @@ func TestResolveItemPathKeepsDotDotNames(t *testing.T) {
 	}
 }
 
-// TestBlobstoreRefusesNonDigests proves the store cannot be walked out of with a
-// crafted hash: Get, Exists and Remove all refuse one.
+// The store cannot be walked out of with a crafted hash.
 func TestBlobstoreRefusesNonDigests(t *testing.T) {
 	root := t.TempDir()
 	outside := filepath.Join(root, "outside.txt")
@@ -146,9 +143,8 @@ func TestBlobstoreRefusesNonDigests(t *testing.T) {
 	}
 }
 
-// TestResolveCaptureDirAcceptsRelativeForm proves the location check compares
-// trees, not spellings: "./downloads" and "/abs/path/downloads" are the same
-// capture, and refusing that would break the ordinary CLI invocation.
+// The location check compares trees, not spellings; refusing "./downloads" vs
+// its absolute form would break ordinary CLI use.
 func TestResolveCaptureDirAcceptsRelativeForm(t *testing.T) {
 	parent := t.TempDir()
 	capture := filepath.Join(parent, "downloads")
@@ -165,16 +161,13 @@ func TestResolveCaptureDirAcceptsRelativeForm(t *testing.T) {
 		t.Fatalf("dir = %q, want %q", got, capture)
 	}
 
-	// A genuinely different tree is still refused.
 	if _, err := resolveCaptureDir(IngestOptions{CaptureDir: "./downloads"}, &manifest.CaptureManifest{OutputDir: parent}); err == nil {
 		t.Fatal("a different tree was accepted")
 	}
 }
 
-// TestWriteRevisionIsAtomic proves a revision appears complete or not at all: the
-// files are staged beside it and renamed, so a reader never sees a manifest with
-// no artifact list. An id that is already present is left untouched, because a
-// revision id is a content hash.
+// A revision must appear complete or not at all: files are staged beside it and
+// renamed. An existing id is untouched because revision ids are content hashes.
 func TestWriteRevisionIsAtomic(t *testing.T) {
 	vault := t.TempDir()
 	if err := WriteRevision(vault, &Revision{ID: "not-a-digest"}); err == nil {
@@ -198,7 +191,6 @@ func TestWriteRevisionIsAtomic(t *testing.T) {
 			t.Fatalf("%s missing: %v", name, err)
 		}
 	}
-	// No staging directories survive a successful write.
 	entries, err := os.ReadDir(filepath.Join(vault, "revisions"))
 	if err != nil {
 		t.Fatalf("read revisions: %v", err)
@@ -208,15 +200,13 @@ func TestWriteRevisionIsAtomic(t *testing.T) {
 			t.Fatalf("staging directory left behind: %s", entry.Name())
 		}
 	}
-	// Writing the same content again is a no-op, not an error.
 	if err := WriteRevision(vault, rev); err != nil {
 		t.Fatalf("rewrite: %v", err)
 	}
 }
 
-// TestIngestFromOutputReturnsEveryRevision proves one output directory holding
-// several runs yields several revision ids: returning only the last one hid the
-// rest from any caller that wanted to cite or verify them.
+// One output directory can hold several runs; returning only the last id hid
+// the rest from callers that need to cite or verify them.
 func TestIngestFromOutputReturnsEveryRevision(t *testing.T) {
 	output := t.TempDir()
 	runs := filepath.Join(output, ".provenance", "runs")

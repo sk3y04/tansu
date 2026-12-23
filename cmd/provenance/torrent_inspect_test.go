@@ -14,7 +14,6 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 )
 
-// torrentFixture writes a one-file .torrent and returns its path.
 func torrentFixture(t *testing.T) (string, string) {
 	t.Helper()
 	content := []byte("abcd")
@@ -42,8 +41,6 @@ func torrentFixture(t *testing.T) (string, string) {
 	return path, mi.HashInfoBytes().HexString()
 }
 
-// TestTorrentInspectLocalTorrent: inspecting a local .torrent reports the layout
-// from a JSON document and never touches the staging root named by -o.
 func TestTorrentInspectLocalTorrent(t *testing.T) {
 	saveTorrentFlags(t)
 	path, infohash := torrentFixture(t)

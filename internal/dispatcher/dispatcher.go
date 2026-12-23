@@ -46,8 +46,7 @@ type Options struct {
 	// Events, when set, receives presentation-neutral structured events. When
 	// set, the generic/yt-dlp execution path does not write to the terminal.
 	Events event.Sink
-	// Deps are the engine-owned dependencies for this operation.
-	Deps *extractor.Deps
+	Deps   *extractor.Deps
 }
 
 // Reporter receives user-visible URL lifecycle events. It is intentionally tiny
@@ -61,6 +60,7 @@ type Reporter interface {
 	Skip(url, reason string)
 }
 
+// Counts holds atomic URL lifecycle totals for a run.
 type Counts struct {
 	Discovered atomic.Int64
 	Succeeded  atomic.Int64
@@ -68,15 +68,19 @@ type Counts struct {
 	Skipped    atomic.Int64
 }
 
+// CountsReporter wraps a Reporter and increments Counts for each lifecycle
+// event.
 type CountsReporter struct {
 	Inner  Reporter
 	Counts Counts
 }
 
+// NewCountsReporter returns a CountsReporter that forwards to inner.
 func NewCountsReporter(inner Reporter) *CountsReporter {
 	return &CountsReporter{Inner: inner}
 }
 
+// Queue records a discovered URL and forwards it to the inner reporter.
 func (r *CountsReporter) Queue(url, source string) {
 	if r.Inner != nil {
 		r.Inner.Queue(url, source)
@@ -84,12 +88,14 @@ func (r *CountsReporter) Queue(url, source string) {
 	r.Counts.Discovered.Add(1)
 }
 
+// Start forwards a URL start event to the inner reporter.
 func (r *CountsReporter) Start(url string) {
 	if r.Inner != nil {
 		r.Inner.Start(url)
 	}
 }
 
+// Success records a succeeded URL and forwards it to the inner reporter.
 func (r *CountsReporter) Success(url string) {
 	if r.Inner != nil {
 		r.Inner.Success(url)
@@ -97,6 +103,7 @@ func (r *CountsReporter) Success(url string) {
 	r.Counts.Succeeded.Add(1)
 }
 
+// Failure records a failed URL and forwards it to the inner reporter.
 func (r *CountsReporter) Failure(url string, err error) {
 	if r.Inner != nil {
 		r.Inner.Failure(url, err)
@@ -104,6 +111,7 @@ func (r *CountsReporter) Failure(url string, err error) {
 	r.Counts.Failed.Add(1)
 }
 
+// Skip records a skipped URL and forwards it to the inner reporter.
 func (r *CountsReporter) Skip(url, reason string) {
 	if r.Inner != nil {
 		r.Inner.Skip(url, reason)
@@ -132,6 +140,7 @@ func PrintSummary(w io.Writer, c *Counts, outputDir, sessionName string) {
 // Site identifies the destination extractor.
 type Site int
 
+// Site values identify the destination extractor.
 const (
 	SiteUnknown Site = iota
 	SitePatreon
@@ -301,9 +310,7 @@ func retryTransient(ctx context.Context, attempts int, op func() error, onRetry 
 	return err
 }
 
-// retryableDispatchError reports whether another attempt can change the
-// outcome: transient, throttled and uncategorized failures retry; permanent,
-// invalid, unsupported and cancellations never do.
+// retryableDispatchError reports whether another attempt can change the outcome.
 func retryableDispatchError(err error) bool {
 	if worker.IsPermanent(err) {
 		return false
@@ -513,6 +520,7 @@ func Scan(ctx context.Context, rawURL string, opts Options) (manifest.Manifest, 
 	return m.Filter(opts.Filter)
 }
 
+// ScanResolved resolves a URL into a source without downloading.
 func ScanResolved(ctx context.Context, rawURL string, opts Options) (resolve.Source, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
@@ -625,9 +633,6 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 		outDir = "downloads"
 	}
 
-	// ------------------------------------------------------------------
-	// Archives
-	// ------------------------------------------------------------------
 	// 1. provenance URL archive: skips URLs that already succeeded, across runs.
 	//    Permanent failures are recorded for visibility but retried by default
 	//    on future runs (sites can restore removed files).
@@ -651,7 +656,6 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 		defer grabArch.close()
 	}
 
-	// Filter out previously successful URLs.
 	if grabArch != nil {
 		before := len(links)
 		var filtered []string
@@ -737,7 +741,6 @@ func downloadVideoLinks(ctx context.Context, d *extractor.Deps, links []string, 
 			if opts.Reporter != nil {
 				opts.Reporter.Failure(link, err)
 			}
-			// Record permanent failures so they are skipped on the next run.
 			if worker.IsPermanent(err) && grabArch != nil {
 				grabArch.recordStatus(link, archiveStatusPermFail)
 			}
@@ -826,9 +829,6 @@ func BatchDispatch(ctx context.Context, path string, opts Options) error {
 	}
 	narratef(ctx, kindInfo, reasonInfo, "", "", "[provenance] batch: %d URL(s) loaded from %s\n", len(urls), path)
 
-	// Decide per URL: yt-dlp-friendly hosts (anything that classifies as
-	// SiteGeneric or SitePatreon) go straight to RunYtdlp in the worker pool.
-	// URLs with custom extractors still need the full Dispatch path.
 	fast, slow := splitBatchURLs(urls)
 
 	var firstErr error
@@ -930,8 +930,7 @@ func writeLinkCache(outDir, sourceURL string, links []string) (string, error) {
 	return abs, nil
 }
 
-// sanitizeFilename replaces characters disallowed on common filesystems with
-// underscores. Kept local to avoid dragging in the extractor package.
+// Kept local to avoid dragging in the extractor package.
 func sanitizeFilename(s string) string {
 	repl := strings.NewReplacer(
 		"/", "_", "\\", "_", ":", "_", "*", "_", "?", "_",
@@ -940,11 +939,8 @@ func sanitizeFilename(s string) string {
 	return repl.Replace(s)
 }
 
-// ---------------------------------------------------------------------------
-// urlArchive - thread-safe URL archive persisted to a plain-text file.
-// ---------------------------------------------------------------------------
-//
-// File format (one entry per line):
+// urlArchive is a thread-safe URL archive persisted to a plain-text file:
+// file format (one entry per line):
 //
 //	ok:<url>        - successfully downloaded
 //	perm-fail:<url> - permanently failed in this run (record only)
@@ -958,7 +954,7 @@ const (
 
 type urlArchive struct {
 	mu     sync.Mutex
-	status map[string]string // url -> latest status token
+	status map[string]string
 	f      *os.File
 	w      *bufio.Writer
 }
@@ -966,7 +962,6 @@ type urlArchive struct {
 func openURLArchive(path string) (*urlArchive, error) {
 	a := &urlArchive{status: make(map[string]string)}
 
-	// Load existing entries.
 	if data, err := os.ReadFile(path); err == nil {
 		for _, raw := range strings.Split(string(data), "\n") {
 			line := strings.TrimSpace(raw)
@@ -980,7 +975,6 @@ func openURLArchive(path string) (*urlArchive, error) {
 		}
 	}
 
-	// Open for appending (create if needed).
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, err
@@ -990,7 +984,6 @@ func openURLArchive(path string) (*urlArchive, error) {
 	return a, nil
 }
 
-// archiveEntry parses one archive line and returns (url, status).
 // Backward compatibility:
 //   - bare URL lines are treated as successful downloads.
 //   - perm-fail lines remain perm-fail (retryable by default).

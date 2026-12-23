@@ -14,9 +14,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/slskd"
 )
 
-// TestSelectGroupsPicksOnePeerFolder proves the selection rule: only the named
-// peer's folders are enqueued, --dir narrows to one folder, and every other peer
-// is kept as a ranked fallback.
 func TestSelectGroupsPicksOnePeerFolder(t *testing.T) {
 	groups := []slskd.ResultGroup{
 		{Username: "fastpeer", Directory: "music/A", Files: []slskd.File{{Filename: `music\A\1.flac`, Size: 1}}, Score: 900},
@@ -76,8 +73,6 @@ func TestSelectGroupsFiltersFiles(t *testing.T) {
 	}
 }
 
-// TestSoulseekDownloadAndJobsCLI drives the real commands against a fake slskd:
-// download must create a durable job, and jobs must show it.
 func TestSoulseekDownloadAndJobsCLI(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -123,8 +118,6 @@ func TestSoulseekDownloadAndJobsCLI(t *testing.T) {
 	}
 }
 
-// TestSoulseekJobsWithoutMountFails proves the CLI refuses to guess where job
-// state lives.
 func TestSoulseekJobsWithoutMountFails(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -173,9 +166,6 @@ func fakeSlskdServer(t *testing.T, mount string) *httptest.Server {
 	}))
 }
 
-// TestSoulseekRecoverAndCancelCLI proves the recovery and cancel commands are
-// wired to the durable store: a job slskd has forgotten and that has no bytes
-// becomes INTERRUPTED, and cancel reaches slskd.
 func TestSoulseekRecoverAndCancelCLI(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

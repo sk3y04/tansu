@@ -47,7 +47,6 @@ func facadeGrabCompatible(args []string) bool {
 	return true
 }
 
-// facadeQuality reports whether q is one of the qualities the facade validates.
 func facadeQuality(q string) bool {
 	switch strings.ToLower(strings.TrimSpace(q)) {
 	case "", "best", "1080", "720", "480":

@@ -23,7 +23,6 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 )
 
-// ctlPeer is one plain library client in the control harness.
 type ctlPeer struct {
 	client *at.Client
 	tor    *at.Torrent
@@ -31,7 +30,6 @@ type ctlPeer struct {
 	root   string
 }
 
-// ctlMetainfo writes files under root/<name> and builds the complete metainfo.
 func ctlMetainfo(t *testing.T, root, name string, files map[string][]byte) *metainfo.MetaInfo {
 	t.Helper()
 	dir := filepath.Join(root, name)
@@ -51,7 +49,6 @@ func ctlMetainfo(t *testing.T, root, name string, files map[string][]byte) *meta
 	return &metainfo.MetaInfo{InfoBytes: bencode.MustMarshal(info)}
 }
 
-// ctlConfig is the loopback-only client config used by both sides.
 func ctlConfig(dataDir string) *at.ClientConfig {
 	cfg := at.NewDefaultClientConfig()
 	cfg.DataDir = dataDir
@@ -63,8 +60,7 @@ func ctlConfig(dataDir string) *at.ClientConfig {
 	return cfg
 }
 
-// ctlServe starts a seeder for an already-written fixture directory.
-func ctlServe(t *testing.T, root, name string, mi *metainfo.MetaInfo) *ctlPeer {
+func ctlServe(t *testing.T, root, _ string, mi *metainfo.MetaInfo) *ctlPeer {
 	t.Helper()
 	cfg := ctlConfig(root)
 	cfg.Seed = true
@@ -92,7 +88,6 @@ func ctlServe(t *testing.T, root, name string, mi *metainfo.MetaInfo) *ctlPeer {
 	return peer
 }
 
-// ctlLeech starts a leecher that dials exactly one peer and downloads everything.
 func ctlLeech(t *testing.T, root string, mi *metainfo.MetaInfo, seedAddr string) *ctlPeer {
 	t.Helper()
 	client, err := at.NewClient(ctlConfig(root))
@@ -143,7 +138,6 @@ func (p *ctlPeer) allPiecesComplete() bool {
 	return true
 }
 
-// describe renders what is observable right now, for a failure message.
 func (p *ctlPeer) describe() string {
 	stats := p.client.Stats()
 	states := map[string]int{}
@@ -176,8 +170,6 @@ func (p *ctlPeer) describe() string {
 		stats.ActivePeers, stats.ActiveHalfOpenAttempts, pieces)
 }
 
-// waitFor polls a condition with a bounded deadline and names the phase it was
-// waiting for. It never sleeps indefinitely and always reports the observed state.
 func ctlWait(t *testing.T, phase string, timeout time.Duration, cond func() bool, state func() string) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

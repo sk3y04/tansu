@@ -1,8 +1,5 @@
 package main
 
-// update-check unit tests: the release lookup against a local server and the
-// version comparison that decides what "up to date" means.
-
 import (
 	"context"
 	"net/http"
@@ -32,13 +29,13 @@ func TestFetchLatestTag(t *testing.T) {
 
 func TestFetchLatestTagFailures(t *testing.T) {
 	cases := map[string]http.HandlerFunc{
-		"status": func(w http.ResponseWriter, r *http.Request) {
+		"status": func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		},
-		"malformed": func(w http.ResponseWriter, r *http.Request) {
+		"malformed": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{not json`))
 		},
-		"empty tag": func(w http.ResponseWriter, r *http.Request) {
+		"empty tag": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"tag_name":"  "}`))
 		},
 	}
@@ -54,7 +51,7 @@ func TestFetchLatestTagFailures(t *testing.T) {
 }
 
 func TestFetchLatestTagCancellation(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	}))
 	defer srv.Close()

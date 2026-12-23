@@ -72,7 +72,6 @@ func TestFullySucceededIDsRequiresAllPostURLs(t *testing.T) {
 		"https://cdn/a1.jpg": true, // A is partial: a2 failed
 		"https://cdn/b1.jpg": true,
 		"https://cdn/c1.jpg": true,
-		// D failed entirely
 	}
 	got := fullySucceededIDs(urlToItem, succeeded)
 	want := []string{"B", "https://cdn/c1.jpg"}
@@ -107,7 +106,7 @@ func syncTestEnv(t *testing.T) {
 }
 
 func fakeScan(items []manifest.Item) func(context.Context, string, dispatcher.Options) (manifest.Manifest, error) {
-	return func(ctx context.Context, rawURL string, opts dispatcher.Options) (manifest.Manifest, error) {
+	return func(_ context.Context, rawURL string, _ dispatcher.Options) (manifest.Manifest, error) {
 		return manifest.New(rawURL, "generic", items), nil
 	}
 }
@@ -122,7 +121,7 @@ func TestSyncPartialFailureKeepsFailedPostRetryable(t *testing.T) {
 		{URL: "https://cdn.example.com/a2.jpg", PostID: "A", Kind: "photo"},
 		{URL: "https://cdn.example.com/b1.jpg", PostID: "B", Kind: "photo"},
 	})
-	downloadFn = func(ctx context.Context, urls []string, batchPath string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, _ []string, _ string, opts dispatcher.Options) error {
 		opts.Reporter.Success("https://cdn.example.com/a1.jpg")
 		opts.Reporter.Failure("https://cdn.example.com/a2.jpg", errors.New("boom"))
 		opts.Reporter.Success("https://cdn.example.com/b1.jpg")
@@ -161,7 +160,7 @@ func TestSyncMarksSeenAfterFullSuccess(t *testing.T) {
 		{URL: "https://cdn.example.com/a2.jpg", PostID: "A", Kind: "photo"},
 		{URL: "https://cdn.example.com/b1.jpg", PostID: "B", Kind: "photo"},
 	})
-	downloadFn = func(ctx context.Context, urls []string, batchPath string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, urls []string, _ string, opts dispatcher.Options) error {
 		for _, u := range urls {
 			opts.Reporter.Success(u)
 		}
@@ -192,7 +191,7 @@ func TestSyncDryRunDoesNotMarkSeen(t *testing.T) {
 	scanFn = fakeScan([]manifest.Item{
 		{URL: "https://cdn.example.com/a1.jpg", PostID: "A", Kind: "photo"},
 	})
-	downloadFn = func(ctx context.Context, urls []string, batchPath string, opts dispatcher.Options) error {
+	downloadFn = func(_ context.Context, _ []string, _ string, _ dispatcher.Options) error {
 		t.Error("dry-run must not download")
 		return nil
 	}
@@ -239,7 +238,7 @@ func TestSyncAllStopsOnCancelledContext(t *testing.T) {
 		t.Fatalf("add: %v", err)
 	}
 	calls := 0
-	scanFn = func(ctx context.Context, rawURL string, opts dispatcher.Options) (manifest.Manifest, error) {
+	scanFn = func(_ context.Context, _ string, _ dispatcher.Options) (manifest.Manifest, error) {
 		calls++
 		return manifest.Manifest{}, nil
 	}

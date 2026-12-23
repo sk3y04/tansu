@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/lrstanley/go-ytdlp"
+
 	"github.com/sk3y04/provenance-engine/internal/capability"
 	"github.com/sk3y04/provenance-engine/internal/downloader"
 	"github.com/sk3y04/provenance-engine/internal/engineerr"
@@ -513,6 +514,7 @@ func ensureYtdlpForScan(ctx context.Context, d *Deps, rawURL string) error {
 	return nil
 }
 
+// ScanYtdlp discovers media from a URL via yt-dlp without downloading it.
 func ScanYtdlp(ctx context.Context, d *Deps, rawURL string, opts YtdlpOptions) (manifest.Manifest, error) {
 	ctx = event.WithSink(ctx, opts.Events)
 	if err := ensureYtdlpForScan(ctx, d, rawURL); err != nil {
@@ -683,6 +685,7 @@ func addYtdlpArgs(cmd *exec.Cmd, rawURL string, args ...string) {
 	cmd.Args = newArgs
 }
 
+// YtdlpInfoToSource converts yt-dlp metadata into a resolve source and item.
 func YtdlpInfoToSource(info ytdlpInfo, rawURL string) (resolve.Source, []resolve.Item) {
 	canonicalURL := firstNonEmpty(info.WebpageURL, info.OriginalURL, info.URL, rawURL)
 	src := resolve.NewSource(rawURL, canonicalURL, resolve.KindSingle, info.Extractor)
@@ -731,6 +734,7 @@ func YtdlpInfoToSource(info ytdlpInfo, rawURL string) (resolve.Source, []resolve
 	return src, []resolve.Item{item}
 }
 
+// ScanYtdlpResolved discovers media from a URL via yt-dlp as a resolve source.
 func ScanYtdlpResolved(ctx context.Context, d *Deps, rawURL string, opts YtdlpOptions) (resolve.Source, error) {
 	ctx = event.WithSink(ctx, opts.Events)
 	if err := ensureYtdlpForScan(ctx, d, rawURL); err != nil {

@@ -74,7 +74,7 @@ func NewDialer() *net.Dialer {
 	return &net.Dialer{
 		Timeout:   15 * time.Second,
 		KeepAlive: 30 * time.Second,
-		Control: func(network, address string, c syscall.RawConn) error {
+		Control: func(_, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
 				host = address
@@ -182,6 +182,8 @@ func isPrivateHost(host string) bool {
 	return false
 }
 
+// SafeRedirect rejects redirect chains of 10 or more hops and redirects into
+// private networks.
 func SafeRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
@@ -290,7 +292,6 @@ func (c *Client) Download(ctx context.Context, rawURL, dest, referer string) (er
 			existing = 0
 		}
 	case http.StatusPartialContent:
-		// good, resuming
 	case http.StatusRequestedRangeNotSatisfiable:
 		// The resume offset is past the end of the resource. If the final file
 		// already exists, the .part is stale; otherwise the .part may already

@@ -26,9 +26,9 @@ import (
 // persistent flags separately from the generic download Config — the encoder
 // has no download/session semantics to preserve, so it gets its own option bag.
 type Options struct {
-	Dir       string   // source directory (ignored when File is set)
-	File      string   // single input file
-	Recursive bool     // recurse into subdirectories
+	Dir       string // source directory (ignored when File is set)
+	File      string
+	Recursive bool
 	Ext       []string // input extensions to match (no leading dot)
 	OutDir    string   // empty -> the source directory itself (in place)
 	Suffix    string   // inserted before .mkv (empty -> av1-qN)
@@ -81,7 +81,6 @@ func Run(ctx context.Context, opts Options, runner CommandRunner) (Result, error
 
 	exts := extSet(opts.Ext)
 
-	// Determine the source directory (dir, or the directory of --file).
 	sourceDir := opts.Dir
 	if sourceDir == "" && opts.File != "" {
 		sourceDir = filepath.Dir(opts.File)
@@ -136,7 +135,6 @@ func Run(ctx context.Context, opts Options, runner CommandRunner) (Result, error
 		devices = []string{""}
 	}
 
-	// Discover inputs.
 	var inputs []string
 	if opts.File != "" {
 		abs, err := filepath.Abs(opts.File)
@@ -168,7 +166,6 @@ func Run(ctx context.Context, opts Options, runner CommandRunner) (Result, error
 		}
 	}
 
-	// Build jobs, skipping outputs that already exist unless --overwrite.
 	reporter := newReporter(ctx)
 	reporter.total = len(inputs)
 
@@ -184,7 +181,7 @@ func Run(ctx context.Context, opts Options, runner CommandRunner) (Result, error
 		}
 
 		fps, _ := ffmpegFPS(ctx, ffprobe, in, runner)
-		job := EncodeJob{
+		job := Job{
 			Input:     in,
 			Output:    outPath,
 			FPS:       fps,
@@ -255,9 +252,8 @@ func Run(ctx context.Context, opts Options, runner CommandRunner) (Result, error
 	return res, nil
 }
 
-// runOne encodes a single job. ffmpeg stderr is discarded: no per-file log
-// files are written.
-func runOne(ctx context.Context, ffmpeg string, runner CommandRunner, enc Encoder, job EncodeJob, dryRun bool) error {
+// ffmpeg stderr is discarded: no per-file log files are written.
+func runOne(ctx context.Context, ffmpeg string, runner CommandRunner, enc Encoder, job Job, dryRun bool) error {
 	if dryRun {
 		// Dry-run prints the constructed command and never touches the
 		// filesystem, so there is no log to open.
@@ -279,7 +275,6 @@ func runOne(ctx context.Context, ffmpeg string, runner CommandRunner, enc Encode
 	return nil
 }
 
-// extSet joins the configured extensions into a lookup set.
 func extSet(exts []string) map[string]bool {
 	if len(exts) == 0 {
 		return parseExts(strings.Join(defaultExts(), ","))
@@ -301,7 +296,7 @@ type reporter struct {
 	ctx       context.Context
 	start     time.Time
 	total     int
-	jobs      []EncodeJob
+	jobs      []Job
 	succeeded int64
 	failed    int64
 	skipped   int64
@@ -322,8 +317,7 @@ func (r *reporter) completed() int {
 	return int(atomic.LoadInt64(&r.succeeded) + atomic.LoadInt64(&r.failed))
 }
 
-// fail records the first failure (guarded) and narrates a per-file error line.
-func (r *reporter) fail(job EncodeJob, runErr error) {
+func (r *reporter) fail(job Job, runErr error) {
 	r.incFailed()
 	r.mu.Lock()
 	if r.firstErr == nil {
@@ -344,7 +338,7 @@ func (r *reporter) printHeader(count int, codec string, quality int, preset stri
 		codec, quality, preset, suffix, gopSeconds, dryRun)
 }
 
-func (r *reporter) printDone(device string, job EncodeJob, done int) {
+func (r *reporter) printDone(device string, job Job, done int) {
 	narrate(r.ctx, os.Stderr, kindEncodeItem, event.ReasonItemOK, filepath.Base(job.Input), "", nil,
 		"[provenance] %s: done %d/%d  %s (fps=%.2f gop=%d)",
 		device, done, r.total, filepath.Base(job.Output), job.FPS, job.GOPInt)

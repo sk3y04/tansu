@@ -210,7 +210,7 @@ var twFeatures = map[string]interface{}{
 
 // twClient resolves the CSRF token from the cookies file. The HTTP client comes
 // from the engine-owned Deps, never from a package global.
-func twClient(d *Deps, cookiesFile string) (string, error) {
+func twClient(_ *Deps, cookiesFile string) (string, error) {
 	if cookiesFile == "" {
 		return "", fmt.Errorf("cookies file is required for Twitter/X")
 	}
@@ -228,6 +228,7 @@ func twClient(d *Deps, cookiesFile string) (string, error) {
 	return csrfToken, nil
 }
 
+// TwOptions configures Twitter scanning and downloading.
 type TwOptions struct {
 	CookiesFile  string
 	Filter       manifest.FilterOptions
@@ -244,6 +245,7 @@ type TwOptions struct {
 	Events event.Sink
 }
 
+// ParseTwURL parses a Twitter/X profile URL and returns its username.
 func ParseTwURL(rawURL string) (username string, err error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -773,7 +775,8 @@ func fetchTwMediaPage(ctx context.Context, d *Deps, cookiesFile, csrfToken, user
 	return nil, "", fmt.Errorf("fetch twitter media: failed after query id refresh")
 }
 
-func FetchAllTwTweets(ctx context.Context, d *Deps, cookiesFile, csrfToken, userID string, limit int, rl *ratelimit.Manager) ([]twTweetResult, error) {
+// fetchAllTwTweets pages a user timeline until the limit or cursor is exhausted.
+func fetchAllTwTweets(ctx context.Context, d *Deps, cookiesFile, csrfToken, userID string, limit int, rl *ratelimit.Manager) ([]twTweetResult, error) {
 	var all []twTweetResult
 	cursor := ""
 	pages := 0
@@ -950,7 +953,6 @@ func tweetMediaCount(tweets []twTweetResult) int {
 	return n
 }
 
-// twPhotoBestURL returns the original-size URL for a photo.
 func twPhotoBestURL(m twMedia) string {
 	if m.Sizes.Orig.URL != "" {
 		return m.Sizes.Orig.URL
@@ -1169,7 +1171,6 @@ func twPostItems(baseDir string, posts []twPost, includePosts bool) []manifest.I
 	return items
 }
 
-// twCollection is the normalized result of scanning any Twitter/X source.
 type twCollection struct {
 	Source TwSource
 	Posts  []twPost
@@ -1206,7 +1207,7 @@ func twCollect(ctx context.Context, d *Deps, rawURL, cookiesFile string, opts Tw
 		if err := twRequireAuthCookies(cookiesFile); err != nil {
 			return nil, err
 		}
-		tweets, err := FetchAllTwSearchPosts(ctx, d, cookiesFile, csrfToken, src.Query, opts.Limit, opts.RateLimiter)
+		tweets, err := fetchAllTwSearchPosts(ctx, d, cookiesFile, csrfToken, src.Query, opts.Limit, opts.RateLimiter)
 		if err != nil {
 			return nil, err
 		}
@@ -1217,13 +1218,14 @@ func twCollect(ctx context.Context, d *Deps, rawURL, cookiesFile string, opts Tw
 	if err != nil {
 		return nil, fmt.Errorf("resolve user id: %w", err)
 	}
-	tweets, err := FetchAllTwTweets(ctx, d, cookiesFile, csrfToken, userID, opts.Limit, opts.RateLimiter)
+	tweets, err := fetchAllTwTweets(ctx, d, cookiesFile, csrfToken, userID, opts.Limit, opts.RateLimiter)
 	if err != nil {
 		return nil, err
 	}
 	return &twCollection{Source: src, Posts: twPostsFromResults(tweets, src.Username)}, nil
 }
 
+// ScanTwitter discovers posts and media from a Twitter/X URL without downloading them.
 func ScanTwitter(ctx context.Context, rawURL, outDir string, cookiesFile string, opts TwOptions) (manifest.Manifest, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
@@ -1235,6 +1237,7 @@ func ScanTwitter(ctx context.Context, rawURL, outDir string, cookiesFile string,
 	return m.Filter(opts.Filter)
 }
 
+// DownloadTwitter downloads posts and media from a Twitter/X URL into outDir.
 func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile string, opts TwOptions, dryRun bool) (err error) {
 	defer func() { err = classifyNativeError("twitter", rawURL, err) }()
 	d := depsFor(opts.Deps)
@@ -1338,6 +1341,7 @@ func DownloadTwitter(ctx context.Context, rawURL, outDir string, cookiesFile str
 	return nil
 }
 
+// TwTweetToItem converts a Twitter/X tweet into a resolved item.
 func TwTweetToItem(t twTweetResult, username string) resolve.Item {
 	author := t.author(username)
 	published := parseTwTime(t.Legacy.CreatedAt)
@@ -1376,7 +1380,8 @@ func TwTweetToItem(t twTweetResult, username string) resolve.Item {
 	return item
 }
 
-func ScanTwitterResolved(ctx context.Context, rawURL, outDir, cookiesFile string, opts TwOptions) (resolve.Source, error) {
+// ScanTwitterResolved discovers posts and media from a Twitter/X URL as a resolve source.
+func ScanTwitterResolved(ctx context.Context, rawURL, _, cookiesFile string, opts TwOptions) (resolve.Source, error) {
 	d := depsFor(opts.Deps)
 	ctx = event.WithSink(ctx, opts.Events)
 	coll, err := twCollect(ctx, d, rawURL, cookiesFile, opts)

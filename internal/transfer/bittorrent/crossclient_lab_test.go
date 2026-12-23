@@ -116,7 +116,6 @@ func newQbtLab(t *testing.T) *qbtLab {
 	return newQbtLabOpts(t, labOptions{})
 }
 
-// labOptions selects how the container is attached to the network.
 type labOptions struct {
 	hostNetwork bool
 }
@@ -224,7 +223,6 @@ func (l *qbtLab) waitConfig() {
 	l.t.Fatalf("qBittorrent did not write %s", path)
 }
 
-// run starts the container and waits for the WebUI to answer.
 func (l *qbtLab) run(webPort int) {
 	l.t.Helper()
 	networkArgs := []string{"--network", l.network, "--dns", "127.0.0.1"}
@@ -428,7 +426,6 @@ func (l *qbtLab) login() {
 	}
 }
 
-// appVersion reports the client's own version string, for the matrix.
 func (l *qbtLab) appVersion(t *testing.T) string {
 	t.Helper()
 	out, err := l.api(http.MethodGet, "/api/v2/app/version", nil)
@@ -438,7 +435,6 @@ func (l *qbtLab) appVersion(t *testing.T) string {
 	return strings.TrimSpace(string(out))
 }
 
-// libtorrentVersion reports the peer-wire library's version, for the matrix.
 func (l *qbtLab) libtorrentVersion(t *testing.T) string {
 	t.Helper()
 	out, err := l.api(http.MethodGet, "/api/v2/app/buildInfo", nil)
@@ -499,7 +495,6 @@ func (l *qbtLab) dumpTorrent(t *testing.T, hash string) {
 	t.Logf("lab peers: %s", out)
 }
 
-// api performs one authenticated WebUI call.
 func (l *qbtLab) api(method, path string, form url.Values) ([]byte, error) {
 	var body io.Reader
 	if form != nil {
@@ -526,7 +521,6 @@ func (l *qbtLab) api(method, path string, form url.Values) ([]byte, error) {
 	return out, nil
 }
 
-// addTorrent uploads a .torrent and waits until it is known, optionally paused.
 func (l *qbtLab) addTorrent(torrentPath, savePath string, paused bool) {
 	l.t.Helper()
 	raw, err := os.ReadFile(torrentPath)
@@ -620,7 +614,6 @@ func (l *qbtLab) waitTorrent(hash, what string, timeout time.Duration, cond func
 	return last
 }
 
-// waitComplete waits for a qBittorrent torrent to finish downloading.
 func (l *qbtLab) waitComplete(hash string, timeout time.Duration) qbtTorrent {
 	l.t.Helper()
 	return l.waitTorrent(hash, "complete", timeout, func(tor qbtTorrent) bool {
@@ -751,7 +744,6 @@ func (l *qbtLab) seedPayload(name string, files map[string][]byte) {
 	}
 }
 
-// downloadedPath is where a torrent's files land inside the mounted data dir.
 func (l *qbtLab) downloadedPath(parts ...string) string {
 	return filepath.Join(append([]string{l.data, "downloads"}, parts...)...)
 }

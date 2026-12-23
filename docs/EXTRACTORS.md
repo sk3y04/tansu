@@ -117,7 +117,7 @@ Native X.com downloader using the GraphQL API.
 ```go
 func DownloadTwitter(ctx, rawURL, outputDir, cookiesFile string, opts TwOptions, dryRun bool) error
 func ScanTwitter(ctx, rawURL, outputDir, cookiesFile string, opts TwOptions) (manifest.Manifest, error)
-func FetchAllTwTweets(ctx, rawURL, cookiesFile string, opts TwOptions) ([]twTweet, error)
+func fetchAllTwTweets(ctx, rawURL, cookiesFile string, opts TwOptions) ([]twTweetResult, error)
 ```
 
 ### API architecture
@@ -203,7 +203,7 @@ ParseTwSource(raw) → TwSource{Kind: hashtag, Query: "#tag filter:media"}
 twRequireAuthCookies() → auth_token + ct0 required
   │
   ▼
-FetchAllTwSearchPosts(cursor) → SearchTimeline POST, product=Latest
+fetchAllTwSearchPosts(cursor) → SearchTimeline POST, product=Latest
   │  loop bottom cursor until: exhausted / --limit / ctx done /
   │  repeated cursor / two consecutive no-new-post pages
   │  dedup posts by rest_id across pages
@@ -319,7 +319,7 @@ Native Reddit downloader using the JSON API.
 ```go
 func DownloadReddit(ctx, rawURL, outputDir, cookiesFile string, opts RdOptions, dryRun bool) error
 func ScanReddit(ctx, rawURL, outputDir, cookiesFile string, opts RdOptions) (manifest.Manifest, error)
-func FetchAllRdPosts(ctx, client, cookiesFile, target, rl) ([]rdPost, error)
+func fetchAllRdPosts(ctx, client, cookiesFile, target, rl) ([]rdPostData, error)
 ```
 
 ### URL parsing
@@ -442,7 +442,7 @@ Native Instagram downloader using the REST API v1.
 ```go
 func DownloadInstagram(ctx, rawURL, outputDir, cookiesFile string, opts IgOptions, dryRun bool) error
 func ScanInstagram(ctx, rawURL, outputDir, cookiesFile string, opts IgOptions) (manifest.Manifest, error)
-func FetchAllIgPosts(ctx, client, cookiesFile, csrfToken, userID, limit, rl) ([]igFeedMedia, error)
+func fetchAllIgPosts(ctx, client, cookiesFile, csrfToken, userID, limit, rl) ([]igFeedMedia, error)
 ```
 
 ### URL parsing
@@ -515,7 +515,7 @@ ParseIgURL(rawURL) → IgTarget (profile | stories | highlight | post | reel)
   │
   ├─ Profile URL:
   │   resolveIgUserID() → multi-method cascade (API → web scrape → JSON → search)
-  │   FetchAllIgPosts() → feed/user/{id}/ with max_id cursor
+  │   fetchAllIgPosts() → feed/user/{id}/ with max_id cursor
   │
   ├─ Stories URL:
   │   resolveIgUserID() → multi-method cascade

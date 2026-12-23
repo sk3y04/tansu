@@ -114,7 +114,6 @@ func TestCollectionInvalidNames(t *testing.T) {
 // locking the load-modify-save cycles overwrite each other and IDs vanish.
 func TestCrossProcessAddSeenNoLostUpdates(t *testing.T) {
 	if os.Getenv("PROVENANCE_TEST_HELPER") == "1" {
-		// Child: record 20 unique IDs, then exit.
 		for i := 0; i < 20; i++ {
 			if err := AddSeen("shared", fmt.Sprintf("id-%s-%d", os.Getenv("PROVENANCE_TEST_CHILD"), i)); err != nil {
 				fmt.Fprintln(os.Stderr, err)

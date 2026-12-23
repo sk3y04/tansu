@@ -1,7 +1,5 @@
 package torrentqueue
 
-// BT-09a: non-destructive queue removal.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -14,7 +12,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
-// fakeMagnet builds an identity-only magnet with a distinct infohash.
 func fakeMagnet(prefix string) string {
 	return "magnet:?xt=urn:btih:" + prefix + strings.Repeat("0", 40-len(prefix))
 }
@@ -100,7 +97,6 @@ func TestQueueRemoveUnresolvedEntryKeepsOthers(t *testing.T) {
 		t.Fatalf("the other entry's restricted record was touched: %v", serr)
 	}
 
-	// The secret never appears in the removal result.
 	if res.CleanupError != "" {
 		t.Fatal("unexpected cleanup error")
 	}

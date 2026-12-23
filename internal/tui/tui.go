@@ -31,10 +31,6 @@ func Run(ctx context.Context) error {
 	return err
 }
 
-// ---------------------------------------------------------------------------
-// View / state
-// ---------------------------------------------------------------------------
-
 type view int
 
 const (
@@ -81,20 +77,16 @@ type model struct {
 
 	width, height int
 
-	// main menu
 	mainCursor       int
 	resumeCandidate  string // most-recent session with pending/failed work
 	resumePendingURL int    // count for the banner
 
-	// status bar
 	ytDlpInstalled bool
 	vaultInit      bool
 
-	// torrent queue (read-only) and its paused-add picker
 	queue queueState
 	add   torrentAddState
 
-	// sessions
 	sessions        []session.Info
 	sessCursor      int
 	sessSelected    *session.Session
@@ -102,7 +94,6 @@ type model struct {
 	sessFilterSaved string // last accepted filter text
 	sessPending     pendingDelete
 
-	// watches
 	watches          []watch.Subscription
 	watchesCur       int
 	watchesFilt      filterState
@@ -110,26 +101,21 @@ type model struct {
 	watchPending     pendingDelete
 	watchAddForm     *watchAddForm
 
-	// history
 	history          []history.Run
 	historyCur       int
 	historyFilt      filterState
 	historyFiltSaved string // last accepted filter text
 
-	// new download form
 	form         downloadForm
 	formStep     int
 	showAdvanced bool
 	preview      scanPreview
 	cookiePick   cookiePickerState
 
-	// scan & pick
 	scan scanState
 
-	// runner
 	runner runnerState
 
-	// archive search
 	archiveQuery            textinput.Model
 	archiveResults          []archiveSearchHit
 	archiveCur              int
@@ -137,7 +123,6 @@ type model struct {
 	archiveSearchHistory    []string // last 20 search queries, most recent first
 	archiveSearchHistoryIdx int      // current position in search history (-1 = not browsing)
 
-	// collections
 	collections     []collection.Collection
 	collCur         int
 	collSelected    *collection.Collection
@@ -145,10 +130,9 @@ type model struct {
 	collFilterSaved string // last accepted filter text
 	collPending     pendingDelete
 
-	// vault
-	vaultCols        []archive.ArchiveCollection
+	vaultCols        []archive.Collection
 	vaultCur         int
-	vaultSelectedCol *archive.ArchiveCollection
+	vaultSelectedCol *archive.Collection
 	vaultRevisions   []archive.Revision
 	vaultRevCur      int
 	vaultRevPhase    int // 0=select A, 1=select B, 2=showing diff
@@ -157,32 +141,25 @@ type model struct {
 	vaultDiff        *archive.DiffResult
 	vaultDiffLoading bool
 
-	// encode
 	encodeInput   textinput.Model
 	encodeEncoder textinput.Model
 	encodeQuality textinput.Model
 	encodeRunning bool
 	encodeResult  *encodeResult
 
-	// archive
 	archiveMenuCur     int
 	archiveCollection  textinput.Model
 	archiveURLInput    textinput.Model
 	archiveSessionName textinput.Model
 	archiveImportDir   textinput.Model
 
-	// archive import PDF
-	archiveImportPDFPath textinput.Model
-	// archive import Git
-	archiveImportGitURL textinput.Model
-	archiveImportGitRef textinput.Model
-	// archive import docs
-	archiveImportDocsURL   textinput.Model
-	archiveImportDocsScope textinput.Model
-	archiveImportDocsMax   textinput.Model
-	// archive import OpenAPI
-	archiveImportOpenAPIPath textinput.Model
-	// archive import web
+	archiveImportPDFPath       textinput.Model
+	archiveImportGitURL        textinput.Model
+	archiveImportGitRef        textinput.Model
+	archiveImportDocsURL       textinput.Model
+	archiveImportDocsScope     textinput.Model
+	archiveImportDocsMax       textinput.Model
+	archiveImportOpenAPIPath   textinput.Model
 	archiveImportWebURL        textinput.Model
 	archiveImportWebScope      textinput.Model
 	archiveImportWebMax        textinput.Model
@@ -192,7 +169,6 @@ type model struct {
 	archiveRunning bool
 	archiveResult  *archiveResult
 
-	// manifest
 	manifestPath   textinput.Model
 	manifestDir    textinput.Model
 	manifestView   int // 0=show, 1=verify
@@ -242,12 +218,11 @@ type pendingDelete struct {
 }
 
 type downloadForm struct {
-	url         textinput.Model
-	output      textinput.Model
-	concurrency textinput.Model
-	cookies     textinput.Model
-	sessionName textinput.Model
-	// advanced
+	url            textinput.Model
+	output         textinput.Model
+	concurrency    textinput.Model
+	cookies        textinput.Model
+	sessionName    textinput.Model
 	quality        textinput.Model
 	cookiesBrowser textinput.Model
 	includeExt     textinput.Model
@@ -374,32 +349,26 @@ type runnerState struct {
 	watchName string
 
 	// Per-file live progress: keyed by URL. order preserves first-seen.
-	files     map[string]*fileProgress
-	fileOrder []string
-	bar       progress.Model // shared template; we render manually per row
-	// throughput sampling for speed/ETA.
+	files           map[string]*fileProgress
+	fileOrder       []string
+	bar             progress.Model // shared template; we render manually per row
 	lastSampleAt    time.Time
 	lastSampleBytes int64
 	speedBps        float64
 }
 
 type fileProgress struct {
-	url       string
-	dest      string
-	total     int64
-	written   int64
-	startedAt time.Time
-	doneAt    time.Time
-	done      bool
-	err       error
-	// per-file throughput tracking
+	url          string
+	dest         string
+	total        int64
+	written      int64
+	startedAt    time.Time
+	doneAt       time.Time
+	done         bool
+	err          error
 	fileSpeedBps float64
 	sampleBytes  int64
 }
-
-// ---------------------------------------------------------------------------
-// Messages
-// ---------------------------------------------------------------------------
 
 type sessionsLoadedMsg struct {
 	infos []session.Info
@@ -466,10 +435,6 @@ type tickMsg time.Time
 func tickEvery(d time.Duration) tea.Cmd {
 	return tea.Tick(d, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
-
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
 
 func newModel(ctx context.Context, rl *ratelimit.Manager) *model {
 	m := &model{ctx: ctx, view: viewMain, rateLimiter: rl, cfg: newConfigStore()}

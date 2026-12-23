@@ -20,8 +20,8 @@ const (
 // behind it. Vendor is "" when it cannot be determined (no matching card in
 // the sysfs tree).
 type renderNode struct {
-	Node   string // e.g. "renderD129"
-	Path   string // e.g. "/dev/dri/renderD129"
+	Node   string
+	Path   string
 	Vendor string
 }
 
@@ -80,14 +80,12 @@ func detectRenderNodes(driRoot, sysRoot string) []renderNode {
 	return nodes
 }
 
-// normalizeVendor turns sysfs vendor text like "0x8086\n" into "8086".
 func normalizeVendor(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.TrimPrefix(s, "0x")
 	return s
 }
 
-// nodeNumber extracts the numeric suffix of a render node name for sorting.
 func nodeNumber(name string) int {
 	n, _ := strconv.Atoi(strings.TrimPrefix(name, "renderD"))
 	return n

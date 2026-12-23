@@ -201,7 +201,7 @@ func soulseekJobsCmd() *cobra.Command {
 		Use:   "jobs",
 		Short: "List durable download jobs",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, settings, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -262,7 +262,7 @@ A job becomes IMPORTED only after each file was hashed and a capture manifest
 was written; a failure marks it IMPORT_FAILED and leaves the staged bytes
 untouched. --cleanup deletes the staging copy only after a verified import.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, settings, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -308,7 +308,7 @@ func soulseekWatchCmd() *cobra.Command {
 		Use:   "watch",
 		Short: "Reconcile transfers and import completions until interrupted",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, settings, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -574,7 +574,7 @@ func soulseekClearCompletedCmd() *cobra.Command {
 		Use:   "clear-completed",
 		Short: "Remove completed download records from slskd (job history is kept)",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, settings, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -608,7 +608,7 @@ can be re-enqueued with ` + "`provenance soulseek retry`" + `.
 Nothing is changed when slskd cannot be reached: a network failure is not
 evidence that a download is gone.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, settings, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err
@@ -641,7 +641,7 @@ slskd emits no search, progress or failure webhooks and drops them entirely on a
 volatile restart. The endpoint refuses every delivery unless a shared secret is
 configured.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, settings, err := slskdClient(cmd.Context())
 			if err != nil {
 				return err

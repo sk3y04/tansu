@@ -11,7 +11,6 @@ import (
 // desktop shell) can offer only choices that would really work, instead of
 // letting a user pick a backend the ffmpeg build does not have.
 type Capabilities struct {
-	// FFmpeg is the resolved ffmpeg binary path.
 	FFmpeg string
 	// Encoders holds canonical short names ("qsv", "amf", "nvenc") for the
 	// backends this ffmpeg build reports, sorted.

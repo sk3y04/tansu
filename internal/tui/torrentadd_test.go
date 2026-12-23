@@ -1,7 +1,5 @@
 package tui
 
-// BT-10c: the paused-add picker.
-
 import (
 	"os"
 	"path/filepath"
@@ -16,7 +14,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/transfer/bittorrent"
 )
 
-// writeTorrent builds a real .torrent over a temporary directory of files.
 func writeTorrent(t *testing.T, name string, files map[string][]byte) string {
 	t.Helper()
 	root := t.TempDir()
@@ -70,7 +67,6 @@ func key(s string) tea.KeyPressMsg {
 	}
 }
 
-// inspect runs the inspection command and delivers its message.
 func inspect(t *testing.T, m *model, source string) {
 	t.Helper()
 	m.add.source.SetValue(source)
@@ -151,7 +147,6 @@ func TestTorrentAddLocalFixture(t *testing.T) {
 	if e.Capture != nil {
 		t.Fatal("an add published a capture")
 	}
-	// No runner, no workspace, no payload.
 	if torrentqueue.RunnerHeld(root) {
 		t.Fatal("the picker started a runner")
 	}
@@ -284,12 +279,10 @@ func TestTorrentAddSecretNeverEchoed(t *testing.T) {
 	if out := m.viewTorrentAdd(); strings.Contains(out, secret) {
 		t.Fatalf("the form echoed the secret:\n%s", out)
 	}
-	// An inspection error must be redacted too.
 	m.add.err = sanitizeAddError(os.ErrNotExist, src)
 	if strings.Contains(m.viewTorrentAdd(), secret) {
 		t.Fatalf("an error echoed the secret:\n%s", m.viewTorrentAdd())
 	}
-	// And the durable public record never carries it.
 	store, err := torrentqueue.OpenStore(root)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -402,7 +395,6 @@ func TestTorrentAddPersistenceFailureKeepsSelection(t *testing.T) {
 // messages must reach their view through Update, not only when a test calls the
 // handler directly.
 func TestUpdateRoutesAsyncQueueMessages(t *testing.T) {
-	// live snapshot -> queue view
 	qm := &model{view: viewTorrentQueue, width: 120, height: 30}
 	qm.queue = queueState{root: "/tmp/root", gen: 3}
 	snap := liveSnap(torrentqueue.LiveAttempt{EntryID: "e1", Kind: "seed", Phase: "serving"})
@@ -410,7 +402,6 @@ func TestUpdateRoutesAsyncQueueMessages(t *testing.T) {
 		t.Fatal("a live message did not reach the queue view through Update")
 	}
 
-	// inspection -> add view
 	am := &model{view: viewTorrentAdd, width: 120, height: 30}
 	am.queue = queueState{root: "/tmp/root"}
 	am.add = newTorrentAddState("/tmp/root")

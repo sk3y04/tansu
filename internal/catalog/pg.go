@@ -13,10 +13,12 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/archive"
 )
 
+// PgStore implements Backend on a PostgreSQL connection pool.
 type PgStore struct {
 	pool *pgxpool.Pool
 }
 
+// NewPgStore connects to PostgreSQL and verifies the connection with a ping.
 func NewPgStore(ctx context.Context, connString string) (*PgStore, error) {
 	cfg, err := pgxpool.ParseConfig(connString)
 	if err != nil {
@@ -37,17 +39,20 @@ func NewPgStore(ctx context.Context, connString string) (*PgStore, error) {
 	return &PgStore{pool: pool}, nil
 }
 
+// Close releases the connection pool.
 func (s *PgStore) Close() error {
 	s.pool.Close()
 	return nil
 }
 
+// Init applies the catalog schema migrations.
 func (s *PgStore) Init(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, migration001)
 	return err
 }
 
-func (s *PgStore) UpsertCollection(ctx context.Context, col archive.ArchiveCollection) error {
+// UpsertCollection inserts or updates collection metadata.
+func (s *PgStore) UpsertCollection(ctx context.Context, col archive.Collection) error {
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO archive_collections (name, vault_root, description, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5)
@@ -56,8 +61,9 @@ func (s *PgStore) UpsertCollection(ctx context.Context, col archive.ArchiveColle
 	return err
 }
 
-func (s *PgStore) GetCollection(ctx context.Context, name string) (*archive.ArchiveCollection, error) {
-	var col archive.ArchiveCollection
+// GetCollection returns the named collection.
+func (s *PgStore) GetCollection(ctx context.Context, name string) (*archive.Collection, error) {
+	var col archive.Collection
 	err := s.pool.QueryRow(ctx,
 		`SELECT name, vault_root, COALESCE(description, ''), created_at, updated_at
 		 FROM archive_collections WHERE name=$1`, name).
@@ -68,7 +74,8 @@ func (s *PgStore) GetCollection(ctx context.Context, name string) (*archive.Arch
 	return &col, err
 }
 
-func (s *PgStore) ListCollections(ctx context.Context) ([]archive.ArchiveCollection, error) {
+// ListCollections returns all collections ordered by name.
+func (s *PgStore) ListCollections(ctx context.Context) ([]archive.Collection, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT name, vault_root, COALESCE(description, ''), created_at, updated_at
 		 FROM archive_collections ORDER BY name`)
@@ -76,9 +83,9 @@ func (s *PgStore) ListCollections(ctx context.Context) ([]archive.ArchiveCollect
 		return nil, err
 	}
 	defer rows.Close()
-	var cols []archive.ArchiveCollection
+	var cols []archive.Collection
 	for rows.Next() {
-		var col archive.ArchiveCollection
+		var col archive.Collection
 		if err := rows.Scan(&col.Name, &col.VaultRoot, &col.Description, &col.CreatedAt, &col.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -87,6 +94,8 @@ func (s *PgStore) ListCollections(ctx context.Context) ([]archive.ArchiveCollect
 	return cols, rows.Err()
 }
 
+// InsertRevision stores a revision and its entities, documents, artifacts, and
+// relations in one transaction.
 func (s *PgStore) InsertRevision(ctx context.Context, rev *archive.Revision, collectionName string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -209,6 +218,7 @@ func (s *PgStore) InsertRevision(ctx context.Context, rev *archive.Revision, col
 	return tx.Commit(ctx)
 }
 
+// GetRevision loads a revision and its related records by ID.
 func (s *PgStore) GetRevision(ctx context.Context, id string) (*archive.Revision, error) {
 	rev := &archive.Revision{ID: id}
 	var sourceURL, sourceKind, sourceRef string
@@ -318,6 +328,7 @@ func (s *PgStore) GetRevision(ctx context.Context, id string) (*archive.Revision
 	return rev, nil
 }
 
+// ListRevisions returns the revisions belonging to a collection, newest first.
 func (s *PgStore) ListRevisions(ctx context.Context, collectionName string) ([]archive.Revision, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, source_url, source_kind, source_ref, tool, COALESCE(tool_version, ''), captured_at
@@ -339,6 +350,8 @@ func (s *PgStore) ListRevisions(ctx context.Context, collectionName string) ([]a
 	return revs, rows.Err()
 }
 
+// ListRevisionIDsByCollection returns the revision IDs in a collection, newest
+// first.
 func (s *PgStore) ListRevisionIDsByCollection(ctx context.Context, collectionName string) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id FROM revisions WHERE collection_name=$1 ORDER BY captured_at DESC`, collectionName)
@@ -357,6 +370,8 @@ func (s *PgStore) ListRevisionIDsByCollection(ctx context.Context, collectionNam
 	return ids, rows.Err()
 }
 
+// DeleteRevisionsByCollection deletes all revisions in a collection and their
+// dependent records.
 func (s *PgStore) DeleteRevisionsByCollection(ctx context.Context, collectionName string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -383,6 +398,7 @@ func (s *PgStore) DeleteRevisionsByCollection(ctx context.Context, collectionNam
 	return tx.Commit(ctx)
 }
 
+// GetEntity returns one entity by revision ID and external ID.
 func (s *PgStore) GetEntity(ctx context.Context, revisionID, externalID string) (*archive.Entity, error) {
 	var ent archive.Entity
 	var pubAt *time.Time
@@ -402,6 +418,7 @@ func (s *PgStore) GetEntity(ctx context.Context, revisionID, externalID string) 
 	return &ent, nil
 }
 
+// Search runs a full-text query over archived entities and documents.
 func (s *PgStore) Search(ctx context.Context, query string, opts SearchOptions) (*SearchResult, error) {
 	if opts.Limit <= 0 {
 		opts.Limit = 20

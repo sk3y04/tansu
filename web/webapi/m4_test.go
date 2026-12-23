@@ -13,6 +13,7 @@ import (
 
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
+
 	"github.com/sk3y04/provenance-engine/internal/collection"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/manifest"
@@ -23,14 +24,9 @@ import (
 // parses it offline, so queue CRUD needs no network.
 const syntheticMagnet = "magnet:?xt=urn:btih:abababababababababababababababababababab"
 
-// ---------------------------------------------------------------------------
-// Torrent queue
-// ---------------------------------------------------------------------------
-
 func TestTorrentQueueCRUD(t *testing.T) {
 	s, _, _ := newLibTestServer(t)
 
-	// add, explicitly paused, with a vault import target.
 	w := post(s, "/v1/torrents/queue", `{"source":"`+syntheticMagnet+`","selection":["payload.bin"],"paused":true,"importTarget":{"kind":"vault"}}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("add: got %d body=%s", w.Code, w.Body.String())
@@ -44,14 +40,12 @@ func TestTorrentQueueCRUD(t *testing.T) {
 	}
 	id := added.ID
 
-	// list shows it.
 	w = get(s, "/v1/torrents/queue")
 	q := decode[torrentQueueDTO](t, w)
 	if len(q.Entries) != 1 || q.Entries[0].ID != id {
 		t.Fatalf("queue = %+v", q.Entries)
 	}
 
-	// start → desired active.
 	w = post(s, "/v1/torrents/queue/"+id+"/start", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("start: got %d", w.Code)
@@ -59,23 +53,19 @@ func TestTorrentQueueCRUD(t *testing.T) {
 	if d := decode[torrentEntryDTO](t, w); d.Desired != "active" {
 		t.Errorf("after start desired = %q", d.Desired)
 	}
-	// pause → desired paused.
 	w = post(s, "/v1/torrents/queue/"+id+"/pause", "")
 	if d := decode[torrentEntryDTO](t, w); d.Desired != "paused" {
 		t.Errorf("after pause desired = %q", d.Desired)
 	}
-	// cancel → terminal.
 	w = post(s, "/v1/torrents/queue/"+id+"/cancel", "")
 	if d := decode[torrentEntryDTO](t, w); d.Desired != "cancelled" || d.Phase != "cancelled" {
 		t.Errorf("after cancel = %+v", d)
 	}
-	// retry reopens it.
 	w = post(s, "/v1/torrents/queue/"+id+"/retry", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("retry: got %d body=%s", w.Code, w.Body.String())
 	}
 
-	// import-target PUT.
 	w = put(s, "/v1/torrents/queue/"+id+"/import-target", `{"kind":"vault","target":"torrents"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("import-target: got %d", w.Code)
@@ -84,12 +74,10 @@ func TestTorrentQueueCRUD(t *testing.T) {
 		t.Errorf("import target after PUT = %+v", it.ImportTarget)
 	}
 
-	// unknown id → 404.
 	w = post(s, "/v1/torrents/queue/nope/start", "")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("start unknown: got %d want 404", w.Code)
 	}
-	// missing selection → 400.
 	w = post(s, "/v1/torrents/queue", `{"source":"`+syntheticMagnet+`"}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("add without selection: got %d want 400", w.Code)
@@ -149,7 +137,6 @@ func TestTorrentScriptedRunCompletesAndImports(t *testing.T) {
 		t.Fatalf("start: got %d", w.Code)
 	}
 
-	// Run the queue with the scripted transfer (no network).
 	runner := torrentqueue.NewRunner(s.torrentStore, &scriptedTransfer{}, torrentqueue.Options{MaxActive: 1, PollInterval: 5 * time.Millisecond})
 	sum, err := runner.Run(context.Background())
 	if err != nil {
@@ -159,13 +146,11 @@ func TestTorrentScriptedRunCompletesAndImports(t *testing.T) {
 		t.Fatalf("summary = %+v, want 1 completed", sum)
 	}
 
-	// The entry completed and the capture was handed to the vault.
 	w = get(s, "/v1/torrents/queue")
 	q := decode[torrentQueueDTO](t, w)
 	if len(q.Entries) != 1 || q.Entries[0].Phase != "completed" {
 		t.Fatalf("entry = %+v", q.Entries)
 	}
-	// A revision landed in the vault (import-to-vault handoff).
 	waitFor(t, 10*time.Second, func() bool {
 		revs, rerr := catalogListRevisions(vaultRoot)
 		return rerr == nil && len(revs) >= 1
@@ -176,7 +161,6 @@ func TestTorrentScriptedRunCompletesAndImports(t *testing.T) {
 	}
 }
 
-// writeTestTorrent builds a real single-file .torrent so inspect runs offline.
 func writeTestTorrent(t *testing.T, dir, name string, content []byte) string {
 	t.Helper()
 	fileDir := filepath.Join(dir, name)
@@ -219,16 +203,11 @@ func TestTorrentInspect(t *testing.T) {
 		t.Errorf("files = %+v", info.Files)
 	}
 
-	// missing source → 400.
 	w = post(s, "/v1/torrents/inspect", `{"magnet":""}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("inspect missing source: got %d want 400", w.Code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Soulseek
-// ---------------------------------------------------------------------------
 
 // fakeSlskd stands in for slskd. mode selects the health outcome.
 func fakeSlskd(t *testing.T, mode string, searchDelay time.Duration) *httptest.Server {
@@ -297,7 +276,6 @@ func TestSoulseekHealthStates(t *testing.T) {
 		}
 	}
 
-	// unreachable: point at a closed port.
 	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	closedURL := closed.URL
 	closed.Close()
@@ -324,7 +302,6 @@ func TestSoulseekSettingsKeyRedaction(t *testing.T) {
 	if strings.Contains(body, "supersecret") {
 		t.Errorf("PUT response leaked the key: %s", body)
 	}
-	// GET also never echoes the key.
 	g := get(s, "/v1/soulseek/settings")
 	got := decode[soulseekSettingsDTO](t, g)
 	if !got.APIKeyConfigured || strings.Contains(g.Body.String(), "supersecret") {
@@ -374,7 +351,6 @@ func TestSoulseekSearchCoalescing(t *testing.T) {
 	}
 }
 
-// put issues an authenticated PUT with a JSON body.
 func put(s *Server, path, body string) *httptest.ResponseRecorder {
 	var r *http.Request
 	if body == "" {

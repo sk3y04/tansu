@@ -79,11 +79,11 @@ func TestPanicErrPrefersCancellation(t *testing.T) {
 	e := &Engine{}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	got := e.panicErr("resolve", "u", ctx, "boom")
+	got := e.panicErr(ctx, "resolve", "u", "boom")
 	if ErrorKindOf(got) != ErrorCanceled {
 		t.Fatalf("ErrorKindOf = %q, want canceled", ErrorKindOf(got))
 	}
-	other := e.panicErr("resolve", "u", context.Background(), "boom")
+	other := e.panicErr(context.Background(), "resolve", "u", "boom")
 	if ErrorKindOf(other) != ErrorPermanent {
 		t.Fatalf("ErrorKindOf = %q, want permanent", ErrorKindOf(other))
 	}
@@ -134,8 +134,6 @@ func TestArtifactsReportOnlyFilesCreatedByTheOperation(t *testing.T) {
 	}
 }
 
-// TestConcurrentOperationsUseDistinctWorkspaces proves two jobs sharing a parent
-// directory cannot report each other's files.
 func TestConcurrentOperationsUseDistinctWorkspaces(t *testing.T) {
 	root := t.TempDir()
 	a, err := workspace.New(root, true)
@@ -250,7 +248,7 @@ func TestWarningCollectorAndCountingReporter(t *testing.T) {
 	}
 }
 
-func TestSinkNilBecomesNop(t *testing.T) {
+func TestSinkNilBecomesNop(_ *testing.T) {
 	e := &Engine{}
 	s, closeFn := e.sink(nil)
 	s.Emit(context.Background(), ievent.Event{Kind: ievent.KindProgress})

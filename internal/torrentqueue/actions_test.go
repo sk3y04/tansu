@@ -1,7 +1,5 @@
 package torrentqueue
 
-// BT-10d: the durable operations the CLI and the TUI share.
-
 import (
 	"errors"
 	"strings"
@@ -152,17 +150,14 @@ func TestQueueSeedIntentParity(t *testing.T) {
 	if off.SeedDesired != SeedOff || off.SeedPhase != SeedStopping {
 		t.Fatalf("disable of a serving seed = desired %q phase %q", off.SeedDesired, off.SeedPhase)
 	}
-	// Download intent and the capture are untouched by either direction.
 	if off.Desired != on.Desired || off.Capture == nil || off.Capture.Key != "capture-fixture" {
 		t.Fatalf("seed intent changed download state: %+v", off)
 	}
-	// The other entry is untouched.
 	if got := mustGet(t, store, incomplete.ID); got.SeedDesired == SeedOn {
 		t.Fatalf("an unrelated entry was changed: %+v", got)
 	}
 }
 
-// TestQueueSeedIntentDoesNotStartRunner: enabling intent is durable and inert.
 func TestQueueSeedIntentDoesNotStartRunner(t *testing.T) {
 	store, err := OpenStore(t.TempDir())
 	if err != nil {

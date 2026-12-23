@@ -12,8 +12,6 @@ import (
 	"strings"
 )
 
-// parseExts turns a comma-separated extension list into a set of lowercased,
-// dot-prefixed extensions (".mp4"). Blank entries are ignored.
 func parseExts(s string) map[string]bool {
 	m := make(map[string]bool)
 	for _, e := range strings.Split(s, ",") {
@@ -44,7 +42,6 @@ func collectFiles(dir string, recursive bool, exts map[string]bool, outDir, suff
 		}
 		if d.IsDir() {
 			base := filepath.Base(path)
-			// Skip this tool's own output directories to avoid re-encoding.
 			if strings.HasPrefix(base, "av1_q") && path != dir {
 				return filepath.SkipDir
 			}
@@ -75,7 +72,6 @@ func collectFiles(dir string, recursive bool, exts map[string]bool, outDir, suff
 	return results, walkErr
 }
 
-// pathIsInside reports whether sub is sub itself or nested under dir.
 func pathIsInside(sub, dir string) bool {
 	sub = filepath.Clean(sub)
 	dir = filepath.Clean(dir)
@@ -90,8 +86,6 @@ func pathIsInside(sub, dir string) bool {
 // override it to exercise the preflight without a real ffmpeg installation.
 var lookPath = exec.LookPath
 
-// resolveBinaries locates ffmpeg and ffprobe on PATH, reusing the same
-// LookPath-based approach internal/extractor uses for ffmpeg discovery.
 // FFmpeg is an external prerequisite (provenance never installs it), so the
 // returned errors carry user-facing, per-platform installation guidance.
 func resolveBinaries() (ffmpeg, ffprobe string, err error) {
@@ -106,8 +100,6 @@ func resolveBinaries() (ffmpeg, ffprobe string, err error) {
 	return ffmpeg, ffprobe, nil
 }
 
-// ffmpegPrereqError is the user-facing guidance explaining that FFmpeg is an
-// external prerequisite and how to install it on each platform.
 func ffmpegPrereqError() string {
 	return "FFmpeg is an external prerequisite for 'provenance encode' (provenance does not install it). Install it with your platform's package manager:\n" +
 		"  Linux:   sudo apt install ffmpeg   (or dnf install ffmpeg / pacman -S ffmpeg)\n" +
@@ -115,8 +107,6 @@ func ffmpegPrereqError() string {
 		"  Windows: winget install Gyan.FFmpeg   (or choco install ffmpeg)"
 }
 
-// availableEncoders probes `ffmpeg -encoders` and reports which of the known
-// hardware AV1 codecs the build exposes.
 func availableEncoders(ctx context.Context, ffmpeg string, runner CommandRunner) (map[string]bool, error) {
 	if runner == nil {
 		runner = NewRunner()
@@ -141,8 +131,6 @@ func availableEncoders(ctx context.Context, ffmpeg string, runner CommandRunner)
 	return avail, nil
 }
 
-// newEncoderFor returns the Encoder for a resolved codec name, or nil for an
-// unknown name.
 func newEncoderFor(codec string) Encoder {
 	switch codec {
 	case EncoderQSV:
@@ -156,7 +144,6 @@ func newEncoderFor(codec string) Encoder {
 	}
 }
 
-// availableList renders a stable, human-readable list of present codecs.
 func availableList(avail map[string]bool) string {
 	present := make([]string, 0, len(avail))
 	for _, c := range []string{EncoderQSV, EncoderAMF, EncoderNVENC} {
@@ -222,7 +209,6 @@ func parseFPS(ratio string) (float64, error) {
 	return parseRatioNum(ratio)
 }
 
-// parseRatioNum parses a plain integer or decimal frame-rate number.
 func parseRatioNum(s string) (float64, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {

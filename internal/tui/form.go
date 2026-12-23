@@ -16,10 +16,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/session"
 )
 
-// ---------------------------------------------------------------------------
-// New download form
-// ---------------------------------------------------------------------------
-
 func (m *model) formInputs() []*textinput.Model {
 	basic := []*textinput.Model{
 		&m.form.url,
@@ -52,7 +48,6 @@ func (m *model) updateNewDownload(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inputs := m.formInputs()
 	totalSteps := m.formStepCount()
 
-	// Cookie picker active - handle its own navigation.
 	if m.cookiePick.active {
 		return m.updateCookiePick(msg, inputs)
 	}
@@ -118,7 +113,6 @@ func (m *model) updateNewDownload(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		// If space is pressed on a text input, let it update normally.
 		if m.formStep < len(inputs) {
 			var cmd tea.Cmd
 			*inputs[m.formStep], cmd = inputs[m.formStep].Update(msg)
@@ -270,7 +264,7 @@ func (m *model) submitForm() (tea.Model, tea.Cmd) {
 	return m, m.startRunner(title, []string{url}, opts, sess)
 }
 
-func (m *model) updateCookiePick(msg tea.KeyPressMsg, inputs []*textinput.Model) (tea.Model, tea.Cmd) {
+func (m *model) updateCookiePick(msg tea.KeyPressMsg, _ []*textinput.Model) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+f":
 		m.cookiePick.active = false
@@ -291,6 +285,5 @@ func (m *model) updateCookiePick(msg tea.KeyPressMsg, inputs []*textinput.Model)
 		m.cookiePick.active = false
 		return m, nil
 	}
-	// Block normal form input while picker is open.
 	return m, nil
 }

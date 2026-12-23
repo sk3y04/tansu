@@ -12,9 +12,7 @@ import (
 	"testing"
 )
 
-// TestAlbumURLClassification covers URL pattern recognition for the
-// album-listing sites, direct /a/<id> album pages, and /f|/v|/i|/d/ per-file
-// pages. Hosts are taken from the decoded tables (no literals).
+// Hosts are taken from the decoded tables (no literals).
 func TestAlbumURLClassification(t *testing.T) {
 	album0 := albAlbumHosts[0]
 	legacy := albAlbumHosts[len(albAlbumHosts)-1]
@@ -46,8 +44,6 @@ func TestAlbumURLClassification(t *testing.T) {
 	}
 }
 
-// TestAlbumHostIsAlbum isolates the album-host membership check (single source
-// of truth for the rotating domain list).
 func TestAlbumHostIsAlbum(t *testing.T) {
 	if !albHostIsAlbum(albAlbumHosts[0]) {
 		t.Errorf("%s should be an album host", albAlbumHosts[0])
@@ -84,9 +80,6 @@ func TestAlbumXORDecrypt(t *testing.T) {
 	}
 }
 
-// TestAlbumScrapeFileListFromFixture parses the real-structure album fixture
-// and checks that images/videos are extracted with the correct filename,
-// link, and kind, and that the server-side template fragment is ignored.
 func TestAlbumScrapeFileListFromFixture(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "album_page.html"))
 	if err != nil {
@@ -139,8 +132,6 @@ func TestAlbumScrapeFileListFromFixture(t *testing.T) {
 	}
 }
 
-// TestAlbumFirstAlbumLink verifies index resolution picks the outbound album
-// link from the card anchor.
 func TestAlbumFirstAlbumLink(t *testing.T) {
 	h := albAlbumHosts[0]
 	html := fmt.Sprintf(`<a href="https://%s/a/61ZTSYd6" target="_blank" class="card">
@@ -156,7 +147,6 @@ func TestAlbumFirstAlbumLink(t *testing.T) {
 	}
 }
 
-// TestAlbumAlbumIDFromURL checks the fallback name used when og:title is missing.
 func TestAlbumAlbumIDFromURL(t *testing.T) {
 	if got := albAlbumIDFromURL(fmt.Sprintf("https://%s/a/someId123", albAlbumHosts[0])); got != "someId123" {
 		t.Errorf("albAlbumIDFromURL = %q", got)
@@ -166,7 +156,6 @@ func TestAlbumAlbumIDFromURL(t *testing.T) {
 	}
 }
 
-// TestAlbumMaintenanceVID ensures the placeholder video is detected.
 func TestAlbumMaintenanceVID(t *testing.T) {
 	if !albIsMaintenanceVideo("https://cdn.example.com/maintenance-vid.mp4") {
 		t.Error("should detect maintenance-vid url")
@@ -176,8 +165,6 @@ func TestAlbumMaintenanceVID(t *testing.T) {
 	}
 }
 
-// TestAlbumKindForName isolates the extension -> kind mapping used to pick the
-// images/ vs videos/ subdirectory.
 func TestAlbumKindForName(t *testing.T) {
 	cases := map[string]string{
 		"f.mp4":  "video",
@@ -196,8 +183,6 @@ func TestAlbumKindForName(t *testing.T) {
 	}
 }
 
-// TestAlbumParseFilePage verifies the pure per-file page parser extracts the
-// h1 filename, the numeric data-file-id, and the signing-flow variables.
 func TestAlbumParseFilePage(t *testing.T) {
 	html := `<html><head><title>x</title></head><body>
 	<h1 class="theName">pika_vid_01.mp4</h1>
@@ -226,10 +211,7 @@ func TestAlbumParseFilePage(t *testing.T) {
 	}
 }
 
-// --- Network path tests (httptest, offline) -------------------------------
-
-// swapAlbumCDN points the CDN tables and transport at a TLS test server and
-// returns a restore function.
+// swapAlbumCDN points the CDN tables and transport at a TLS test server.
 func swapAlbumCDN(t *testing.T, server *httptest.Server) *Deps {
 	t.Helper()
 	host := strings.TrimPrefix(server.URL, "https://")
@@ -246,9 +228,6 @@ func swapAlbumCDN(t *testing.T, server *httptest.Server) *Deps {
 	return &Deps{HTTPClient: server.Client(), QueryIDs: &QueryIDCache{}}
 }
 
-// TestAlbumResolveViaAPIProbing drives the legacy POST-to-API flow against a
-// test server, asserting the endpoint is probed once, the URL is returned, and
-// the working endpoint is cached for subsequent files.
 func TestAlbumResolveViaAPIProbing(t *testing.T) {
 	var calls int
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -293,9 +272,6 @@ func TestAlbumResolveViaAPIProbing(t *testing.T) {
 	}
 }
 
-// TestAlbumResolveViaSigning drives the live signing flow: the per-file page
-// exposes jsCDN + signUrl; the extractor signs jsCDN's path and appends the
-// token/expiration.
 func TestAlbumResolveViaSigning(t *testing.T) {
 	var sawPath string
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -333,10 +309,8 @@ func TestAlbumResolveViaSigning(t *testing.T) {
 	}
 }
 
-// TestAlbumAPIMaintenance detects the maintenance-vid placeholder returned by
-// a hostile/unavailable file server and treats it as a retryable failure.
 func TestAlbumAPIMaintenance(t *testing.T) {
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"url":       "https://cdn.example.com/maintenance-vid.mp4",
 			"encrypted": false,

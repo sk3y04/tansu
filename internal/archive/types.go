@@ -1,5 +1,5 @@
 // Package archive provides the domain model for the opt-in durable vault.
-// It defines ArchiveCollection, Source, Revision, Entity, Artifact, Document,
+// It defines Collection, Source, Revision, Entity, Artifact, Document,
 // and Relation types, plus ingest logic that consumes capture manifests
 // and stores files in a content-addressed blob store.
 package archive
@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-type ArchiveCollection struct {
+// Collection is a named group of archived sources and revisions.
+type Collection struct {
 	Name        string    `json:"name"`
 	VaultRoot   string    `json:"vault_root"`
 	Description string    `json:"description,omitempty"`
@@ -17,8 +18,10 @@ type ArchiveCollection struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// SourceKind classifies how a revision's source was captured.
 type SourceKind string
 
+// SourceKind values classify how a revision's source was captured.
 const (
 	SourceURL        SourceKind = "url"
 	SourceCollection SourceKind = "collection"
@@ -26,14 +29,17 @@ const (
 	SourceImport     SourceKind = "import"
 )
 
+// Source identifies the origin of an archived revision.
 type Source struct {
 	URL       string     `json:"url"`
 	Kind      SourceKind `json:"kind"`
 	Reference string     `json:"reference"`
 }
 
+// ArtifactKind classifies the content of an archived blob.
 type ArtifactKind string
 
+// ArtifactKind values classify the content of an archived blob.
 const (
 	ArtifactImage  ArtifactKind = "image"
 	ArtifactVideo  ArtifactKind = "video"
@@ -46,6 +52,7 @@ const (
 	ArtifactAnalysis ArtifactKind = "analysis"
 )
 
+// Artifact records a content-addressed blob stored in the vault.
 type Artifact struct {
 	Sha256   string       `json:"sha256"`
 	Path     string       `json:"path"`
@@ -54,8 +61,10 @@ type Artifact struct {
 	Kind     ArtifactKind `json:"kind"`
 }
 
+// DocumentFormat identifies how a document's content is encoded.
 type DocumentFormat string
 
+// DocumentFormat values identify how a document's content is encoded.
 const (
 	DocPlain    DocumentFormat = "plain"
 	DocMarkdown DocumentFormat = "markdown"
@@ -83,6 +92,7 @@ type Locator struct {
 	CoordinateOrigin string `json:"coordinate_origin,omitempty"`
 }
 
+// Document is text extracted from an entity, optionally pinned to a locator.
 type Document struct {
 	ExternalID string         `json:"external_id"`
 	Content    string         `json:"content"`
@@ -103,8 +113,10 @@ type Derivation struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
+// RelationKind classifies a directed relation between entities or artifacts.
 type RelationKind string
 
+// RelationKind values classify a directed relation between entities or artifacts.
 const (
 	RelContains    RelationKind = "contains"
 	RelAttachedTo  RelationKind = "attached_to"
@@ -113,12 +125,14 @@ const (
 	RelBelongsTo   RelationKind = "belongs_to"
 )
 
+// Relation links two archived identifiers with a typed edge.
 type Relation struct {
 	From string       `json:"from"`
 	To   string       `json:"to"`
 	Kind RelationKind `json:"kind"`
 }
 
+// Entity is one captured post, page, or other source item in a revision.
 type Entity struct {
 	ExternalID   string     `json:"external_id"`
 	URL          string     `json:"url"`
@@ -139,6 +153,7 @@ type Entity struct {
 	RawMetadata json.RawMessage   `json:"raw_metadata,omitempty"`
 }
 
+// Revision is an immutable, content-addressed snapshot of a capture.
 type Revision struct {
 	ID          string       `json:"id"`
 	CapturedAt  time.Time    `json:"captured_at"`

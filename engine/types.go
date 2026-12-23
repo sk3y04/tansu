@@ -130,6 +130,7 @@ type FilterOptions struct {
 // SourceKind classifies a resolved source.
 type SourceKind string
 
+// SourceKind values classify a resolved source.
 const (
 	SourceFeed     SourceKind = "feed"
 	SourceSingle   SourceKind = "single"
@@ -139,6 +140,7 @@ const (
 // MediaKind classifies a media asset.
 type MediaKind string
 
+// MediaKind values classify a media asset.
 const (
 	MediaImage MediaKind = "image"
 	MediaVideo MediaKind = "video"
@@ -148,6 +150,7 @@ const (
 // TextFormat identifies how TextContent.Body is encoded.
 type TextFormat string
 
+// TextFormat values identify how TextContent.Body is encoded.
 const (
 	TextPlain    TextFormat = "plain"
 	TextMarkdown TextFormat = "markdown"

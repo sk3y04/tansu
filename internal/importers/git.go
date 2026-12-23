@@ -36,7 +36,8 @@ func validateGitArgs(repoURL, ref string) error {
 	return nil
 }
 
-func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, collectionName string) (*archive.Revision, error) {
+// ImportGit clones a repository at ref and imports its text documents.
+func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, _ string) (*archive.Revision, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

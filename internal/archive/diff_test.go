@@ -2,9 +2,6 @@ package archive
 
 import "testing"
 
-// TestDiffRevisionsClassifiesAddedRemovedChanged: entities present only in
-// the new revision are added, only in the old one removed, and field-level
-// changes are reported with old/new values.
 func TestDiffRevisionsClassifiesAddedRemovedChanged(t *testing.T) {
 	old := &Revision{ID: "a", Entities: []Entity{
 		{ExternalID: "e1", Title: "v1"},
@@ -40,7 +37,6 @@ func TestDiffRevisionsClassifiesAddedRemovedChanged(t *testing.T) {
 	}
 }
 
-// TestDiffRevisionsIdenticalIsUnchanged: equal revisions produce no diffs.
 func TestDiffRevisionsIdenticalIsUnchanged(t *testing.T) {
 	mk := func() *Revision {
 		return &Revision{ID: "r", Entities: []Entity{

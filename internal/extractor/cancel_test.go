@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// TestSleepCtxIsCancellable proves that retry and backoff paths honor operation
-// cancellation instead of burning a platform quota on a canceled job.
 func TestSleepCtxIsCancellable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -29,11 +27,9 @@ func TestSleepCtxIsCancellable(t *testing.T) {
 	}
 }
 
-// TestHTTPRequestHonorsCancellation proves the HTTP seam: a request made with a
-// canceled context fails promptly rather than waiting for the server.
 func TestHTTPRequestHonorsCancellation(t *testing.T) {
 	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		<-block
 	}))
 	defer srv.Close()
@@ -55,9 +51,6 @@ func TestHTTPRequestHonorsCancellation(t *testing.T) {
 	}
 }
 
-// TestSubprocessHonorsCancellation proves the subprocess seam: a command built
-// with the operation context is terminated when the context is canceled, so a
-// canceled job does not leave a yt-dlp/ffmpeg process running.
 func TestSubprocessHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, "sleep", "30")

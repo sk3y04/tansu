@@ -199,7 +199,7 @@ func TestFetchAllRdPostsHTMLFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	posts, err := FetchAllRdPosts(context.Background(), testDeps(srv.Client()), cookies, RdTarget{Name: "testsub", IsSubreddit: true}, nil)
+	posts, err := fetchAllRdPosts(context.Background(), testDeps(srv.Client()), cookies, RdTarget{Name: "testsub", IsSubreddit: true}, nil)
 	if err != nil {
 		t.Fatalf("FetchAllRdPosts: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestFetchAllRdPostsHTMLFallback(t *testing.T) {
 // TestFetchAllRdPostsNoFallbackWithoutCookies proves the HTML rescue is only
 // attempted when cookies are available (anonymous HTML hits the login wall).
 func TestFetchAllRdPostsNoFallbackWithoutCookies(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		fmt.Fprint(w, `<body>blocked</body>`)
 	}))
@@ -245,14 +245,12 @@ func TestFetchAllRdPostsNoFallbackWithoutCookies(t *testing.T) {
 	rdAPIBase = srv.URL
 	t.Cleanup(func() { rdAPIBase = old })
 
-	_, err := FetchAllRdPosts(context.Background(), testDeps(srv.Client()), "", RdTarget{Name: "testsub", IsSubreddit: true}, nil)
+	_, err := fetchAllRdPosts(context.Background(), testDeps(srv.Client()), "", RdTarget{Name: "testsub", IsSubreddit: true}, nil)
 	if err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("expected 403 error without cookies, got %v", err)
 	}
 }
 
-// TestFetchAllRdPostsJSONPreferred proves a healthy JSON API is never
-// abandoned for HTML.
 func TestFetchAllRdPostsJSONPreferred(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, ".json") {
@@ -267,7 +265,7 @@ func TestFetchAllRdPostsJSONPreferred(t *testing.T) {
 	rdAPIBase = srv.URL
 	t.Cleanup(func() { rdAPIBase = old })
 
-	posts, err := FetchAllRdPosts(context.Background(), testDeps(srv.Client()), "", RdTarget{Name: "testsub", IsSubreddit: true}, nil)
+	posts, err := fetchAllRdPosts(context.Background(), testDeps(srv.Client()), "", RdTarget{Name: "testsub", IsSubreddit: true}, nil)
 	if err != nil {
 		t.Fatalf("FetchAllRdPosts: %v", err)
 	}

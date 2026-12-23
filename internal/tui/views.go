@@ -18,10 +18,6 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/session"
 )
 
-// ---------------------------------------------------------------------------
-// View rendering
-// ---------------------------------------------------------------------------
-
 var (
 	titleStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12")).Padding(0, 1)
 	highlight     = lipgloss.NewStyle().Foreground(lipgloss.Color("13")).Bold(true)
@@ -550,7 +546,6 @@ func (m *model) viewNewDownload() string {
 	var b strings.Builder
 	b.WriteString(sectionHeader.Render("New grab") + "\n\n")
 	inputs := m.formInputs()
-	// Basic fields (always visible).
 	basicCount := len(formLabels)
 	renderCount := basicCount
 	if !m.showAdvanced {
@@ -787,7 +782,6 @@ func (m *model) viewRunner() string {
 	b.WriteString(sectionHeader.Render("Run: "+m.runner.title) + "  " + style.Render("["+status+"]") + "\n\n")
 	elapsed := time.Since(m.runner.startAt).Round(time.Second)
 
-	// Aggregate current bytes across all files for an ETA.
 	var done, total int64
 	for _, fp := range m.runner.files {
 		done += fp.written
@@ -810,14 +804,11 @@ func (m *model) viewRunner() string {
 	b.WriteString(fmt.Sprintf("Speed:   %s   ETA: %s   bytes: %s / %s\n\n",
 		speedStr, etaStr, humanBytes(done), humanBytes(total)))
 
-	// Active file rows (yt-dlp JSON progress).
 	if len(m.runner.fileOrder) > 0 {
 		b.WriteString(sectionHeader.Render("Files") + "\n")
 		maxFileRows := 8
 		shown := 0
-		// Render newest in-flight first, then most recent finished.
 		order := append([]string(nil), m.runner.fileOrder...)
-		// Active before done.
 		sort.SliceStable(order, func(i, j int) bool {
 			fi, fj := m.runner.files[order[i]], m.runner.files[order[j]]
 			if fi == nil || fj == nil {
@@ -934,7 +925,6 @@ func prettyFileName(p string) string {
 	name := filepathBase(p)
 	name = strings.TrimSuffix(name, ".part")
 	if name == "" || strings.EqualFold(name, "NA") || strings.EqualFold(name, "Unknown") {
-		// Walk one level up if the basename is a placeholder folder name.
 		trimmed := strings.TrimRight(p, `/\`)
 		if i := strings.LastIndexAny(trimmed, `/\`); i >= 0 {
 			parent := trimmed[:i]
@@ -1515,11 +1505,12 @@ func (m *model) viewManifestShow() string {
 	b.WriteString("\n")
 
 	if m.manifestResult != nil {
-		if m.manifestResult.err != nil {
+		switch {
+		case m.manifestResult.err != nil:
 			b.WriteString(errStyle.Render("Error: "+m.manifestResult.err.Error()) + "\n")
-		} else if m.manifestResult.pretty != "" {
+		case m.manifestResult.pretty != "":
 			b.WriteString(m.manifestResult.pretty + "\n")
-		} else {
+		default:
 			b.WriteString(fmt.Sprintf("%d ok, %d failed, %d missing\n", m.manifestResult.ok, m.manifestResult.failed, m.manifestResult.missing))
 		}
 		b.WriteString("\n" + dim.Render("[esc] back to main menu"))

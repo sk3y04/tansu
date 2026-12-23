@@ -48,8 +48,6 @@ func copyTree(t *testing.T, src, dst string) {
 	}
 }
 
-// TestRestoredVaultResolvesCitationOffline proves a copied vault can resolve a
-// citation to its archived bytes without the source file, network or database.
 func TestRestoredVaultResolvesCitationOffline(t *testing.T) {
 	vault := t.TempDir()
 	content := []byte("archived pdf bytes")

@@ -38,7 +38,7 @@ func TestNoTerminalOutputForEveryFacadeExtractor(t *testing.T) {
 			return err
 		}},
 		{"instagram", func(ctx context.Context) error {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write(loadTestFixture(t, "instagram_profile.json"))
 			}))
@@ -56,7 +56,7 @@ func TestNoTerminalOutputForEveryFacadeExtractor(t *testing.T) {
 			return err
 		}},
 		{"album", func(ctx context.Context) error {
-			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"data":{"items":[]}}`))
 			}))

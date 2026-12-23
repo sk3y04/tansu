@@ -99,7 +99,6 @@ type LiveSnapshot struct {
 // baseline instead of producing a rate.
 const liveRateWindow = 250 * time.Millisecond
 
-// liveSample is the baseline for one attempt's progress rate.
 type liveSample struct {
 	at       time.Time
 	verified int64
@@ -264,7 +263,6 @@ func (l *liveState) snapshot() LiveSnapshot {
 	return out
 }
 
-// liveServer owns the endpoint for one runner.
 type liveServer struct {
 	state    *liveState
 	dir      string
@@ -461,7 +459,6 @@ func LiveSnapshotFor(ctx context.Context, root string) (LiveSnapshot, error) {
 	return liveRequestWithContext(ctx, root)
 }
 
-// liveRequestWithContext is requestLive with a caller-supplied deadline.
 func liveRequestWithContext(ctx context.Context, root string) (LiveSnapshot, error) {
 	type result struct {
 		snap LiveSnapshot

@@ -126,6 +126,22 @@ func TestHealthShape(t *testing.T) {
 	}
 }
 
+// TestHealthzProbe covers the lightweight orchestrator probe and canonical
+// /api/v1 prefix.
+func TestHealthzProbe(t *testing.T) {
+	s := newTestServer(t, false)
+	for _, p := range []string{"/healthz", "/api/v1/health", "/v1/health"} {
+		w := do(s, httptest.NewRequest(http.MethodGet, p, nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: got %d want 200", p, w.Code)
+		}
+	}
+	w := do(s, authed(httptest.NewRequest(http.MethodGet, "/api/v1/version", nil)))
+	if w.Code != http.StatusOK {
+		t.Errorf("/api/v1/version: got %d want 200", w.Code)
+	}
+}
+
 // TestVersionAndCapabilities covers the two read-only system routes.
 func TestVersionAndCapabilities(t *testing.T) {
 	s := newTestServer(t, false)
@@ -333,8 +349,8 @@ func TestSPAFallbackRouting(t *testing.T) {
 	if hint["spa"] != false {
 		t.Error("hint must report spa=false")
 	}
-	if hint["api"] != "/v1/health" {
-		t.Error("hint must point at /v1/health")
+	if hint["api"] != "/api/v1/health" {
+		t.Error("hint must point at /api/v1/health")
 	}
 }
 

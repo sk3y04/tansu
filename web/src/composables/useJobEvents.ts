@@ -21,7 +21,7 @@ export interface JobEvent {
   receivedAt?: string;
 }
 
-export function useJobEvents(jobId: Ref<string | null>, pathPrefix = "/v1/jobs") {
+export function useJobEvents(jobId: Ref<string | null>, pathPrefix = "/api/v1/jobs") {
   const events = ref<JobEvent[]>([]);
   const connected = ref(false);
   const ended = ref(false);

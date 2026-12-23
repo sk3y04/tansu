@@ -14,13 +14,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/app"
 	"github.com/sk3y04/provenance-engine/internal/catalog"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/filelock"
@@ -82,28 +82,21 @@ type SubsystemState struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// Server is the configured web transport.
+// Server is the configured web transport. Domain work is delegated to the
+// application service; this struct owns HTTP lifecycle, auth, SSE and jobs.
 type Server struct {
-	cfg       Config
-	hub       *Hub
-	router    chi.Router
-	engine    Engine
-	newEngine func(cfg engine.Config) (Engine, error)
-	jobs      *jobRegistry
+	cfg    Config
+	hub    *Hub
+	router chi.Router
+	app    *app.Service
+	engine Engine
+	jobs   *jobRegistry
 
-	// captureRoot is the absolute download/output directory library tasks
-	// record captures into and the vault browse walks. vaultRoot is the
-	// absolute durable-vault directory (revisions, blobs, collections).
-	// fileRoots maps the opaque file-browser root ids to absolute paths.
-	captureRoot string
-	vaultRoot   string
-	fileRoots   map[string]string
-	// backupActive guards against a concurrent vault backup (409, not a queue).
-	backupActive atomic.Bool
-	// torrentStore is the durable torrent queue under captureRoot;
-	// torrentRunnerOwned records whether this server's runner holds the lock.
-	torrentStore       *torrentqueue.Store
-	torrentRunnerOwned bool
+	// captureRoot and torrentStore mirror the application service for
+	// in-package tests; production handlers go through s.app.
+	captureRoot  string
+	torrentStore *torrentqueue.Store
+
 	// encodeJobs is the in-memory encode job registry (list/get); the SSE hub
 	// streams their progress under synthetic encode-* ids.
 	encodeJobs   map[string]*encodeJob
@@ -111,26 +104,17 @@ type Server struct {
 	// updateCheckEndpoint is the releases API the update check queries; a test
 	// points it at an httptest fake.
 	updateCheckEndpoint string
-	// settings is the in-memory effective download configuration that the
-	// settings routes read and patch; settingsTimeout has no config.Config field
-	// and is tracked separately.
-	settingsMu      sync.Mutex
-	settings        config.Config
-	settingsTimeout int
-	// Soulseek roots and state: settings file, durable job records, curated
-	// shares, the single-flight search map and the in-memory watch settings.
-	soulseekSettingsPath string
-	soulseekJobsRoot     string
-	soulseekSharesRoot   string
-	ssearchMu            sync.Mutex
-	ssearchInflight      map[string]*soulseekSearchCall
-	swatchMu             sync.Mutex
-	swatchEnabled        bool
-	swatchInterval       int
 
 	runnerLock       *filelock.Lock
 	runnerLockHeld   bool
 	runnerLockReason string
+
+	// lifecycleCtx bounds background jobs and library tasks owned by this
+	// server. Cancelling it on shutdown stops work cleanly before Close
+	// releases the runner lock.
+	lifecycleCtx    context.Context
+	lifecycleCancel context.CancelFunc
+	tasks           sync.WaitGroup
 }
 
 // New constructs the server and its router.
@@ -145,69 +129,33 @@ func New(cfg Config) *Server {
 	if cfg.NewEngine == nil {
 		cfg.NewEngine = func(c engine.Config) (Engine, error) { return engine.New(c) }
 	}
-	// Resolve the library roots to absolute paths so downloads, RecordCaptures
-	// and the vault browse all resolve against the same directories regardless
-	// of how the server was launched.
-	vaultRoot := strings.TrimSpace(cfg.VaultRoot)
-	if vaultRoot == "" {
-		vaultRoot = "./provenance-vault"
-	}
-	if abs, aerr := filepath.Abs(vaultRoot); aerr == nil {
-		vaultRoot = abs
-	}
-	archiveCollection := strings.TrimSpace(cfg.Collection)
-	if archiveCollection == "" {
-		archiveCollection = "default"
-	}
-	cfg.VaultRoot = vaultRoot
-	cfg.Collection = archiveCollection
-
-	captureRoot := strings.TrimSpace(cfg.SessionConfig.OutputDir)
-	if captureRoot == "" {
-		captureRoot = "."
-	}
-	if abs, aerr := filepath.Abs(captureRoot); aerr == nil {
-		captureRoot = abs
-	}
-
+	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
+	svc := app.NewService(app.ServiceConfig{
+		Engine:               cfg.Engine,
+		NewEngine:            cfg.NewEngine,
+		SessionConfig:        cfg.SessionConfig,
+		VaultRoot:            cfg.VaultRoot,
+		Collection:           cfg.Collection,
+		StateDir:             cfg.StateDir,
+		SoulseekSettingsPath: cfg.SoulseekSettingsPath,
+		Logger:               cfg.Logger,
+	})
+	cfg.VaultRoot = svc.VaultRoot()
+	cfg.Collection = svc.Collection()
 	s := &Server{
-		cfg:         cfg,
-		hub:         NewHub(),
-		engine:      cfg.Engine,
-		newEngine:   cfg.NewEngine,
-		jobs:        newJobRegistry(),
-		captureRoot: captureRoot,
-		vaultRoot:   vaultRoot,
-		fileRoots:   map[string]string{fileRootDownloads: captureRoot},
+		cfg:                 cfg,
+		hub:                 NewHub(),
+		lifecycleCtx:        lifecycleCtx,
+		lifecycleCancel:     lifecycleCancel,
+		app:                 svc,
+		engine:              cfg.Engine,
+		jobs:                newJobRegistry(),
+		captureRoot:         svc.CaptureRoot(),
+		torrentStore:        svc.TorrentStore(),
+		encodeJobs:          map[string]*encodeJob{},
+		updateCheckEndpoint: defaultUpdateCheckEndpoint,
 	}
 	s.acquireRunnerLock()
-	// The torrent queue lives under the download root so torrent payloads land
-	// in the tree the file browser serves. A failure here degrades the torrent
-	// routes to 503 rather than refusing to start.
-	if store, terr := torrentqueue.OpenStore(captureRoot); terr == nil {
-		s.torrentStore = store
-	} else {
-		cfg.Logger.Warn("torrent queue store unavailable", "err", terr)
-	}
-	// Soulseek keeps its job/share roots under the download root and reads/writes
-	// the slskd settings file (CLI-shared in production, a temp file in tests).
-	soulseekRoot := filepath.Join(captureRoot, ".provenance", "soulseek")
-	s.soulseekJobsRoot = filepath.Join(soulseekRoot, "jobs")
-	s.soulseekSharesRoot = filepath.Join(soulseekRoot, "shares")
-	s.ssearchInflight = map[string]*soulseekSearchCall{}
-	s.encodeJobs = map[string]*encodeJob{}
-	s.updateCheckEndpoint = defaultUpdateCheckEndpoint
-	s.settings = cfg.SessionConfig
-	s.swatchInterval = 60
-	settingsPath := strings.TrimSpace(cfg.SoulseekSettingsPath)
-	if settingsPath == "" {
-		if def, derr := engine.DefaultSoulseekProfilePath(); derr == nil {
-			settingsPath = def
-		} else {
-			settingsPath = filepath.Join(soulseekRoot, "settings.json")
-		}
-	}
-	s.soulseekSettingsPath = settingsPath
 	if s.cfg.Subsystems == nil {
 		s.cfg.Subsystems = s.defaultSubsystems
 	}
@@ -278,9 +226,14 @@ func (s *Server) defaultSubsystems() []SubsystemState {
 	return out
 }
 
-// Close releases resources New acquired, notably the foreground job runner
-// lock so another server can start against the same state directory.
+// Close stops background work and releases resources New acquired, notably
+// the foreground job runner lock so another server can start against the same
+// state directory.
 func (s *Server) Close() error {
+	if s.lifecycleCancel != nil {
+		s.lifecycleCancel()
+	}
+	s.waitTasks(5 * time.Second)
 	if s.runnerLock == nil {
 		return nil
 	}
@@ -290,6 +243,28 @@ func (s *Server) Close() error {
 	return err
 }
 
+// goTask launches a server-owned background task and tracks it for shutdown.
+func (s *Server) goTask(fn func()) {
+	s.tasks.Add(1)
+	go func() {
+		defer s.tasks.Done()
+		fn()
+	}()
+}
+
+// waitTasks waits up to timeout for tracked background tasks to finish.
+func (s *Server) waitTasks(timeout time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		s.tasks.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(timeout):
+	}
+}
+
 // Hub exposes the SSE hub (used by handlers and tests).
 func (s *Server) Hub() *Hub { return s.hub }
 
@@ -297,7 +272,9 @@ func (s *Server) Hub() *Hub { return s.hub }
 func (s *Server) Router() http.Handler { return s.router }
 
 // ListenAndServe binds and serves. Port conflict fails closed: the error is
-// returned, never silently rebound to another interface.
+// returned, never silently rebound to another interface. On context
+// cancellation it drains HTTP, stops owning runners and waits for background
+// tasks to persist their state before returning.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -313,14 +290,21 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 		Addr:              addr,
 		Handler:           s.router,
 		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return s.lifecycleCtx },
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	select {
 	case <-ctx.Done():
+		// Stop accepting new work and cancel in-flight jobs/requests first so
+		// SSE handlers and jobs drain instead of holding Shutdown open.
+		s.lifecycleCancel()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+		}
+		s.waitTasks(5 * time.Second)
 		return nil
 	case err := <-errCh:
 		if err == http.ErrServerClosed {
@@ -336,111 +320,121 @@ func (s *Server) buildRouter() chi.Router {
 	r.Use(s.requestID)
 	r.Use(s.accessLog)
 
-	r.Route("/v1", func(r chi.Router) {
-		// Health is the only public route.
-		r.Get("/health", s.handleHealth)
+	// Lightweight unauthenticated liveness probe for Docker/orchestrators.
+	r.Get("/healthz", s.handleHealthz)
 
-		r.Group(func(r chi.Router) {
-			r.Use(s.requireToken)
-			r.Get("/capabilities", s.handleCapabilities)
-			r.Get("/version", s.handleVersion)
-			r.Get("/diagnostics", s.handleDiagnostics)
-			r.Get("/events", s.handleGlobalEvents)
+	// Canonical versioned API. The legacy /v1 prefix stays mounted as an alias
+	// while existing clients migrate to /api/v1.
+	r.Route("/api/v1", s.mountAPIRoutes)
+	r.Route("/v1", s.mountAPIRoutes)
 
-			r.Post("/resolve", s.handleResolve)
-			r.Post("/jobs", s.handleCreateJob)
-			r.Get("/jobs", s.handleListJobs)
-			r.Get("/jobs/{id}", s.handleGetJob)
-			r.Get("/jobs/{id}/events", s.handleJobEvents)
-			r.Post("/jobs/{id}/cancel", s.handleCancelJob)
-			r.Post("/jobs/{id}/confirm-cookie", s.handleConfirmCookie)
-			r.Get("/sessions", s.handleListSessions)
-			r.Get("/sessions/{name}", s.handleGetSession)
-			r.Delete("/sessions/{name}", s.handleDeleteSession)
-			r.Post("/sessions/{name}/resume", s.handleResumeSession)
-			r.Post("/sessions/{name}/retry-failed", s.handleRetryFailedSession)
-
-			r.Get("/history", s.handleListHistory)
-			r.Delete("/history", s.handleClearHistory)
-			r.Delete("/history/{id}", s.handleDeleteHistory)
-
-			// The long-running ones (sync, watch run, archive) answer 202 with a
-			// JobRef and stream progress onto the SSE hub under a synthetic id.
-			r.Route("/collections", func(r chi.Router) {
-				r.Get("/", s.handleListCollections)
-				r.Post("/", s.handleAddCollection)
-				r.Delete("/{name}", s.handleDeleteCollection)
-				r.Post("/{name}/sync", s.handleSyncCollection)
-			})
-			r.Route("/watches", func(r chi.Router) {
-				r.Get("/", s.handleListWatches)
-				r.Post("/", s.handleAddWatch)
-				r.Delete("/{name}", s.handleDeleteWatch)
-				r.Post("/{name}/run", s.handleRunWatch)
-			})
-			r.Post("/archive/url", s.handleArchiveURL)
-			r.Post("/archive/import", s.handleArchiveImport)
-			r.Get("/vault", s.handleBrowseVault)
-			r.Get("/vault/search", s.handleSearchVault)
-			r.Get("/vault/collections", s.handleListVaultCollections)
-			r.Post("/vault/verify", s.handleVerifyVault)
-			r.Get("/vault/backups", s.handleListVaultBackups)
-			r.Post("/vault/backup", s.handleBackupVault)
-			r.Get("/vault/captures/{id}/manifest", s.handleGetCaptureManifest)
-			r.Get("/files", s.handleListFiles)
-			r.Get("/files/{id}/raw", s.handleGetFileRaw)
-
-			// serve owns the run loop when it holds the runner lock; otherwise
-			// these routes are view-only.
-			r.Post("/torrents/inspect", s.handleInspectTorrent)
-			r.Route("/torrents/queue", func(r chi.Router) {
-				r.Get("/", s.handleListTorrentQueue)
-				r.Post("/", s.handleAddTorrent)
-				r.Post("/{id}/start", s.handleStartTorrent)
-				r.Post("/{id}/pause", s.handlePauseTorrent)
-				r.Post("/{id}/retry", s.handleRetryTorrent)
-				r.Post("/{id}/cancel", s.handleCancelTorrent)
-				r.Put("/{id}/import-target", s.handleSetTorrentImportTarget)
-			})
-			r.Get("/torrents/status", s.handleTorrentStatus)
-
-			r.Get("/soulseek/health", s.handleSoulseekHealth)
-			r.Get("/soulseek/settings", s.handleGetSoulseekSettings)
-			r.Put("/soulseek/settings", s.handlePutSoulseekSettings)
-			r.Post("/soulseek/search", s.handleSoulseekSearch)
-			r.Get("/soulseek/jobs", s.handleListSoulseekJobs)
-			r.Post("/soulseek/jobs/{id}/cancel", s.handleCancelSoulseekJob)
-			r.Get("/soulseek/shares", s.handleListSoulseekShares)
-			r.Get("/soulseek/watch", s.handleGetSoulseekWatch)
-			r.Put("/soulseek/watch", s.handlePutSoulseekWatch)
-
-			r.Get("/encode/backends", s.handleEncodeBackends)
-			r.Route("/encode/jobs", func(r chi.Router) {
-				r.Get("/", s.handleListEncodeJobs)
-				r.Post("/", s.handleCreateEncodeJob)
-				r.Get("/{id}", s.handleGetEncodeJob)
-				r.Get("/{id}/events", s.handleEncodeJobEvents)
-			})
-
-			r.Post("/doctor", s.handleDoctor)
-			r.Post("/install", s.handleInstall)
-			r.Post("/update-check", s.handleUpdateCheck)
-
-			r.Get("/settings", s.handleGetSettings)
-			r.Patch("/settings", s.handlePatchSettings)
-			r.Get("/cookies", s.handleListCookies)
-			r.Post("/cookies", s.handleSetCookie)
-			r.Delete("/cookies", s.handleDeleteCookie)
-		})
-	})
-
-	// SPA: everything that is not /v1 falls through to the embedded build.
+	// SPA: everything that is not /api/v1 falls through to the embedded build.
 	r.NotFound(s.handleSPA)
 	r.Get("/", s.handleSPA)
 	if s.cfg.Dist != nil {
 		r.Handle("/assets/*", http.FileServerFS(s.cfg.Dist))
 	}
 	return r
+}
+
+// mountAPIRoutes registers the versioned JSON/SSE surface. Handlers are thin
+// transport adapters over the application layer.
+func (s *Server) mountAPIRoutes(r chi.Router) {
+	// Health is the only public API route.
+	r.Get("/health", s.handleHealth)
+
+	r.Group(func(r chi.Router) {
+		r.Use(s.requireToken)
+		r.Get("/capabilities", s.handleCapabilities)
+		r.Get("/version", s.handleVersion)
+		r.Get("/diagnostics", s.handleDiagnostics)
+		r.Get("/events", s.handleGlobalEvents)
+
+		r.Post("/resolve", s.handleResolve)
+		r.Post("/jobs", s.handleCreateJob)
+		r.Get("/jobs", s.handleListJobs)
+		r.Get("/jobs/{id}", s.handleGetJob)
+		r.Get("/jobs/{id}/events", s.handleJobEvents)
+		r.Post("/jobs/{id}/cancel", s.handleCancelJob)
+		r.Post("/jobs/{id}/confirm-cookie", s.handleConfirmCookie)
+		r.Get("/sessions", s.handleListSessions)
+		r.Get("/sessions/{name}", s.handleGetSession)
+		r.Delete("/sessions/{name}", s.handleDeleteSession)
+		r.Post("/sessions/{name}/resume", s.handleResumeSession)
+		r.Post("/sessions/{name}/retry-failed", s.handleRetryFailedSession)
+
+		r.Get("/history", s.handleListHistory)
+		r.Delete("/history", s.handleClearHistory)
+		r.Delete("/history/{id}", s.handleDeleteHistory)
+
+		// The long-running ones (sync, watch run, archive) answer 202 with a
+		// JobRef and stream progress onto the SSE hub under a synthetic id.
+		r.Route("/collections", func(r chi.Router) {
+			r.Get("/", s.handleListCollections)
+			r.Post("/", s.handleAddCollection)
+			r.Delete("/{name}", s.handleDeleteCollection)
+			r.Post("/{name}/sync", s.handleSyncCollection)
+		})
+		r.Route("/watches", func(r chi.Router) {
+			r.Get("/", s.handleListWatches)
+			r.Post("/", s.handleAddWatch)
+			r.Delete("/{name}", s.handleDeleteWatch)
+			r.Post("/{name}/run", s.handleRunWatch)
+		})
+		r.Post("/archive/url", s.handleArchiveURL)
+		r.Post("/archive/import", s.handleArchiveImport)
+		r.Get("/vault", s.handleBrowseVault)
+		r.Get("/vault/search", s.handleSearchVault)
+		r.Get("/vault/collections", s.handleListVaultCollections)
+		r.Post("/vault/verify", s.handleVerifyVault)
+		r.Get("/vault/backups", s.handleListVaultBackups)
+		r.Post("/vault/backup", s.handleBackupVault)
+		r.Get("/vault/captures/{id}/manifest", s.handleGetCaptureManifest)
+		r.Get("/files", s.handleListFiles)
+		r.Get("/files/{id}/raw", s.handleGetFileRaw)
+
+		// serve owns the run loop when it holds the runner lock; otherwise
+		// these routes are view-only.
+		r.Post("/torrents/inspect", s.handleInspectTorrent)
+		r.Route("/torrents/queue", func(r chi.Router) {
+			r.Get("/", s.handleListTorrentQueue)
+			r.Post("/", s.handleAddTorrent)
+			r.Post("/{id}/start", s.handleStartTorrent)
+			r.Post("/{id}/pause", s.handlePauseTorrent)
+			r.Post("/{id}/retry", s.handleRetryTorrent)
+			r.Post("/{id}/cancel", s.handleCancelTorrent)
+			r.Put("/{id}/import-target", s.handleSetTorrentImportTarget)
+		})
+		r.Get("/torrents/status", s.handleTorrentStatus)
+
+		r.Get("/soulseek/health", s.handleSoulseekHealth)
+		r.Get("/soulseek/settings", s.handleGetSoulseekSettings)
+		r.Put("/soulseek/settings", s.handlePutSoulseekSettings)
+		r.Post("/soulseek/search", s.handleSoulseekSearch)
+		r.Get("/soulseek/jobs", s.handleListSoulseekJobs)
+		r.Post("/soulseek/jobs/{id}/cancel", s.handleCancelSoulseekJob)
+		r.Get("/soulseek/shares", s.handleListSoulseekShares)
+		r.Get("/soulseek/watch", s.handleGetSoulseekWatch)
+		r.Put("/soulseek/watch", s.handlePutSoulseekWatch)
+
+		r.Get("/encode/backends", s.handleEncodeBackends)
+		r.Route("/encode/jobs", func(r chi.Router) {
+			r.Get("/", s.handleListEncodeJobs)
+			r.Post("/", s.handleCreateEncodeJob)
+			r.Get("/{id}", s.handleGetEncodeJob)
+			r.Get("/{id}/events", s.handleEncodeJobEvents)
+		})
+
+		r.Post("/doctor", s.handleDoctor)
+		r.Post("/install", s.handleInstall)
+		r.Post("/update-check", s.handleUpdateCheck)
+
+		r.Get("/settings", s.handleGetSettings)
+		r.Patch("/settings", s.handlePatchSettings)
+		r.Get("/cookies", s.handleListCookies)
+		r.Post("/cookies", s.handleSetCookie)
+		r.Delete("/cookies", s.handleDeleteCookie)
+	})
 }
 
 // handleSPA serves the embedded SPA with history-API fallback, or an
@@ -451,8 +445,8 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 			"name":    "provenance serve",
 			"version": version.Version,
 			"spa":     false,
-			"hint":    "No web/dist build embedded. Run `make web-build` (or `cd web && npm run build`) and rebuild to serve the SPA. The API is fully operational under /v1.",
-			"api":     "/v1/health",
+			"hint":    "No web/dist build embedded. Run `make web-build` (or `cd web && npm run build`) and rebuild to serve the SPA. The API is fully operational under /api/v1.",
+			"api":     "/api/v1/health",
 		})
 		return
 	}

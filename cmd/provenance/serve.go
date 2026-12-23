@@ -4,9 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -22,9 +24,15 @@ import (
 // The server drives the engine in-process; it never shells out to the CLI.
 // See docs/adr/web-ui.md.
 const (
+	defaultWebHost   = "127.0.0.1"
+	defaultWebPort   = 8791
 	defaultWebListen = "127.0.0.1:8791"
 	webTokenEnv      = "PROVENANCE_WEB_TOKEN"
 	webListenEnv     = "PROVENANCE_WEB_LISTEN"
+	webHostEnv       = "PROVENANCE_HOST"
+	webPortEnv       = "PROVENANCE_PORT"
+	dataDirEnv       = "PROVENANCE_DATA_DIR"
+	stateDirEnv      = "PROVENANCE_STATE_DIR"
 	// webTokenFile lives next to the flag-defaults config so operators have
 	// one place to look: $XDG_CONFIG_HOME/provenance/web-token.
 	webTokenFile = "web-token"
@@ -33,6 +41,10 @@ const (
 var (
 	flagWebListen string
 	flagWebToken  string
+	flagWebHost   string
+	flagWebPort   int
+	flagDataDir   string
+	flagStateDir  string
 )
 
 func serveCmd() *cobra.Command {
@@ -42,6 +54,10 @@ func serveCmd() *cobra.Command {
 		Long: "serve starts the web transport on a loopback address by default and\n" +
 			"serves the API, the SSE event streams and the embedded SPA from one\n" +
 			"binary. It drives the engine in-process.\n\n" +
+			"Listen selection: --web-listen wins when set; otherwise --host/--port\n" +
+			"(env PROVENANCE_HOST/PROVENANCE_PORT) are combined, defaulting to\n" +
+			"127.0.0.1:8791. --data-dir places downloads, vault, config and state\n" +
+			"under one persistent directory; --state-dir overrides only state.\n\n" +
 			"Authentication is a single shared bearer token: PROVENANCE_WEB_TOKEN\n" +
 			"or --web-token. When neither is set, a token is generated on first run,\n" +
 			"persisted to the provenance config directory and printed once. The\n" +
@@ -51,8 +67,12 @@ func serveCmd() *cobra.Command {
 			return runServe(cmd)
 		},
 	}
-	cmd.Flags().StringVar(&flagWebListen, "web-listen", "", "Listen address (default 127.0.0.1:8791; env "+webListenEnv+")")
+	cmd.Flags().StringVar(&flagWebListen, "web-listen", "", "Full listen address, e.g. 127.0.0.1:8791 (overrides --host/--port; env "+webListenEnv+")")
+	cmd.Flags().StringVar(&flagWebHost, "host", "", "Listen host (default 127.0.0.1; env "+webHostEnv+")")
+	cmd.Flags().IntVar(&flagWebPort, "port", defaultWebPort, "Listen port (default 8791; env "+webPortEnv+")")
 	cmd.Flags().StringVar(&flagWebToken, "web-token", "", "Shared bearer token (env "+webTokenEnv+"); generated and persisted when unset")
+	cmd.Flags().StringVar(&flagDataDir, "data-dir", "", "Base directory for downloads, vault, config and state (env "+dataDirEnv+")")
+	cmd.Flags().StringVar(&flagStateDir, "state-dir", "", "Directory for server-owned state (sessions, history, watches, collections, runner lock; env "+stateDirEnv+")")
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
 	cmd.Flags().StringVar(&flagVaultRoot, "vault", "./provenance-vault", "Vault root directory for archive, verify and backup")
 	cmd.Flags().StringVar(&flagArchiveCollection, "collection", "", "Vault collection name archive tasks write into (default 'default')")
@@ -61,7 +81,39 @@ func serveCmd() *cobra.Command {
 }
 
 func runServe(cmd *cobra.Command) error {
-	listen := firstNonEmpty(flagWebListen, os.Getenv(webListenEnv), defaultWebListen)
+	listen, err := resolveServeListen(cmd)
+	if err != nil {
+		return err
+	}
+
+	dataDir := strings.TrimSpace(firstNonEmpty(flagDataDir, os.Getenv(dataDirEnv)))
+	if dataDir != "" {
+		abs, aerr := filepath.Abs(dataDir)
+		if aerr != nil {
+			return fmt.Errorf("resolve --data-dir: %w", aerr)
+		}
+		dataDir = abs
+		if err := os.MkdirAll(dataDir, 0o755); err != nil {
+			return fmt.Errorf("create data dir: %w", err)
+		}
+		applyDataDirDefaults(cmd, dataDir)
+	}
+
+	stateDir := strings.TrimSpace(firstNonEmpty(flagStateDir, os.Getenv(stateDirEnv)))
+	if stateDir == "" && dataDir != "" {
+		stateDir = filepath.Join(dataDir, "state")
+	}
+	if stateDir != "" {
+		abs, aerr := filepath.Abs(stateDir)
+		if aerr != nil {
+			return fmt.Errorf("resolve --state-dir: %w", aerr)
+		}
+		stateDir = abs
+		if err := os.MkdirAll(stateDir, 0o755); err != nil {
+			return fmt.Errorf("create state dir: %w", err)
+		}
+		applyStateDirEnv(stateDir)
+	}
 
 	token, tokenSource, err := resolveWebToken(cmd)
 	if err != nil {
@@ -106,6 +158,7 @@ func runServe(cmd *cobra.Command) error {
 		SessionConfig: opts.Config,
 		VaultRoot:     flagVaultRoot,
 		Collection:    flagArchiveCollection,
+		StateDir:      stateDir,
 		Dist:          web.Dist(),
 		Token:         token,
 		ListenAddr:    listen,
@@ -123,6 +176,92 @@ func runServe(cmd *cobra.Command) error {
 		return fmt.Errorf("serve: %w", err)
 	}
 	return nil
+}
+
+// resolveServeListen resolves the bind address. An explicit --web-listen wins;
+// otherwise --host and --port are resolved independently by flag > env >
+// default so Docker can pass --host 0.0.0.0 while keeping the default port.
+func resolveServeListen(cmd *cobra.Command) (string, error) {
+	if cmd.Flags().Changed("web-listen") {
+		if v := strings.TrimSpace(flagWebListen); v != "" {
+			return v, nil
+		}
+		return "", fmt.Errorf("--web-listen must not be empty")
+	}
+	hostExplicit := cmd.Flags().Changed("host") || strings.TrimSpace(os.Getenv(webHostEnv)) != "" || strings.TrimSpace(os.Getenv("PROVENANCE_WEB_HOST")) != ""
+	portExplicit := cmd.Flags().Changed("port") || strings.TrimSpace(os.Getenv(webPortEnv)) != "" || strings.TrimSpace(os.Getenv("PROVENANCE_WEB_PORT")) != ""
+	if !hostExplicit && !portExplicit {
+		if v := strings.TrimSpace(os.Getenv(webListenEnv)); v != "" {
+			return v, nil
+		}
+	}
+
+	host := defaultWebHost
+	if v := strings.TrimSpace(flagWebHost); cmd.Flags().Changed("host") {
+		host = v
+	} else if v := firstNonEmpty(os.Getenv(webHostEnv), os.Getenv("PROVENANCE_WEB_HOST")); v != "" {
+		host = strings.TrimSpace(v)
+	}
+	if host == "" {
+		return "", fmt.Errorf("--host must not be empty")
+	}
+
+	port := defaultWebPort
+	switch {
+	case cmd.Flags().Changed("port"):
+		port = flagWebPort
+	default:
+		if raw := strings.TrimSpace(firstNonEmpty(os.Getenv(webPortEnv), os.Getenv("PROVENANCE_WEB_PORT"))); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil {
+				return "", fmt.Errorf("invalid port %q: %w", raw, err)
+			}
+			port = parsed
+		}
+	}
+	if port < 1 || port > 65535 {
+		return "", fmt.Errorf("--port must be between 1 and 65535 (got %d)", port)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
+}
+
+// applyDataDirDefaults redirects paths that still hold their CLI defaults into
+// the data directory, and keeps config/cache/token state on the volume.
+func applyDataDirDefaults(cmd *cobra.Command, dataDir string) {
+	if !cmd.Flags().Changed("output") {
+		flagOutput = filepath.Join(dataDir, "downloads")
+	}
+	if !cmd.Flags().Changed("vault") {
+		flagVaultRoot = filepath.Join(dataDir, "vault")
+	}
+	if !cmd.Flags().Changed("cookies") && strings.TrimSpace(flagCookies) == "" {
+		candidate := filepath.Join(dataDir, "cookies.txt")
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			flagCookies = candidate
+		}
+	}
+	if strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")) == "" {
+		_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dataDir, "config"))
+	}
+	if strings.TrimSpace(os.Getenv("XDG_CACHE_HOME")) == "" {
+		_ = os.Setenv("XDG_CACHE_HOME", filepath.Join(dataDir, "cache"))
+	}
+}
+
+// applyStateDirEnv points the durable stores at the state directory unless
+// the operator already chose an explicit override.
+func applyStateDirEnv(stateDir string) {
+	defaults := map[string]string{
+		"PROVENANCE_SESSION_DIR":     filepath.Join(stateDir, "sessions"),
+		"PROVENANCE_HISTORY_FILE":    filepath.Join(stateDir, "history.json"),
+		"PROVENANCE_WATCH_FILE":      filepath.Join(stateDir, "watch.json"),
+		"PROVENANCE_COLLECTION_FILE": filepath.Join(stateDir, "collections.json"),
+	}
+	for key, value := range defaults {
+		if strings.TrimSpace(os.Getenv(key)) == "" {
+			_ = os.Setenv(key, value)
+		}
+	}
 }
 
 func firstNonEmpty(values ...string) string {
@@ -196,7 +335,7 @@ func generateWebToken() (string, error) {
 func printServeBanner(cmd *cobra.Command, listen, token, source string) {
 	out := cmd.ErrOrStderr()
 	_, _ = fmt.Fprintf(out, "provenance serve listening on http://%s\n", listen)
-	_, _ = fmt.Fprintf(out, "API: http://%s/v1/health (no auth) — everything else needs the bearer token\n", listen)
+	_, _ = fmt.Fprintf(out, "API: http://%s/api/v1/health (no auth), healthcheck http://%s/healthz — everything else needs the bearer token\n", listen, listen)
 	if source == "generated" || source == "generated (ephemeral)" {
 		_, _ = fmt.Fprintf(out, "web token (printed once; source: %s):\n  %s\n", source, token)
 	} else {

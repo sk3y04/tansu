@@ -21,9 +21,8 @@ Group=provenance
 WorkingDirectory=/var/lib/provenance
 Environment=HOME=/var/lib/provenance
 ExecStart=/usr/local/bin/provenance serve \
-    --web-listen 127.0.0.1:8791 \
-    --output /var/lib/provenance/downloads \
-    --vault /var/lib/provenance/vault \
+    --host 127.0.0.1 --port 8791 \
+    --data-dir /var/lib/provenance \
     --cookies /var/lib/provenance/cookies.txt
 Restart=on-failure
 RestartSec=3s

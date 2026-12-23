@@ -25,7 +25,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `../provenance serve --web-listen 127.0.0.1:${PORT} --web-token e2e-token --output ./e2e-downloads --vault ./e2e-vault`,
-    url: `${BASE}/v1/health`,
+    url: `${BASE}/api/v1/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
     stdout: "ignore",

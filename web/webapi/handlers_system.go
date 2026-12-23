@@ -8,7 +8,15 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/version"
 )
 
-// handleHealth is the only unauthenticated route: liveness plus the basics an
+// handleHealthz is the lightweight public liveness probe used by Docker and
+// orchestrators. It does not touch disk or optional subsystems.
+func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
+}
+
+// handleHealth is the public API health route: liveness plus the basics an
 // operator needs to confirm they reached the right binary.
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -42,13 +50,9 @@ type toolStatusDTO struct {
 // per-subsystem state machine. A nil engine (or a missing subsystem probe)
 // degrades with a reason — the UI states why, never silently disables.
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
-	resp := capabilitiesResponse{}
-	if s.engine != nil {
-		for _, t := range s.engine.Capabilities(r.Context()) {
-			resp.Tools = append(resp.Tools, toolStatusDTO{Name: t.Name, Required: t.Required, Available: t.Available})
-		}
-	} else {
-		resp.Tools = []toolStatusDTO{}
+	resp := capabilitiesResponse{Tools: []toolStatusDTO{}}
+	for _, t := range s.app.Capabilities(r.Context()) {
+		resp.Tools = append(resp.Tools, toolStatusDTO{Name: t.Name, Required: t.Required, Available: t.Available})
 	}
 	if s.cfg.Subsystems != nil {
 		resp.Subsystem = s.cfg.Subsystems()
@@ -70,11 +74,9 @@ type diagnosticsResponse struct {
 // subsystem states. Secrets (token, cookie values, slskd keys) and raw paths
 // never appear; the export is safe to attach to a bug report.
 func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
-	caps := capabilitiesResponse{}
-	if s.engine != nil {
-		for _, t := range s.engine.Capabilities(r.Context()) {
-			caps.Tools = append(caps.Tools, toolStatusDTO{Name: t.Name, Required: t.Required, Available: t.Available})
-		}
+	caps := capabilitiesResponse{Tools: []toolStatusDTO{}}
+	for _, t := range s.app.Capabilities(r.Context()) {
+		caps.Tools = append(caps.Tools, toolStatusDTO{Name: t.Name, Required: t.Required, Available: t.Available})
 	}
 	if s.cfg.Subsystems != nil {
 		caps.Subsystem = s.cfg.Subsystems()

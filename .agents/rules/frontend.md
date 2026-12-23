@@ -36,7 +36,7 @@ Never introduce any of the following:
 - Banned AI fonts: `Inter`, `Geist`, `Space Grotesk`, `Newsreader`, `Fraunces`, `Instrument Serif`, `JetBrains Mono`, `Commit Mono`.
 
 ## 5. Backend Integrity & Architecture
-- Wire every view strictly to real `/v1/*` endpoints in `web/src/api/schema.d.ts` and `web/webapi/`. Never invent endpoints, never ship mock data/fixtures, and never import anything from `_reference/`.
+- Wire every view strictly to real `/api/v1/*` endpoints in `web/src/api/schema.d.ts` and `web/webapi/`. Never invent endpoints, never ship mock data/fixtures, and never import anything from `_reference/`.
 - Never persist the bearer token to `localStorage` or `sessionStorage`; it lives in JS tab memory only (`src/api/client.ts`).
 - Consume SSE endpoints via `fetch()` + `ReadableStream` with the `Authorization` header (`eventStream()`), never `EventSource`.
 - Keep Vue 3 + TypeScript + scoped CSS (no Tailwind, no Pinia, no vue-router).

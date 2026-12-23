@@ -88,8 +88,8 @@ async function load(): Promise<void> {
   loading.value = collections.value.length === 0;
   loadError.value = "";
   const [colRes, vaultColRes] = await Promise.all([
-    api.GET("/v1/collections"),
-    api.GET("/v1/vault/collections"),
+    api.GET("/api/v1/collections"),
+    api.GET("/api/v1/vault/collections"),
   ]);
   loading.value = false;
 
@@ -127,7 +127,7 @@ async function addCollection(): Promise<void> {
   if (!name || !url || adding.value) return;
   adding.value = true;
   actionError.value = "";
-  const { error, response } = await api.POST("/v1/collections", { body: { name, url } });
+  const { error, response } = await api.POST("/api/v1/collections", { body: { name, url } });
   adding.value = false;
   if (!response.ok) {
     actionError.value = apiErrorMessage(response.status, error, `Add failed (${response.status})`);
@@ -142,7 +142,7 @@ async function addCollection(): Promise<void> {
 async function syncCollection(name: string): Promise<void> {
   actionError.value = "";
   selectedName.value = name;
-  const { data, error, response } = await api.POST("/v1/collections/{name}/sync", {
+  const { data, error, response } = await api.POST("/api/v1/collections/{name}/sync", {
     params: { path: { name } },
   });
   if (!response.ok || !data) {
@@ -158,7 +158,7 @@ async function syncCollection(name: string): Promise<void> {
 async function deleteCollection(name: string): Promise<void> {
   deletingName.value = name;
   actionError.value = "";
-  const { error, response } = await api.DELETE("/v1/collections/{name}", {
+  const { error, response } = await api.DELETE("/api/v1/collections/{name}", {
     params: { path: { name } },
   });
   deletingName.value = null;

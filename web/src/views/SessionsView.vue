@@ -86,7 +86,7 @@ function sessionStatus(s: SessionRecord): string {
 async function load(): Promise<void> {
   loading.value = sessions.value.length === 0;
   loadError.value = "";
-  const { data, error, response } = await api.GET("/v1/sessions");
+  const { data, error, response } = await api.GET("/api/v1/sessions");
   loading.value = false;
   if (!response.ok || !data) {
     loadError.value = apiErrorMessage(response.status, error, `Could not load sessions (${response.status})`);
@@ -110,10 +110,10 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
 
   const res =
     kind === "delete"
-      ? await api.DELETE("/v1/sessions/{name}", { params: { path: { name } } })
+      ? await api.DELETE("/api/v1/sessions/{name}", { params: { path: { name } } })
       : kind === "resume"
-        ? await api.POST("/v1/sessions/{name}/resume", { params: { path: { name } } })
-        : await api.POST("/v1/sessions/{name}/retry-failed", { params: { path: { name } } });
+        ? await api.POST("/api/v1/sessions/{name}/resume", { params: { path: { name } } })
+        : await api.POST("/api/v1/sessions/{name}/retry-failed", { params: { path: { name } } });
 
   actingKey.value = null;
   if (!res.response.ok) {

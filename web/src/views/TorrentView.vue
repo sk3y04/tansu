@@ -125,8 +125,8 @@ async function loadQueue(): Promise<void> {
   loading.value = queue.value.length === 0;
   loadError.value = "";
   const [qRes, sRes] = await Promise.all([
-    api.GET("/v1/torrents/queue"),
-    api.GET("/v1/torrents/status"),
+    api.GET("/api/v1/torrents/queue"),
+    api.GET("/api/v1/torrents/status"),
   ]);
   loading.value = false;
 
@@ -154,7 +154,7 @@ async function inspectMagnet(): Promise<void> {
   inspecting.value = true;
   errorBanner.value = "";
   notice.value = "";
-  const { data, error, response } = await api.POST("/v1/torrents/inspect", {
+  const { data, error, response } = await api.POST("/api/v1/torrents/inspect", {
     body: { magnet: m },
   });
   inspecting.value = false;
@@ -174,7 +174,7 @@ async function inspectFile(file: File): Promise<void> {
   notice.value = "";
   const form = new FormData();
   form.append("torrent", file);
-  const { url, headers } = eventStream("/v1/torrents/inspect");
+  const { url, headers } = eventStream("/api/v1/torrents/inspect");
   try {
     const res = await fetch(url, { method: "POST", headers, body: form });
     inspecting.value = false;
@@ -245,7 +245,7 @@ async function enqueueInspected(): Promise<void> {
           ...(enqueueTargetCol.value.trim() ? { target: enqueueTargetCol.value.trim() } : {}),
         };
 
-  const { data, error, response } = await api.POST("/v1/torrents/queue", {
+  const { data, error, response } = await api.POST("/api/v1/torrents/queue", {
     body: {
       source,
       selection,
@@ -273,12 +273,12 @@ async function runQueueAction(id: string, action: "start" | "pause" | "retry" | 
   notice.value = "";
   const res =
     action === "start"
-      ? await api.POST("/v1/torrents/queue/{id}/start", { params: { path: { id } } })
+      ? await api.POST("/api/v1/torrents/queue/{id}/start", { params: { path: { id } } })
       : action === "pause"
-        ? await api.POST("/v1/torrents/queue/{id}/pause", { params: { path: { id } } })
+        ? await api.POST("/api/v1/torrents/queue/{id}/pause", { params: { path: { id } } })
         : action === "retry"
-          ? await api.POST("/v1/torrents/queue/{id}/retry", { params: { path: { id } } })
-          : await api.POST("/v1/torrents/queue/{id}/cancel", { params: { path: { id } } });
+          ? await api.POST("/api/v1/torrents/queue/{id}/retry", { params: { path: { id } } })
+          : await api.POST("/api/v1/torrents/queue/{id}/cancel", { params: { path: { id } } });
 
   actingKey.value = null;
   if (!res.response.ok) {
@@ -309,7 +309,7 @@ async function saveImportTarget(): Promise<void> {
           kind: "vault" as const,
           ...(targetValue.value.trim() ? { target: targetValue.value.trim() } : {}),
         };
-  const { error, response } = await api.PUT("/v1/torrents/queue/{id}/import-target", {
+  const { error, response } = await api.PUT("/api/v1/torrents/queue/{id}/import-target", {
     params: { path: { id: targetEntry.value.id } },
     body,
   });

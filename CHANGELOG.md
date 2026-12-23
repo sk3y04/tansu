@@ -24,6 +24,26 @@
   optional `postgres` and `slskd` profiles, healthchecks, resource limits),
   and systemd user + system units under `deploy/`.
 
+- **Production packaging and release pipeline.** Added `.goreleaser.yaml`
+  (cross-platform archives for linux/darwin/windows with `checksums.txt` and
+  version/commit/build-date ldflags), updated the tag-triggered release
+  workflow to build the SPA, run tests, publish via GoReleaser and push a
+  multi-arch (`linux/amd64`, `linux/arm64`) GHCR image, and added a root
+  production `docker-compose.yml` with persistent downloads/vault/config/state
+  volumes and PUID/PGID notes. The Docker image now defaults to
+  `serve --host 0.0.0.0` with a `/healthz` HEALTHCHECK.
+- **Versioned API prefix and daemon lifecycle.** The HTTP API moved to the
+  canonical `/api/v1/...` prefix (the old `/v1` alias remains for
+  compatibility), added lightweight `/healthz`, and `serve` now accepts
+  `--host`, `--port`, `--data-dir`, and `--state-dir` (with `PROVENANCE_*`
+  env vars) and drains HTTP/jobs/runners on `SIGINT`/`SIGTERM`.
+- **Application service boundary.** Domain operations for collections,
+  watches, archive/vault, torrents, Soulseek, encode, cookies, files, settings,
+  sessions, history, and system checks now live in `internal/app`; `web/webapi`
+  handlers are thin HTTP/SSE adapters over that layer. Documentation was
+  reorganized around the "one binary, three interfaces" model with fresh
+  architecture and release guides.
+
 ### Changed
 
 - **The web UI design system is replaced.** The ported "capture bench" system

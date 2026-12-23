@@ -70,7 +70,7 @@ function expiryLabel(iso?: string): string {
 async function load(): Promise<void> {
   loading.value = jar.value === null;
   loadError.value = "";
-  const { data, error, response } = await api.GET("/v1/cookies");
+  const { data, error, response } = await api.GET("/api/v1/cookies");
   loading.value = false;
   if (!response.ok || !data) {
     loadError.value = apiErrorMessage(response.status, error, `Could not load cookies (${response.status})`);
@@ -102,7 +102,7 @@ async function addSingleCookie(): Promise<void> {
   if (formPath.value.trim()) body.path = formPath.value.trim();
   if (formExpires.value.trim()) body.expires = formExpires.value.trim();
 
-  const { data, error, response } = await api.POST("/v1/cookies", { body });
+  const { data, error, response } = await api.POST("/api/v1/cookies", { body });
   saving.value = false;
   if (!response.ok || !data) {
     actionError.value = apiErrorMessage(response.status, error, `Store cookie failed (${response.status})`);
@@ -153,7 +153,7 @@ async function importNetscapeText(): Promise<void> {
   let lastErr = "";
 
   for (const c of parsed) {
-    const { data, error, response } = await api.POST("/v1/cookies", { body: c });
+    const { data, error, response } = await api.POST("/api/v1/cookies", { body: c });
     if (response.ok && data) {
       jar.value = data as unknown as CookieJar;
       stored++;
@@ -177,7 +177,7 @@ async function importNetscapeText(): Promise<void> {
 
 async function removeDomain(domain: string): Promise<void> {
   actionError.value = "";
-  const { data, error, response } = await api.DELETE("/v1/cookies", {
+  const { data, error, response } = await api.DELETE("/api/v1/cookies", {
     params: { query: { domain } },
   });
   if (!response.ok || !data) {
@@ -190,7 +190,7 @@ async function removeDomain(domain: string): Promise<void> {
 
 async function removeSingleCookie(domain: string, name: string): Promise<void> {
   actionError.value = "";
-  const { data, error, response } = await api.DELETE("/v1/cookies", {
+  const { data, error, response } = await api.DELETE("/api/v1/cookies", {
     params: { query: { domain, name } },
   });
   if (!response.ok || !data) {
@@ -203,7 +203,7 @@ async function removeSingleCookie(domain: string, name: string): Promise<void> {
 async function clearJar(): Promise<void> {
   clearing.value = true;
   actionError.value = "";
-  const { data, error, response } = await api.DELETE("/v1/cookies");
+  const { data, error, response } = await api.DELETE("/api/v1/cookies");
   clearing.value = false;
   clearDialogOpen.value = false;
   if (!response.ok || !data) {

@@ -26,16 +26,19 @@ info:
       (unauthorized, not_found, conflict, payload_too_large, internal).
       No cookie values, no token, no raw filesystem paths ever appear in an
       error body.
-    - Every route except GET /v1/health requires the bearer token.
+    - Every route except GET /healthz and GET /api/v1/health requires the bearer token.
     - SSE streams carry a monotonic per-job `sequence` and support
       Last-Event-ID resume; the stream ends at a terminal state.
-    - Degraded subsystems are reported through /v1/capabilities with a
+    - Degraded subsystems are reported through /api/v1/capabilities with a
       reason; the UI states *why* an action is unavailable, never silently
       disables it.
 
 servers:
   - url: http://127.0.0.1:8791
-    description: Default loopback bind. --web-listen / PROVENANCE_WEB_LISTEN override.
+    description: >-
+      Default loopback bind. --host / PROVENANCE_HOST, --port /
+      PROVENANCE_PORT, or --web-listen / PROVENANCE_WEB_LISTEN override.
+      Docker Compose uses --host 0.0.0.0 and /healthz for health checks.
 
 security:
   - bearerAuth: []
@@ -60,7 +63,25 @@ tags:
 
 paths:
   # ---------------------------------------------------------------- system
-  /v1/health:
+  /healthz:
+    get:
+      tags: [system]
+      operationId: getHealthz
+      summary: Lightweight liveness probe for Docker/orchestrators (public, no auth)
+      security: []
+      responses:
+        "200":
+          description: Process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: {type: string, enum: [ok]}
+
+  /api/v1/health:
     get:
       tags: [system]
       operationId: getHealth
@@ -74,7 +95,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Health"
 
-  /v1/capabilities:
+  /api/v1/capabilities:
     get:
       tags: [system]
       operationId: getCapabilities
@@ -87,7 +108,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Capabilities"
 
-  /v1/version:
+  /api/v1/version:
     get:
       tags: [system]
       operationId: getVersion
@@ -100,7 +121,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Version"
 
-  /v1/doctor:
+  /api/v1/doctor:
     post:
       tags: [system]
       operationId: runDoctor
@@ -113,7 +134,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DoctorReport"
 
-  /v1/diagnostics:
+  /api/v1/diagnostics:
     get:
       tags: [system]
       operationId: getDiagnostics
@@ -127,7 +148,7 @@ paths:
                 $ref: "#/components/schemas/Diagnostics"
 
   # --------------------------------------------------------------- capture
-  /v1/resolve:
+  /api/v1/resolve:
     post:
       tags: [capture]
       operationId: resolveURL
@@ -150,7 +171,7 @@ paths:
         "422":
           $ref: "#/components/responses/Unprocessable"
 
-  /v1/jobs:
+  /api/v1/jobs:
     post:
       tags: [capture]
       operationId: createJob
@@ -186,7 +207,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/JobList"
 
-  /v1/jobs/{id}:
+  /api/v1/jobs/{id}:
     get:
       tags: [capture]
       operationId: getJob
@@ -203,7 +224,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/jobs/{id}/events:
+  /api/v1/jobs/{id}/events:
     get:
       tags: [capture]
       operationId: streamJobEvents
@@ -224,7 +245,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/jobs/{id}/cancel:
+  /api/v1/jobs/{id}/cancel:
     post:
       tags: [capture]
       operationId: cancelJob
@@ -247,7 +268,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Job"
 
-  /v1/jobs/{id}/confirm-cookie:
+  /api/v1/jobs/{id}/confirm-cookie:
     post:
       tags: [capture]
       operationId: confirmJobCookie
@@ -281,7 +302,7 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /v1/sessions:
+  /api/v1/sessions:
     get:
       tags: [capture]
       operationId: listSessions
@@ -294,7 +315,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SessionList"
 
-  /v1/sessions/{name}:
+  /api/v1/sessions/{name}:
     get:
       tags: [capture]
       operationId: getSession
@@ -322,7 +343,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/sessions/{name}/resume:
+  /api/v1/sessions/{name}/resume:
     post:
       tags: [capture]
       operationId: resumeSession
@@ -341,7 +362,7 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /v1/sessions/{name}/retry-failed:
+  /api/v1/sessions/{name}/retry-failed:
     post:
       tags: [capture]
       operationId: retryFailedSession
@@ -361,7 +382,7 @@ paths:
           $ref: "#/components/responses/Conflict"
 
   # ---------------------------------------------------------------- history
-  /v1/history:
+  /api/v1/history:
     get:
       tags: [history]
       operationId: listHistory
@@ -381,7 +402,7 @@ paths:
         "204":
           description: History cleared.
 
-  /v1/history/{id}:
+  /api/v1/history/{id}:
     delete:
       tags: [history]
       operationId: deleteHistoryEntry
@@ -398,7 +419,7 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   # ---------------------------------------------------------------- library
-  /v1/collections:
+  /api/v1/collections:
     get:
       tags: [library]
       operationId: listCollections
@@ -430,7 +451,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /v1/collections/{name}/sync:
+  /api/v1/collections/{name}/sync:
     post:
       tags: [library]
       operationId: syncCollection
@@ -447,7 +468,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/collections/{name}:
+  /api/v1/collections/{name}:
     delete:
       tags: [library]
       operationId: deleteCollection
@@ -460,7 +481,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/watches:
+  /api/v1/watches:
     get:
       tags: [library]
       operationId: listWatches
@@ -492,7 +513,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /v1/watches/{name}/run:
+  /api/v1/watches/{name}/run:
     post:
       tags: [library]
       operationId: runWatch
@@ -509,7 +530,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/watches/{name}:
+  /api/v1/watches/{name}:
     delete:
       tags: [library]
       operationId: deleteWatch
@@ -522,7 +543,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/archive/url:
+  /api/v1/archive/url:
     post:
       tags: [library]
       operationId: archiveURL
@@ -547,7 +568,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /v1/archive/import:
+  /api/v1/archive/import:
     post:
       tags: [library]
       operationId: archiveImport
@@ -570,7 +591,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/vault:
+  /api/v1/vault:
     get:
       tags: [library]
       operationId: browseVault
@@ -587,7 +608,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/VaultOverview"
 
-  /v1/vault/search:
+  /api/v1/vault/search:
     get:
       tags: [library]
       operationId: searchVault
@@ -610,7 +631,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /v1/vault/collections:
+  /api/v1/vault/collections:
     get:
       tags: [library]
       operationId: listVaultCollections
@@ -623,7 +644,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/VaultCollections"
 
-  /v1/vault/captures/{id}/manifest:
+  /api/v1/vault/captures/{id}/manifest:
     get:
       tags: [library]
       operationId: getCaptureManifest
@@ -643,7 +664,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/vault/verify:
+  /api/v1/vault/verify:
     post:
       tags: [library]
       operationId: verifyVault
@@ -656,7 +677,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/VaultVerifyReport"
 
-  /v1/vault/backup:
+  /api/v1/vault/backup:
     post:
       tags: [library]
       operationId: backupVault
@@ -671,7 +692,7 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /v1/vault/backups:
+  /api/v1/vault/backups:
     get:
       tags: [library]
       operationId: listVaultBackups
@@ -684,7 +705,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/VaultBackupList"
 
-  /v1/files:
+  /api/v1/files:
     get:
       tags: [library]
       operationId: listFiles
@@ -704,7 +725,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/files/{id}/raw:
+  /api/v1/files/{id}/raw:
     get:
       tags: [library]
       operationId: getFileRaw
@@ -731,7 +752,7 @@ paths:
           description: Range not satisfiable.
 
   # -------------------------------------------------------------- torrents
-  /v1/torrents/inspect:
+  /api/v1/torrents/inspect:
     post:
       tags: [torrents]
       operationId: inspectTorrent
@@ -771,7 +792,7 @@ paths:
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
 
-  /v1/torrents/queue:
+  /api/v1/torrents/queue:
     get:
       tags: [torrents]
       operationId: listTorrentQueue
@@ -805,7 +826,7 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /v1/torrents/queue/{id}/start:
+  /api/v1/torrents/queue/{id}/start:
     post:
       tags: [torrents]
       operationId: startTorrent
@@ -822,7 +843,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/torrents/queue/{id}/pause:
+  /api/v1/torrents/queue/{id}/pause:
     post:
       tags: [torrents]
       operationId: pauseTorrent
@@ -839,7 +860,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/torrents/queue/{id}/retry:
+  /api/v1/torrents/queue/{id}/retry:
     post:
       tags: [torrents]
       operationId: retryTorrent
@@ -856,7 +877,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/torrents/queue/{id}/cancel:
+  /api/v1/torrents/queue/{id}/cancel:
     post:
       tags: [torrents]
       operationId: cancelTorrent
@@ -873,7 +894,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/torrents/queue/{id}/import-target:
+  /api/v1/torrents/queue/{id}/import-target:
     put:
       tags: [torrents]
       operationId: setTorrentImportTarget
@@ -898,7 +919,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/torrents/status:
+  /api/v1/torrents/status:
     get:
       tags: [torrents]
       operationId: getTorrentStatus
@@ -914,7 +935,7 @@ paths:
                 $ref: "#/components/schemas/TorrentStatus"
 
   # -------------------------------------------------------------- soulseek
-  /v1/soulseek/health:
+  /api/v1/soulseek/health:
     get:
       tags: [soulseek]
       operationId: getSoulseekHealth
@@ -927,7 +948,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SoulseekHealth"
 
-  /v1/soulseek/settings:
+  /api/v1/soulseek/settings:
     get:
       tags: [soulseek]
       operationId: getSoulseekSettings
@@ -959,7 +980,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /v1/soulseek/search:
+  /api/v1/soulseek/search:
     post:
       tags: [soulseek]
       operationId: searchSoulseek
@@ -986,7 +1007,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
-  /v1/soulseek/jobs:
+  /api/v1/soulseek/jobs:
     get:
       tags: [soulseek]
       operationId: listSoulseekJobs
@@ -999,7 +1020,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SoulseekJobList"
 
-  /v1/soulseek/jobs/{id}/cancel:
+  /api/v1/soulseek/jobs/{id}/cancel:
     post:
       tags: [soulseek]
       operationId: cancelSoulseekJob
@@ -1019,7 +1040,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/soulseek/shares:
+  /api/v1/soulseek/shares:
     get:
       tags: [soulseek]
       operationId: listSoulseekShares
@@ -1032,7 +1053,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SoulseekShareList"
 
-  /v1/soulseek/watch:
+  /api/v1/soulseek/watch:
     get:
       tags: [soulseek]
       operationId: getSoulseekWatch
@@ -1065,7 +1086,7 @@ paths:
           $ref: "#/components/responses/BadRequest"
 
   # ---------------------------------------------------------------- encode
-  /v1/encode/backends:
+  /api/v1/encode/backends:
     get:
       tags: [encode]
       operationId: getEncodeBackends
@@ -1078,7 +1099,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/EncodeBackends"
 
-  /v1/encode/jobs:
+  /api/v1/encode/jobs:
     post:
       tags: [encode]
       operationId: createEncodeJob
@@ -1116,7 +1137,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/EncodeJobList"
 
-  /v1/encode/jobs/{id}:
+  /api/v1/encode/jobs/{id}:
     get:
       tags: [encode]
       operationId: getEncodeJob
@@ -1136,7 +1157,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/encode/jobs/{id}/events:
+  /api/v1/encode/jobs/{id}/events:
     get:
       tags: [encode]
       operationId: streamEncodeJobEvents
@@ -1157,7 +1178,7 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   # --------------------------------------------------------------- settings
-  /v1/settings:
+  /api/v1/settings:
     get:
       tags: [settings]
       operationId: getSettings
@@ -1195,7 +1216,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
-  /v1/cookies:
+  /api/v1/cookies:
     get:
       tags: [settings]
       operationId: listCookies
@@ -1249,7 +1270,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /v1/events:
+  /api/v1/events:
     get:
       tags: [system]
       operationId: streamGlobalEvents
@@ -1265,7 +1286,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/GlobalEvent"
 
-  /v1/install:
+  /api/v1/install:
     post:
       tags: [system]
       operationId: installTools
@@ -1278,7 +1299,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InstallEvent"
 
-  /v1/update-check:
+  /api/v1/update-check:
     post:
       tags: [system]
       operationId: updateCheck
@@ -1793,7 +1814,7 @@ components:
       properties:
         source:
           type: string
-          description: Opaque file ID (from /v1/files) of a captured output directory, or a registered capture root name.
+          description: Opaque file ID (from /api/v1/files) of a captured output directory, or a registered capture root name.
         verify:
           type: boolean
           description: Re-hash before ingesting (default true).
@@ -2003,11 +2024,11 @@ components:
       properties:
         source:
           type: string
-          description: Magnet URI, or an opaque file ID from /v1/files for an uploaded .torrent.
+          description: Magnet URI, or an opaque file ID from /api/v1/files for an uploaded .torrent.
         selection:
           type: array
           items: {type: string}
-          description: Exact file paths within the torrent to fetch (from /v1/torrents/inspect). Required — a queue entry needs at least one.
+          description: Exact file paths within the torrent to fetch (from /api/v1/torrents/inspect). Required — a queue entry needs at least one.
         paused: {type: boolean, default: false}
         importTarget:
           type: object
@@ -2192,7 +2213,7 @@ components:
       properties:
         source:
           type: string
-          description: Opaque file/directory ID from /v1/files.
+          description: Opaque file/directory ID from /api/v1/files.
         encoder: {type: string, enum: [auto, qsv, amf, nvenc, x264]}
         device: {type: string}
         quality: {type: integer}

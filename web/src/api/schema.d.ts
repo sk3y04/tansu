@@ -4,7 +4,24 @@
  */
 
 export interface paths {
-    "/v1/health": {
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lightweight liveness probe for Docker/orchestrators (public, no auth) */
+        get: operations["getHealthz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -21,7 +38,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/capabilities": {
+    "/api/v1/capabilities": {
         parameters: {
             query?: never;
             header?: never;
@@ -38,7 +55,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/version": {
+    "/api/v1/version": {
         parameters: {
             query?: never;
             header?: never;
@@ -55,7 +72,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/doctor": {
+    "/api/v1/doctor": {
         parameters: {
             query?: never;
             header?: never;
@@ -72,7 +89,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/diagnostics": {
+    "/api/v1/diagnostics": {
         parameters: {
             query?: never;
             header?: never;
@@ -89,7 +106,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/resolve": {
+    "/api/v1/resolve": {
         parameters: {
             query?: never;
             header?: never;
@@ -106,7 +123,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs": {
+    "/api/v1/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -124,7 +141,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs/{id}": {
+    "/api/v1/jobs/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -141,7 +158,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs/{id}/events": {
+    "/api/v1/jobs/{id}/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -158,7 +175,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs/{id}/cancel": {
+    "/api/v1/jobs/{id}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -175,7 +192,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs/{id}/confirm-cookie": {
+    "/api/v1/jobs/{id}/confirm-cookie": {
         parameters: {
             query?: never;
             header?: never;
@@ -192,7 +209,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/sessions": {
+    "/api/v1/sessions": {
         parameters: {
             query?: never;
             header?: never;
@@ -209,7 +226,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/sessions/{name}": {
+    "/api/v1/sessions/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -227,7 +244,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/sessions/{name}/resume": {
+    "/api/v1/sessions/{name}/resume": {
         parameters: {
             query?: never;
             header?: never;
@@ -244,7 +261,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/sessions/{name}/retry-failed": {
+    "/api/v1/sessions/{name}/retry-failed": {
         parameters: {
             query?: never;
             header?: never;
@@ -261,7 +278,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/history": {
+    "/api/v1/history": {
         parameters: {
             query?: never;
             header?: never;
@@ -279,7 +296,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/history/{id}": {
+    "/api/v1/history/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -296,7 +313,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/collections": {
+    "/api/v1/collections": {
         parameters: {
             query?: never;
             header?: never;
@@ -314,7 +331,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/collections/{name}/sync": {
+    "/api/v1/collections/{name}/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -331,7 +348,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/collections/{name}": {
+    "/api/v1/collections/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -348,7 +365,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/watches": {
+    "/api/v1/watches": {
         parameters: {
             query?: never;
             header?: never;
@@ -366,7 +383,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/watches/{name}/run": {
+    "/api/v1/watches/{name}/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -383,7 +400,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/watches/{name}": {
+    "/api/v1/watches/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -400,7 +417,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/archive/url": {
+    "/api/v1/archive/url": {
         parameters: {
             query?: never;
             header?: never;
@@ -422,7 +439,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/archive/import": {
+    "/api/v1/archive/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -439,7 +456,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault": {
+    "/api/v1/vault": {
         parameters: {
             query?: never;
             header?: never;
@@ -456,7 +473,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault/search": {
+    "/api/v1/vault/search": {
         parameters: {
             query?: never;
             header?: never;
@@ -473,7 +490,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault/collections": {
+    "/api/v1/vault/collections": {
         parameters: {
             query?: never;
             header?: never;
@@ -490,7 +507,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault/captures/{id}/manifest": {
+    "/api/v1/vault/captures/{id}/manifest": {
         parameters: {
             query?: never;
             header?: never;
@@ -507,7 +524,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault/verify": {
+    "/api/v1/vault/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -524,7 +541,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault/backup": {
+    "/api/v1/vault/backup": {
         parameters: {
             query?: never;
             header?: never;
@@ -541,7 +558,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/vault/backups": {
+    "/api/v1/vault/backups": {
         parameters: {
             query?: never;
             header?: never;
@@ -558,7 +575,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/files": {
+    "/api/v1/files": {
         parameters: {
             query?: never;
             header?: never;
@@ -575,7 +592,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/files/{id}/raw": {
+    "/api/v1/files/{id}/raw": {
         parameters: {
             query?: never;
             header?: never;
@@ -592,7 +609,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/inspect": {
+    "/api/v1/torrents/inspect": {
         parameters: {
             query?: never;
             header?: never;
@@ -613,7 +630,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/queue": {
+    "/api/v1/torrents/queue": {
         parameters: {
             query?: never;
             header?: never;
@@ -631,7 +648,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/queue/{id}/start": {
+    "/api/v1/torrents/queue/{id}/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -648,7 +665,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/queue/{id}/pause": {
+    "/api/v1/torrents/queue/{id}/pause": {
         parameters: {
             query?: never;
             header?: never;
@@ -665,7 +682,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/queue/{id}/retry": {
+    "/api/v1/torrents/queue/{id}/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -682,7 +699,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/queue/{id}/cancel": {
+    "/api/v1/torrents/queue/{id}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -699,7 +716,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/queue/{id}/import-target": {
+    "/api/v1/torrents/queue/{id}/import-target": {
         parameters: {
             query?: never;
             header?: never;
@@ -716,7 +733,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/torrents/status": {
+    "/api/v1/torrents/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -733,7 +750,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/health": {
+    "/api/v1/soulseek/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -750,7 +767,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/settings": {
+    "/api/v1/soulseek/settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -768,7 +785,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/search": {
+    "/api/v1/soulseek/search": {
         parameters: {
             query?: never;
             header?: never;
@@ -785,7 +802,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/jobs": {
+    "/api/v1/soulseek/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -802,7 +819,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/jobs/{id}/cancel": {
+    "/api/v1/soulseek/jobs/{id}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -819,7 +836,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/shares": {
+    "/api/v1/soulseek/shares": {
         parameters: {
             query?: never;
             header?: never;
@@ -836,7 +853,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/soulseek/watch": {
+    "/api/v1/soulseek/watch": {
         parameters: {
             query?: never;
             header?: never;
@@ -854,7 +871,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/encode/backends": {
+    "/api/v1/encode/backends": {
         parameters: {
             query?: never;
             header?: never;
@@ -871,7 +888,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/encode/jobs": {
+    "/api/v1/encode/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -889,7 +906,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/encode/jobs/{id}": {
+    "/api/v1/encode/jobs/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -906,7 +923,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/encode/jobs/{id}/events": {
+    "/api/v1/encode/jobs/{id}/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -923,7 +940,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/settings": {
+    "/api/v1/settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -941,7 +958,7 @@ export interface paths {
         patch: operations["patchSettings"];
         trace?: never;
     };
-    "/v1/cookies": {
+    "/api/v1/cookies": {
         parameters: {
             query?: never;
             header?: never;
@@ -960,7 +977,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/events": {
+    "/api/v1/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -977,7 +994,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/install": {
+    "/api/v1/install": {
         parameters: {
             query?: never;
             header?: never;
@@ -994,7 +1011,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/update-check": {
+    "/api/v1/update-check": {
         parameters: {
             query?: never;
             header?: never;
@@ -1272,7 +1289,7 @@ export interface components {
             audioOnly?: boolean;
         };
         ArchiveImportRequest: {
-            /** @description Opaque file ID (from /v1/files) of a captured output directory, or a registered capture root name. */
+            /** @description Opaque file ID (from /api/v1/files) of a captured output directory, or a registered capture root name. */
             source: string;
             /** @description Re-hash before ingesting (default true). */
             verify?: boolean;
@@ -1406,9 +1423,9 @@ export interface components {
             entries: components["schemas"]["TorrentEntry"][];
         };
         TorrentAddRequest: {
-            /** @description Magnet URI, or an opaque file ID from /v1/files for an uploaded .torrent. */
+            /** @description Magnet URI, or an opaque file ID from /api/v1/files for an uploaded .torrent. */
             source: string;
-            /** @description Exact file paths within the torrent to fetch (from /v1/torrents/inspect). Required — a queue entry needs at least one. */
+            /** @description Exact file paths within the torrent to fetch (from /api/v1/torrents/inspect). Required — a queue entry needs at least one. */
             selection?: string[];
             /** @default false */
             paused: boolean;
@@ -1526,7 +1543,7 @@ export interface components {
             }[];
         };
         EncodeJobRequest: {
-            /** @description Opaque file/directory ID from /v1/files. */
+            /** @description Opaque file/directory ID from /api/v1/files. */
             source: string;
             /** @enum {string} */
             encoder: "auto" | "qsv" | "amf" | "nvenc" | "x264";
@@ -1708,6 +1725,29 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getHealthz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Process is up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok";
+                    };
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;

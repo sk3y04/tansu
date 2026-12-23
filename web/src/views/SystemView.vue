@@ -105,9 +105,9 @@ const componentsTable = computed(() => {
 async function loadOverview(): Promise<void> {
   await Promise.all([refreshHealth(), refreshCapabilities()]);
   const [diagRes, torRes, slskRes] = await Promise.all([
-    api.GET("/v1/diagnostics"),
-    api.GET("/v1/torrents/status"),
-    api.GET("/v1/soulseek/health"),
+    api.GET("/api/v1/diagnostics"),
+    api.GET("/api/v1/torrents/status"),
+    api.GET("/api/v1/soulseek/health"),
   ]);
   if (diagRes.response.ok && diagRes.data) {
     diagnostics.value = diagRes.data as unknown as DiagnosticsBundle;
@@ -126,7 +126,7 @@ async function loadOverview(): Promise<void> {
 async function runDoctor(): Promise<void> {
   doctorRunning.value = true;
   doctorError.value = "";
-  const { data, error, response } = await api.POST("/v1/doctor");
+  const { data, error, response } = await api.POST("/api/v1/doctor");
   doctorRunning.value = false;
   if (!response.ok || !data) {
     doctorError.value = apiErrorMessage(response.status, error, `Doctor failed (${response.status})`);
@@ -139,7 +139,7 @@ async function runDoctor(): Promise<void> {
 async function runUpdateCheck(): Promise<void> {
   updateRunning.value = true;
   updateError.value = "";
-  const { data, error, response } = await api.POST("/v1/update-check");
+  const { data, error, response } = await api.POST("/api/v1/update-check");
   updateRunning.value = false;
   if (!response.ok || !data) {
     updateError.value = apiErrorMessage(response.status, error, `Update check failed (${response.status})`);
@@ -152,7 +152,7 @@ async function runInstall(): Promise<void> {
   installing.value = true;
   installError.value = "";
   installLog.value = [];
-  const { url, headers } = eventStream("/v1/install");
+  const { url, headers } = eventStream("/api/v1/install");
   let res: Response;
   try {
     res = await fetch(url, { method: "POST", headers });

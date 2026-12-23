@@ -145,7 +145,7 @@ function selectJob(j: JobRecord): void {
 async function cancelJob(j: JobRecord): Promise<void> {
   actingJobId.value = j.jobId;
   actionError.value = "";
-  const { error, response } = await api.POST("/v1/jobs/{id}/cancel", {
+  const { error, response } = await api.POST("/api/v1/jobs/{id}/cancel", {
     params: { path: { id: j.jobId } },
   });
   actingJobId.value = null;
@@ -159,7 +159,7 @@ async function retrySessionFailed(j: JobRecord): Promise<void> {
   if (!j.session) return;
   actingJobId.value = j.jobId;
   actionError.value = "";
-  const { data, error, response } = await api.POST("/v1/sessions/{name}/retry-failed", {
+  const { data, error, response } = await api.POST("/api/v1/sessions/{name}/retry-failed", {
     params: { path: { name: j.session } },
   });
   actingJobId.value = null;
@@ -185,7 +185,7 @@ async function submitCookieConsent(): Promise<void> {
   confirmingCookie.value = true;
   actionError.value = "";
   const body = cookieFile.value.trim() ? { cookiesFile: cookieFile.value.trim() } : {};
-  const { error, response } = await api.POST("/v1/jobs/{id}/confirm-cookie", {
+  const { error, response } = await api.POST("/api/v1/jobs/{id}/confirm-cookie", {
     params: { path: { id: cookieJob.value.jobId } },
     body: body as never,
   });

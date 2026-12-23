@@ -23,7 +23,7 @@ async function submit(): Promise<void> {
   errorMsg.value = "";
   setToken(value);
   try {
-    const { response } = await api.GET("/v1/capabilities");
+    const { response } = await api.GET("/api/v1/capabilities");
     if (response.status === 401) {
       setToken(null);
       errorMsg.value = "Invalid bearer token. Check the token printed by provenance serve.";

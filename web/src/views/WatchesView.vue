@@ -79,7 +79,7 @@ watch(ended, (isDone) => {
 async function load(): Promise<void> {
   loading.value = watches.value.length === 0;
   loadError.value = "";
-  const { data, error, response } = await api.GET("/v1/watches");
+  const { data, error, response } = await api.GET("/api/v1/watches");
   loading.value = false;
   if (!response.ok || !data) {
     loadError.value = apiErrorMessage(response.status, error, `Could not load watches (${response.status})`);
@@ -102,7 +102,7 @@ async function addWatch(): Promise<void> {
   if (!name || !url || adding.value) return;
   adding.value = true;
   actionError.value = "";
-  const { error, response } = await api.POST("/v1/watches", { body: { name, url } });
+  const { error, response } = await api.POST("/api/v1/watches", { body: { name, url } });
   adding.value = false;
   if (!response.ok) {
     actionError.value = apiErrorMessage(response.status, error, `Add failed (${response.status})`);
@@ -117,7 +117,7 @@ async function addWatch(): Promise<void> {
 async function runWatch(name: string): Promise<void> {
   actionError.value = "";
   selectedName.value = name;
-  const { data, error, response } = await api.POST("/v1/watches/{name}/run", {
+  const { data, error, response } = await api.POST("/api/v1/watches/{name}/run", {
     params: { path: { name } },
   });
   if (!response.ok || !data) {
@@ -133,7 +133,7 @@ async function runWatch(name: string): Promise<void> {
 async function deleteWatch(name: string): Promise<void> {
   deletingName.value = name;
   actionError.value = "";
-  const { error, response } = await api.DELETE("/v1/watches/{name}", {
+  const { error, response } = await api.DELETE("/api/v1/watches/{name}", {
     params: { path: { name } },
   });
   deletingName.value = null;

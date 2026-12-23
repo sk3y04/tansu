@@ -9,17 +9,11 @@ import (
 	"time"
 
 	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/session"
+	"github.com/sk3y04/provenance-engine/internal/app"
 )
 
-// Engine is the slice of the engine facade the web job runner drives. Keeping
-// it an interface lets the httptest E2E suite inject a fake extractor with no
-// network, while production wires the real *engine.Engine.
-type Engine interface {
-	Download(ctx context.Context, req engine.DownloadRequest, sink engine.EventSink) (engine.Result, error)
-	Resolve(ctx context.Context, req engine.ResolveRequest, sink engine.EventSink) (engine.Source, error)
-	Capabilities(ctx context.Context) []engine.ToolStatus
-}
+// Engine is the slice of the engine facade the web job runner drives.
+type Engine = app.Engine
 
 // JobStatus is the ADR-004 house spelling (completed/cancelled, double-l).
 type JobStatus string
@@ -274,17 +268,19 @@ func (r *jobRegistry) list() []*Job {
 // engine in sequence, updating the session store and the SSE hub, and
 // pausing for cookie consent when a URL needs credentials.
 func (s *Server) runJob(j *Job) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(s.lifecycleCtx)
+	j.mu.Lock()
 	j.cancel = cancel
+	j.mu.Unlock()
 	defer cancel()
 
 	if !j.setStatus(JobRunning) {
 		return
 	}
 
-	sess, err := session.Load(j.Session)
+	sess, err := s.app.LoadJobSession(j.Session)
 	if err != nil {
-		j.finishFailed("validation", "session "+j.Session+": "+err.Error())
+		j.finishFailed("validation", err.Error())
 		return
 	}
 
@@ -341,7 +337,7 @@ func (j *Job) finishFailed(code, message string) {
 // runJobURL downloads one URL, updating the session and counters. On
 // authentication_required it records the consent requirement and waits for
 // confirm-cookie (or cancellation) before giving up on the URL.
-func (s *Server) runJobURL(ctx context.Context, j *Job, sess *session.Session, url string) {
+func (s *Server) runJobURL(ctx context.Context, j *Job, sess *app.JobSession, url string) {
 	sess.Start(url)
 
 	req := engine.DownloadRequest{URL: url, Limit: j.engineCfg.MaxItems}
@@ -422,16 +418,7 @@ func (s *Server) engineForRequest(j *Job) Engine {
 	j.mu.Lock()
 	cookies := j.cookiesFile
 	j.mu.Unlock()
-	if cookies == "" || cookies == j.engineCfg.CookiesFile {
-		return s.engine
-	}
-	cfg := j.engineCfg
-	cfg.CookiesFile = cookies
-	eng, err := s.newEngine(cfg)
-	if err != nil {
-		return s.engine
-	}
-	return eng
+	return s.app.EngineForRequest(j.engineCfg, cookies)
 }
 
 // awaitConsent blocks until confirm-cookie grants consent or the context is

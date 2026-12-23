@@ -98,7 +98,7 @@ const submittedBanner = ref<{
   label: string;
 } | null>(null);
 
-// Live SSE tracking for POST /v1/archive/url (synthetic lib-archiveurl-* tasks)
+// Live SSE tracking for POST /api/v1/archive/url (synthetic lib-archiveurl-* tasks)
 const archiveTaskId = ref<string | null>(null);
 const { events: archiveEvents, ended: archiveEnded } = useJobEvents(archiveTaskId);
 
@@ -128,8 +128,8 @@ const cookieSummary = ref<CookieSummary | null>(null);
 
 async function loadInspectorDefaults(): Promise<void> {
   const [settingsRes, cookiesRes] = await Promise.all([
-    api.GET("/v1/settings"),
-    api.GET("/v1/cookies"),
+    api.GET("/api/v1/settings"),
+    api.GET("/api/v1/cookies"),
   ]);
   if (settingsRes.response.ok && settingsRes.data) {
     serverDefaults.value = settingsRes.data as unknown as ServerDefaults;
@@ -240,7 +240,7 @@ async function doResolve(): Promise<void> {
   resolved.value = null;
 
   const limit = parsedLimit();
-  const { data, error, response } = await api.POST("/v1/resolve", {
+  const { data, error, response } = await api.POST("/api/v1/resolve", {
     body: { url: targetUrl, ...(limit ? { limit } : {}) },
   });
   resolving.value = false;
@@ -312,7 +312,7 @@ async function doSubmit(): Promise<void> {
     if (quality.value) body.quality = quality.value;
     if (audioOnly.value) body.audioOnly = true;
 
-    const { data, error, response } = await api.POST("/v1/archive/url", { body });
+    const { data, error, response } = await api.POST("/api/v1/archive/url", { body });
     submitting.value = false;
     if (!response.ok || !data) {
       submitError.value = apiErrorMessage(response.status, error, `Archive failed (${response.status})`);
@@ -345,7 +345,7 @@ async function doSubmit(): Promise<void> {
   if (audioOnly.value) body.audioOnly = true;
   if (limit) body.maxItems = limit;
 
-  const { data, error, response } = await api.POST("/v1/jobs", { body });
+  const { data, error, response } = await api.POST("/api/v1/jobs", { body });
   submitting.value = false;
 
   if (!response.ok || !data) {

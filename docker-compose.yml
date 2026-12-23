@@ -1,0 +1,109 @@
+# Production example: always-on provenance Web UI + runner.
+#
+#   cp deploy/.env.example .env    # optional: set PROVENANCE_WEB_TOKEN
+#   docker compose up -d --build
+#   docker exec -it provenance provenance tui
+#   docker exec -it provenance provenance status <session>
+#
+# PUID/PGID: the image defaults to UID/GID 10001. Set PUID/PGID in .env to
+# your host user (`id -u` / `id -g`) BEFORE the first build so the image user
+# and named-volume ownership match; for bind mounts, `chown -R PUID:PGID` the
+# host directories instead. The process runs as that non-root UID/GID.
+
+name: provenance
+
+services:
+  provenance:
+    image: ghcr.io/sk3y04/provenance-engine:latest
+    container_name: provenance
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${PROVENANCE_VERSION:-dev}
+        COMMIT: ${PROVENANCE_COMMIT:-unknown}
+        BUILD_DATE: ${PROVENANCE_BUILD_DATE:-unknown}
+        UID: ${PUID:-10001}
+        GID: ${PGID:-10001}
+    # The image ENTRYPOINT is `provenance`; CMD is `serve --host 0.0.0.0`.
+    command: ["serve", "--host", "0.0.0.0", "--port", "8791"]
+    ports:
+      - "${PROVENANCE_PORT:-8791}:8791"
+    environment:
+      PROVENANCE_DATA_DIR: /data
+      PROVENANCE_WEB_TOKEN: ${PROVENANCE_WEB_TOKEN:-}
+      PROVENANCE_DATABASE_URL: ${PROVENANCE_DATABASE_URL:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # Downloads and capture manifests.
+      - provenance-downloads:/data/downloads
+      # Content-addressed vault + revisions.
+      - provenance-vault:/data/vault
+      # generated web-token, config.json, slskd settings.
+      - provenance-config:/data/config
+      # sessions, history, watches, collections, runner lock.
+      - provenance-state:/data/state
+      # yt-dlp/ffmpeg tool cache (PROVENANCE_DATA_DIR puts XDG_CACHE_HOME here).
+      - provenance-cache:/data/cache
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8791/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1g
+    restart: unless-stopped
+
+  # Optional PostgreSQL for FTS search: docker compose --profile postgres up -d
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-provenance}
+      POSTGRES_DB: provenance
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d provenance"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+    restart: unless-stopped
+
+  # Optional Soulseek bridge: docker compose --profile slskd up -d
+  slskd:
+    image: slskd/slskd:latest
+    profiles: ["slskd"]
+    ports:
+      - "50300:50300"
+    volumes:
+      - slskd-data:/downloads
+    environment:
+      SLSKD_SLSK_USERNAME: ${SLSK_USERNAME:-}
+      SLSKD_SLSK_PASSWORD: ${SLSK_PASSWORD:-}
+      SLSKD_SHARED_DIR: /downloads
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+    restart: unless-stopped
+
+volumes:
+  provenance-downloads:
+  provenance-vault:
+  provenance-config:
+  provenance-state:
+  provenance-cache:
+  postgres-data:
+  slskd-data:

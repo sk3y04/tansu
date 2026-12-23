@@ -16,13 +16,13 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
 	"github.com/sk3y04/provenance-engine/internal/engineerr"
 	ievent "github.com/sk3y04/provenance-engine/internal/event"
 	"github.com/sk3y04/provenance-engine/internal/extractor"
 	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/provenance-engine/internal/ops"
 	"github.com/sk3y04/provenance-engine/internal/ratelimit"
 	"github.com/sk3y04/provenance-engine/internal/redact"
 	"github.com/sk3y04/provenance-engine/internal/resolve"
@@ -140,7 +140,7 @@ func (e *Engine) Resolve(ctx context.Context, req ResolveRequest, sink EventSink
 	opts := e.options(req.Filter, limit, false, false, 0)
 	opts.Events = events
 
-	sources, rerr := app.ScanResolved(ctx, []string{req.URL}, opts)
+	sources, rerr := ops.ScanResolved(ctx, []string{req.URL}, opts)
 	if rerr != nil {
 		return Source{}, e.wrapError("resolve", req.URL, rerr)
 	}
@@ -194,7 +194,7 @@ func (e *Engine) Download(ctx context.Context, req DownloadRequest, sink EventSi
 	opts.Reporter = counts
 	opts.Events = events
 
-	downloadErr := app.Download(ctx, []string{req.URL}, "", opts)
+	downloadErr := ops.Download(ctx, []string{req.URL}, "", opts)
 	// Drain queued events before reading warnings so trailing warnings are
 	// captured. Close is idempotent, so the deferred call is safe.
 	closeSink()

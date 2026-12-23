@@ -15,9 +15,8 @@ Documentation=https://github.com/sk3y04/provenance-engine
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/provenance serve \
-    --web-listen 127.0.0.1:8791 \
-    --output %h/downloads \
-    --vault %h/provenance-vault \
+    --host 127.0.0.1 --port 8791 \
+    --data-dir %h/.local/share/provenance \
     --cookies %h/cookies.txt
 Restart=on-failure
 RestartSec=3s

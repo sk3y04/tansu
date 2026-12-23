@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/internal/app"
 	"github.com/sk3y04/provenance-engine/internal/config"
 	"github.com/sk3y04/provenance-engine/internal/dispatcher"
 	"github.com/sk3y04/provenance-engine/internal/event"
 	"github.com/sk3y04/provenance-engine/internal/filelock"
 	"github.com/sk3y04/provenance-engine/internal/manifest"
+	"github.com/sk3y04/provenance-engine/internal/ops"
 	"github.com/sk3y04/provenance-engine/internal/ratelimit"
 	"github.com/sk3y04/provenance-engine/internal/redact"
 	"github.com/sk3y04/provenance-engine/internal/session"
@@ -43,7 +43,7 @@ var ErrCollectionSyncing = errors.New("collection sync is already running")
 // Seams for hermetic tests; production always uses the real paths.
 var (
 	scanFn          = dispatcher.Scan
-	downloadFn      = app.Download
+	downloadFn      = ops.Download
 	recordCaptureFn = recordCapture
 	addSeenFn       = AddSeen
 	recordSyncFn    = RecordSync

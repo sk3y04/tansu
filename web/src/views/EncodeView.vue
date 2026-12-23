@@ -56,7 +56,7 @@ const filesLoading = ref(true);
 const filesError = ref("");
 const selectedFile = ref<FileEntry | null>(null);
 
-// Encode workbench options (strictly mapped to POST /v1/encode/jobs)
+// Encode workbench options (strictly mapped to POST /api/v1/encode/jobs)
 const encoder = ref<"auto" | "qsv" | "amf" | "nvenc">("auto");
 const device = ref("");
 const quality = ref("24");
@@ -79,7 +79,7 @@ const submitError = ref("");
 const activeEncodeJobId = ref<string | null>(null);
 const { events: encodeEvents, ended: encodeEnded } = useJobEvents(
   activeEncodeJobId,
-  "/v1/encode/jobs",
+  "/api/v1/encode/jobs",
 );
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -127,7 +127,7 @@ const previewText = computed(() => {
 
 async function loadBackends(): Promise<void> {
   backendsLoading.value = true;
-  const { data, response } = await api.GET("/v1/encode/backends");
+  const { data, response } = await api.GET("/api/v1/encode/backends");
   backendsLoading.value = false;
   if (response.ok && data) {
     const body = data as unknown as { backends?: EncodeBackend[] };
@@ -142,7 +142,7 @@ async function loadBackends(): Promise<void> {
 async function loadFiles(dirId?: string): Promise<void> {
   filesLoading.value = true;
   filesError.value = "";
-  const { data, error, response } = await api.GET("/v1/files", {
+  const { data, error, response } = await api.GET("/api/v1/files", {
     params: dirId ? { query: { dir: dirId } } : undefined,
   });
   filesLoading.value = false;
@@ -159,7 +159,7 @@ async function loadFiles(dirId?: string): Promise<void> {
 }
 
 async function loadJobs(): Promise<void> {
-  const { data, error, response } = await api.GET("/v1/encode/jobs");
+  const { data, error, response } = await api.GET("/api/v1/encode/jobs");
   jobsLoading.value = false;
   if (!response.ok || !data) {
     jobsError.value = apiErrorMessage(response.status, error, `Could not load encode jobs (${response.status})`);
@@ -207,7 +207,7 @@ async function refreshDryRunPreview(): Promise<void> {
   }
   previewLoading.value = true;
   previewError.value = "";
-  const { data, error, response } = await api.POST("/v1/encode/jobs", {
+  const { data, error, response } = await api.POST("/api/v1/encode/jobs", {
     body: buildEncodeBody(true),
   });
   previewLoading.value = false;
@@ -260,7 +260,7 @@ async function startEncode(): Promise<void> {
   starting.value = true;
   submitError.value = "";
   submitMessage.value = "";
-  const { data, error, response } = await api.POST("/v1/encode/jobs", {
+  const { data, error, response } = await api.POST("/api/v1/encode/jobs", {
     body: buildEncodeBody(false),
   });
   starting.value = false;

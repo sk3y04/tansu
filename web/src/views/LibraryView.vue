@@ -167,9 +167,9 @@ async function loadVault(): Promise<void> {
   activeSearchQuery.value = "";
   searchBackend.value = "";
   const [vaultRes, colRes, bkRes] = await Promise.all([
-    api.GET("/v1/vault", { params: { query: { limit: 50 } } }),
-    api.GET("/v1/vault/collections"),
-    api.GET("/v1/vault/backups"),
+    api.GET("/api/v1/vault", { params: { query: { limit: 50 } } }),
+    api.GET("/api/v1/vault/collections"),
+    api.GET("/api/v1/vault/backups"),
   ]);
   loading.value = false;
 
@@ -220,7 +220,7 @@ async function runServerSearch(): Promise<void> {
   }
   searching.value = true;
   loadError.value = "";
-  const { data, error, response } = await api.GET("/v1/vault/search", {
+  const { data, error, response } = await api.GET("/api/v1/vault/search", {
     params: { query: { q, limit: 50 } },
   });
   searching.value = false;
@@ -273,7 +273,7 @@ async function loadPreview(relPath: string): Promise<void> {
   resetPreview();
   const kind = mediaKindOf(relPath);
   if (!kind) return;
-  const { url, headers } = eventStream(`/v1/files/${fileIdFor(relPath)}/raw`);
+  const { url, headers } = eventStream(`/api/v1/files/${fileIdFor(relPath)}/raw`);
   try {
     const res = await fetch(url, { headers });
     if (!res.ok) return;
@@ -292,7 +292,7 @@ async function selectCapture(c: VaultCapture): Promise<void> {
   activeManifestItemIdx.value = 0;
   resetPreview();
 
-  const { data, error, response } = await api.GET("/v1/vault/captures/{id}/manifest", {
+  const { data, error, response } = await api.GET("/api/v1/vault/captures/{id}/manifest", {
     params: { path: { id: c.id } },
   });
   manifestLoading.value = false;
@@ -327,7 +327,7 @@ async function runVerify(): Promise<void> {
   verifying.value = true;
   notice.value = "";
   noticeError.value = "";
-  const { data, error, response } = await api.POST("/v1/vault/verify");
+  const { data, error, response } = await api.POST("/api/v1/vault/verify");
   verifying.value = false;
   if (!response.ok || !data) {
     noticeError.value = apiErrorMessage(response.status, error, `Verify failed (${response.status})`);
@@ -340,7 +340,7 @@ async function runBackup(): Promise<void> {
   backingUp.value = true;
   notice.value = "";
   noticeError.value = "";
-  const { data, error, response } = await api.POST("/v1/vault/backup");
+  const { data, error, response } = await api.POST("/api/v1/vault/backup");
   backingUp.value = false;
   if (!response.ok || !data) {
     noticeError.value = apiErrorMessage(response.status, error, `Backup failed (${response.status})`);

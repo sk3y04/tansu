@@ -382,3 +382,29 @@ Query IDs are normally auto-refreshed from X.com's web client JS. These env vars
 |----------|---------|
 | `REDDIT_CLIENT_ID` + `REDDIT_CLIENT_SECRET` | OAuth2 Basic auth for higher rate limits (10 req/min → 60 req/min) |
 | `REDDIT_OAUTH_TOKEN` | Pre-fetched OAuth token. Takes precedence over client credentials. |
+
+---
+
+## Server (`provenance serve`) configuration
+
+`serve` runs the always-on Web UI + runner. It shares the download flags above
+and adds:
+
+| Flag | Env | Default | Notes |
+|------|-----|---------|-------|
+| `--host` | `PROVENANCE_HOST` (or `PROVENANCE_WEB_HOST`) | `127.0.0.1` | Docker uses `0.0.0.0` |
+| `--port` | `PROVENANCE_PORT` (or `PROVENANCE_WEB_PORT`) | `8791` | |
+| `--web-listen` | `PROVENANCE_WEB_LISTEN` | | Full `host:port` override; wins over `--host/--port` |
+| `--data-dir` | `PROVENANCE_DATA_DIR` | | Base dir: `downloads/`, `vault/`, `config/`, `state/`, `cache/`. When set and `--output`/`--vault` are unset, they default under this dir; `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` also default here |
+| `--state-dir` | `PROVENANCE_STATE_DIR` | `<data-dir>/state` or XDG cache | `PROVENANCE_SESSION_DIR`, `PROVENANCE_HISTORY_FILE`, `PROVENANCE_WATCH_FILE`, `PROVENANCE_COLLECTION_FILE` default here unless already set |
+| `--web-token` | `PROVENANCE_WEB_TOKEN` | generated + persisted | Shared bearer token for `/api/v1/...`; `/healthz` and `/api/v1/health` are public |
+| `--output` | | `<data-dir>/downloads` or `./downloads` | |
+| `--vault` | | `<data-dir>/vault` or `./provenance-vault` | |
+| `--collection` | | `default` | Vault collection for archive tasks |
+| `--cookies` | | `<data-dir>/cookies.txt` if present | Cookie jar path |
+| `PROVENANCE_DATABASE_URL` | | | Optional PostgreSQL for FTS/search |
+
+The Docker image sets `PROVENANCE_DATA_DIR=/data`; compose mounts separate
+volumes for downloads, vault, config, state, and tool cache. `serve` handles
+`SIGINT`/`SIGTERM` by draining HTTP, cancelling in-flight jobs, stopping the
+torrent queue runner, and releasing the runner lock.

@@ -10,12 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sk3y04/provenance-engine/engine"
-	"github.com/sk3y04/provenance-engine/internal/session"
+	"github.com/sk3y04/provenance-engine/internal/app"
 )
 
-// newJobID builds an opaque job identifier: timestamp prefix for sortability
-// plus random suffix for uniqueness across restarts.
 func newJobID() string {
 	buf := make([]byte, 8)
 	_, _ = rand.Read(buf)
@@ -32,17 +29,15 @@ func newSessionName(urls []string) string {
 	return base + "-" + time.Now().UTC().Format("20060102-150405")
 }
 
-// handleCreateJob starts a download job: it opens (or creates) the session,
-// queues the URLs, and runs the job in the background. The response is a 202
-// JobRef; progress arrives over SSE.
+// handleCreateJob starts a download job: the application service opens the
+// session and queues the URLs; the transport owns the background runner and
+// SSE stream.
 func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	if s.engine == nil {
 		writeError(w, &APIError{Code: CodeInternal, Message: "no engine configured", Status: http.StatusServiceUnavailable})
 		return
 	}
 	if !s.runnerLockHeld {
-		// View-only: another process owns the runner. Reads work; creating a
-		// job would race it, so refuse with the stated reason.
 		writeError(w, &APIError{Code: CodeConflict, Message: "view-only: " + s.runnerLockReason, Status: http.StatusConflict})
 		return
 	}
@@ -70,20 +65,15 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	if req.MaxItems > 0 {
 		sessCfg.PostLimit = req.MaxItems
 	}
-	sess, err := session.OpenOrCreate(sessName, sessCfg)
+	engCfg, err := s.app.PrepareJobSession(sessName, req.URLs, sessCfg)
 	if err != nil {
-		writeError(w, &APIError{Code: CodeValidation, Message: "session: " + err.Error(), Status: http.StatusBadRequest})
-		return
-	}
-	if _, err := sess.AddURLs(req.URLs, "web"); err != nil {
-		writeError(w, &APIError{Code: CodeValidation, Message: "queue: " + err.Error(), Status: http.StatusBadRequest})
+		writeError(w, err)
 		return
 	}
 
-	engCfg := engineConfigFromSession(sessCfg)
 	j := newJob(newJobID(), sessName, req.URLs, engCfg)
 	s.jobs.put(j)
-	go s.runJob(j)
+	s.goTask(func() { s.runJob(j) })
 
 	writeJSON(w, http.StatusAccepted, jobRefDTO{JobID: j.ID, Status: j.currentStatus()})
 }
@@ -123,8 +113,6 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, j.snapshot())
 }
 
-// handleCancelJob cancels a running job. Cancelling a terminal job is a 409:
-// the CAS-protected terminal status is never overwritten.
 func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 	j, ok := s.jobs.get(r.PathValue("id"))
 	if !ok {
@@ -135,15 +123,15 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, &APIError{Code: CodeConflict, Message: "job already " + string(j.currentStatus()), Status: http.StatusConflict})
 		return
 	}
-	if j.cancel != nil {
-		j.cancel()
+	j.mu.Lock()
+	cancel := j.cancel
+	j.mu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 	writeJSON(w, http.StatusAccepted, j.snapshot())
 }
 
-// handleConfirmCookie grants cookie consent to a job waiting on an
-// authentication_required failure. The consent is persisted per job and the
-// blocked URL retries with the granted cookie file.
 func (s *Server) handleConfirmCookie(w http.ResponseWriter, r *http.Request) {
 	j, ok := s.jobs.get(r.PathValue("id"))
 	if !ok {
@@ -158,8 +146,6 @@ func (s *Server) handleConfirmCookie(w http.ResponseWriter, r *http.Request) {
 		CookiesFile string   `json:"cookiesFile,omitempty"`
 		CookieNames []string `json:"cookieNames,omitempty"`
 	}
-	// The body is optional; an empty or absent body means "grant with the
-	// server's existing cookie configuration".
 	if r.ContentLength != 0 {
 		if err := decodeOptionalBody(r, &body); err != nil {
 			writeError(w, err)
@@ -176,9 +162,6 @@ func (s *Server) handleConfirmCookie(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, j.snapshot())
 }
 
-// decodeOptionalBody decodes a JSON body that may be absent or empty: an
-// empty/whitespace body yields the zero value without error. Unknown fields
-// are still rejected.
 func decodeOptionalBody[T any](r *http.Request, out *T) error {
 	dec := json.NewDecoder(io.LimitReader(r.Body, defaultBodyLimit))
 	dec.DisallowUnknownFields()
@@ -195,70 +178,20 @@ func decodeOptionalBody[T any](r *http.Request, out *T) error {
 	return nil
 }
 
+type resolveRequestDTO = app.ResolveRequestDTO
+type resolvedSourceDTO = app.ResolvedSourceDTO
+
 // handleResolve runs a scan preview without downloading.
 func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
-	if s.engine == nil {
-		writeError(w, &APIError{Code: CodeInternal, Message: "no engine configured", Status: http.StatusServiceUnavailable})
-		return
-	}
 	req, err := decodeJSON[resolveRequestDTO](r, defaultBodyLimit)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if strings.TrimSpace(req.URL) == "" {
-		writeError(w, &APIError{Code: CodeValidation, Message: "url is required", Status: http.StatusBadRequest})
-		return
-	}
-	limit := req.Limit
-	if limit <= 0 {
-		limit = engine.DefaultMaxItems
-	}
-	src, err := s.engine.Resolve(r.Context(), engine.ResolveRequest{URL: req.URL, Limit: limit}, engine.NopSink())
+	out, err := s.app.ResolveSource(r.Context(), req.URL, req.Limit)
 	if err != nil {
-		writeError(w, newAPIError(err))
+		writeError(w, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(src.Items))
-	for _, it := range src.Items {
-		entry := map[string]any{}
-		if it.URL != "" {
-			entry["url"] = it.URL
-		}
-		if it.Title != "" {
-			entry["title"] = it.Title
-		}
-		if it.Author != "" {
-			entry["author"] = it.Author
-		}
-		if it.ExternalID != "" {
-			entry["externalId"] = it.ExternalID
-		}
-		if len(it.Media) > 0 {
-			entry["mediaCount"] = len(it.Media)
-		}
-		items = append(items, entry)
-	}
-	writeJSON(w, http.StatusOK, resolvedSourceDTO{
-		URL:       src.URL,
-		Kind:      string(src.Kind),
-		Title:     src.Title,
-		Extractor: src.Extractor,
-		ItemCount: len(src.Items),
-		Items:     items,
-	})
-}
-
-type resolveRequestDTO struct {
-	URL   string `json:"url"`
-	Limit int    `json:"limit,omitempty"`
-}
-
-type resolvedSourceDTO struct {
-	URL       string           `json:"url"`
-	Kind      string           `json:"kind"`
-	Title     string           `json:"title,omitempty"`
-	Extractor string           `json:"extractor,omitempty"`
-	ItemCount int              `json:"itemCount"`
-	Items     []map[string]any `json:"items"`
+	writeJSON(w, http.StatusOK, out)
 }

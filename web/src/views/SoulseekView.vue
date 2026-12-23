@@ -148,11 +148,11 @@ const selectedFile = computed<SearchFile | null>(() => {
 async function loadAll(): Promise<void> {
   jobsLoading.value = jobs.value.length === 0;
   const [hRes, sRes, jRes, shRes, wRes] = await Promise.all([
-    api.GET("/v1/soulseek/health"),
-    api.GET("/v1/soulseek/settings"),
-    api.GET("/v1/soulseek/jobs"),
-    api.GET("/v1/soulseek/shares"),
-    api.GET("/v1/soulseek/watch"),
+    api.GET("/api/v1/soulseek/health"),
+    api.GET("/api/v1/soulseek/settings"),
+    api.GET("/api/v1/soulseek/jobs"),
+    api.GET("/api/v1/soulseek/shares"),
+    api.GET("/api/v1/soulseek/watch"),
   ]);
   jobsLoading.value = false;
 
@@ -191,7 +191,7 @@ async function runSearch(): Promise<void> {
   if (!q || searching.value) return;
   searching.value = true;
   searchError.value = "";
-  const { data, error, response } = await api.POST("/v1/soulseek/search", {
+  const { data, error, response } = await api.POST("/api/v1/soulseek/search", {
     body: { query: q },
   });
   searching.value = false;
@@ -216,7 +216,7 @@ async function saveSettings(): Promise<void> {
   if (formApiKey.value.trim() !== "") {
     body.apiKey = formApiKey.value;
   }
-  const { error, response } = await api.PUT("/v1/soulseek/settings", { body });
+  const { error, response } = await api.PUT("/api/v1/soulseek/settings", { body });
   savingSettings.value = false;
   if (!response.ok) {
     errorBanner.value = apiErrorMessage(response.status, error, `Save failed (${response.status})`);
@@ -230,7 +230,7 @@ async function saveSettings(): Promise<void> {
 async function cancelJob(id: string): Promise<void> {
   cancellingId.value = id;
   errorBanner.value = "";
-  const { error, response } = await api.POST("/v1/soulseek/jobs/{id}/cancel", {
+  const { error, response } = await api.POST("/api/v1/soulseek/jobs/{id}/cancel", {
     params: { path: { id } },
   });
   cancellingId.value = null;
@@ -245,7 +245,7 @@ async function saveWatch(): Promise<void> {
   savingWatch.value = true;
   errorBanner.value = "";
   notice.value = "";
-  const { error, response } = await api.PUT("/v1/soulseek/watch", {
+  const { error, response } = await api.PUT("/api/v1/soulseek/watch", {
     body: { enabled: watchEnabled.value, intervalSeconds: Number(watchInterval.value) },
   });
   savingWatch.value = false;

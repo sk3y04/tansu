@@ -34,7 +34,7 @@ const saving = ref(false);
 const notice = ref("");
 const errorDetail = ref("");
 
-// Typed editable fields backed by GET/PATCH /v1/settings
+// Typed editable fields backed by GET/PATCH /api/v1/settings
 const quality = ref<SettingsDTO["quality"]>("best");
 const outputLayout = ref<NonNullable<SettingsDTO["outputLayout"]>>("");
 const maxItems = ref("");
@@ -111,8 +111,8 @@ async function load(): Promise<void> {
   loading.value = true;
   loadError.value = "";
   const [setRes, slskRes] = await Promise.all([
-    api.GET("/v1/settings"),
-    api.GET("/v1/soulseek/settings"),
+    api.GET("/api/v1/settings"),
+    api.GET("/api/v1/soulseek/settings"),
   ]);
   loading.value = false;
   if (!setRes.response.ok || !setRes.data) {
@@ -167,7 +167,7 @@ async function save(): Promise<void> {
   const ts = parseOptionalInt(timeoutSeconds.value);
   if (ts !== undefined) body.timeoutSeconds = ts;
 
-  const { data, error, response } = await api.PATCH("/v1/settings", { body });
+  const { data, error, response } = await api.PATCH("/api/v1/settings", { body });
   saving.value = false;
   if (!response.ok || !data) {
     errorDetail.value = apiErrorMessage(
@@ -685,7 +685,7 @@ async function save(): Promise<void> {
           style="margin-bottom: 14px"
         >
           <span class="pe-kv-k">API route</span>
-          <span class="pe-kv-v pe-mono">PATCH /v1/settings</span>
+          <span class="pe-kv-v pe-mono">PATCH /api/v1/settings</span>
           <span class="pe-kv-k">Persistence</span>
           <span class="pe-kv-v">In-memory runtime</span>
           <span class="pe-kv-k">slskd</span>

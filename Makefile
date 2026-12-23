@@ -1,4 +1,4 @@
-.PHONY: test vet lint fmt fmt-check check build engine-example release-dry-run clean all web-install web-build web-api-gen web-test
+.PHONY: test vet lint fmt fmt-check check build engine-example release-dry-run clean all web-install web-build web-api-gen web-test generate
 
 # Version stamped into release artifact names. Falls back to "dev" outside a
 # tagged checkout; the release workflow passes the pushed tag.
@@ -6,7 +6,10 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Binary version stamp: the same value without the leading "v", injected into
 # internal/version so `provenance --version` matches the release tag.
 RELEASE_VERSION := $(patsubst v%,%,$(VERSION))
-LDFLAGS := -X github.com/sk3y04/provenance-engine/internal/version.Version=$(RELEASE_VERSION)
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+VERSION_PKG := github.com/sk3y04/provenance-engine/internal/version
+LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(RELEASE_VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).BuildDate=$(BUILD_DATE)
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 DIST := dist
 
@@ -36,8 +39,12 @@ fmt-check:
 
 check: fmt-check vet lint test
 
-build:
+# `build` always refreshes the embedded SPA first so a Go build never ships a
+# stale or missing web/dist. `generate` is the go-generate equivalent.
+build: web-build
 	go build -ldflags "$(LDFLAGS)" -o provenance ./cmd/provenance/
+
+generate: web-build
 
 # --- web module (npm lives at web/) ---------------------------------------
 
@@ -45,6 +52,7 @@ web-install:
 	cd web && npm ci
 
 web-build:
+	@test -d web/node_modules || (cd web && npm ci --ignore-scripts)
 	cd web && npm run build
 	@# vite emptyOutDir removes the committed .gitkeep; restore it (with its
 	@# comment) so the tree stays tidy and a clean checkout always has an

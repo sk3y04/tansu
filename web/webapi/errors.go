@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/sk3y04/provenance-engine/engine"
+	"github.com/sk3y04/provenance-engine/internal/app"
 )
 
 // Error codes are stable machine codes shared by every error response and by
@@ -67,6 +68,14 @@ func newAPIError(err error) *APIError {
 	if errors.As(err, &apiErr) {
 		return apiErr
 	}
+	var appErr *app.Error
+	if errors.As(err, &appErr) {
+		status := appErr.Status
+		if status == 0 {
+			status = statusForCode(appErr.Code)
+		}
+		return &APIError{Code: appErr.Code, Message: appErr.Message, Status: status}
+	}
 	if kind := engine.ErrorKindOf(err); kind != "" {
 		return &APIError{Code: string(kind), Message: err.Error(), Status: statusForKind(kind)}
 	}
@@ -88,6 +97,29 @@ func statusForKind(kind engine.ErrorKind) int {
 	default:
 		return http.StatusInternalServerError
 	}
+}
+
+func statusForCode(code string) int {
+	switch code {
+	case CodeValidation:
+		return http.StatusBadRequest
+	case CodeNotFound:
+		return http.StatusNotFound
+	case CodeConflict:
+		return http.StatusConflict
+	case CodeTemporary:
+		return http.StatusServiceUnavailable
+	case CodePayloadTooLarge:
+		return http.StatusRequestEntityTooLarge
+	case CodeUnauthorized:
+		return http.StatusUnauthorized
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+func internalErr(msg string) *APIError {
+	return &APIError{Code: CodeInternal, Message: msg, Status: http.StatusInternalServerError}
 }
 
 func writeError(w http.ResponseWriter, err error) {

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version label for the dry run (builds artifacts, publishes nothing)'
+        description: 'Version label for a snapshot dry run (builds artifacts, publishes nothing)'
         required: false
         default: 'dev'
 
@@ -22,16 +22,17 @@ jobs:
   release:
     name: Build and publish provenance
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
+      packages: write
       id-token: write
       attestations: write
-      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Go
@@ -40,7 +41,7 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Resolve version
+      - name: Resolve version metadata
         id: version
         shell: bash
         env:
@@ -48,10 +49,16 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            tag="${GITHUB_REF_NAME}"
+            semver="${tag#v}"
           else
-            echo "value=${DISPATCH_VERSION:-dev}" >> "$GITHUB_OUTPUT"
+            tag="${DISPATCH_VERSION:-dev}"
+            semver="${tag#v}"
           fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "semver=${semver}" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Run tests
         run: make test
@@ -70,95 +77,6 @@ jobs:
         run: |
           cd web && npm ci --ignore-scripts && npm run build
 
-      - name: Build provenance
-        shell: bash
-        env:
-          CGO_ENABLED: "0"
-          VERSION: ${{ steps.version.outputs.value }}
-        run: |
-          set -euo pipefail
-          rm -rf dist && mkdir -p dist
-          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-            goos="${platform%/*}"
-            goarch="${platform#*/}"
-            ext=""
-            [[ "${goos}" == "windows" ]] && ext=".exe"
-            out="dist/provenance_${VERSION}_${goos}_${goarch}${ext}"
-            echo "building ${out}"
-            GOOS="${goos}" GOARCH="${goarch}" go build -trimpath \
-              -ldflags "-X github.com/sk3y04/provenance-engine/internal/version.Version=${VERSION#v}" \
-              -o "${out}" ./cmd/provenance
-          done
-          (cd dist && sha256sum * > checksums.txt)
-          ls -l dist
-
-      - name: Generate SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          path: .
-          format: cyclonedx-json
-          output-file: dist/sbom.cdx.json
-          syft-version: v1.58.0
-          upload-artifact: false
-          upload-release-assets: false
-          dependency-snapshot: false
-
-      - name: Install cosign
-        if: github.ref_type == 'tag'
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: v3.1.7
-
-      - name: Sign artifacts with cosign (keyless)
-        if: github.ref_type == 'tag'
-        # Best effort: a Sigstore outage must not block an otherwise good
-        # release. The binaries, checksums and SBOM are the guarantee.
-        # continue-on-error hides the conclusion from the API, so an ERR trap
-        # turns any failure into an annotation plus the dist listing.
-        continue-on-error: true
-        shell: bash
-        env:
-          COSIGN_YES: "true"
-        run: |
-          set -euo pipefail
-          trap 'code=$?; echo "::error::cosign signing failed (exit $code) at line $LINENO"; ls -la dist/ || true' ERR
-          cosign version
-          # cosign v3 defaults sign-blob to the bundle format: --bundle is
-          # required, and it replaces the v2 .sig/.pem pair with one
-          # self-contained verification file per artifact.
-          for artifact in dist/provenance_* dist/checksums.txt; do
-            [[ -f "$artifact" ]] || continue
-            cosign sign-blob --bundle "$artifact.bundle" "$artifact"
-          done
-          ls -la dist/
-
-      - name: Set up Docker Buildx
-        if: github.ref_type == 'tag'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Log in to GitHub Container Registry
-        if: github.ref_type == 'tag'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      # The image is a deployment artifact: static binary, distro ffmpeg, no
-      # Chrome. yt-dlp auto-installs into the container cache on first use;
-      # see the Dockerfile for the trade-offs.
-      - name: Build and push container image
-        if: github.ref_type == 'tag'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          tags: |
-            ghcr.io/sk3y04/provenance-engine:${{ github.ref_name }}
-            ghcr.io/sk3y04/provenance-engine:latest
-          build-args: |
-            VERSION=${{ steps.version.outputs.value }}
-
       - name: Extract release notes from CHANGELOG.md
         if: github.ref_type == 'tag'
         shell: bash
@@ -174,30 +92,54 @@ jobs:
             echo "_No CHANGELOG.md section found for ${GITHUB_REF_NAME}._" > release-notes.md
           fi
 
-      - name: Attest build provenance
+      - name: Publish GitHub Release (GoReleaser)
         if: github.ref_type == 'tag'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          subject-path: |
-            dist/provenance_*
-
-      - name: Publish GitHub release
-        if: github.ref_type == 'tag'
-        shell: bash
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean --release-notes release-notes.md
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Idempotent: a re-run or a moved tag must update the release
-          # instead of dying on "release already exists".
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release edit "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
-              --notes-file release-notes.md
-            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
-          else
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
-              --notes-file release-notes.md \
-              dist/*
-          fi
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build snapshot artifacts (dispatch dry run)
+        if: github.ref_type != 'tag'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --snapshot --clean
+
+      - name: Set up QEMU
+        if: github.ref_type == 'tag'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        if: github.ref_type == 'tag'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        if: github.ref_type == 'tag'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push multi-arch container image
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/sk3y04/provenance-engine:${{ steps.version.outputs.tag }}
+            ghcr.io/sk3y04/provenance-engine:${{ steps.version.outputs.semver }}
+            ghcr.io/sk3y04/provenance-engine:latest
+          build-args: |
+            VERSION=${{ steps.version.outputs.semver }}
+            COMMIT=${{ steps.version.outputs.short_sha }}
+            BUILD_DATE=${{ steps.version.outputs.build_date }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

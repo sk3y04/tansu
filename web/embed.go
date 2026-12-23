@@ -2,7 +2,7 @@
 // directory above the package, and the SPA build output lives at web/dist
 // (the npm root), so the embed directive lives here at the module root and
 // webapi consumes DistFS. When dist/ holds no index.html (a clean checkout
-// before `make web-build`), IndexHTML is nil and the server falls back to an
+// before `make web-build`), Dist is nil and the server falls back to an
 // API-only JSON hint page.
 package web
 
@@ -10,6 +10,8 @@ import (
 	"embed"
 	"io/fs"
 )
+
+//go:generate npm run build
 
 //go:embed all:dist
 var distFS embed.FS

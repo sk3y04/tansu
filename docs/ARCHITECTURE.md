@@ -2,9 +2,80 @@
 
 This document describes provenance's internal architecture, data flow, design decisions, and per-package reference.
 
+## Repository, binary, and package boundaries
+
+provenance ships as **one repository, one binary** (`provenance`) with three
+transports: CLI, TUI (`internal/tui`), and the embedded Web UI + runner
+(`web/webapi`). The Go workspace has three modules — the root engine library,
+`cmd/provenance` (composition root), and `web` (HTTP transport + SPA) — bound
+by `go.work` and checked by boundary tests.
+
+Dependency direction is strictly one-way:
+
+```
+cmd/provenance (Cobra CLI/TUI/serve wiring, flags, signals, version ldflags)
+        │
+        ├──► internal/app        application service / use cases
+        │        ├── sessions, history, watches, collections
+        │        ├── archive/vault, torrent queue, Soulseek, encode
+        │        ├── cookies, file browser, settings, doctor/install/update
+        │        └── internal/ops (Download/Scan/ScanResolved coordination)
+        │              └── internal/dispatcher → extractor → downloader
+        │
+        ├──► engine             public importable facade (stable DTOs/errors)
+        └──► web/webapi         thin HTTP/SSE transport
+                 ├── auth, request/response envelopes, status mapping
+                 ├── job registry + SSE hub (runner plumbing)
+                 └── embedded SPA (//go:embed all:dist via package web)
+
+web/webapi ──► internal/app   (all domain operations; no direct store logic)
+web/webapi ──► engine         (public request/result/error types only)
+```
+
+- **`cmd/provenance`** is the only place that owns process wiring: Cobra
+  commands, flag/env resolution (`--host`, `--port`, `--data-dir`,
+  `--state-dir`, `--web-token`), `SIGINT`/`SIGTERM`, and ldflags version
+  metadata. It never contains feature logic.
+- **`internal/app`** is the single application layer shared by every
+  transport. It coordinates durable stores (`session`, `history`, `watch`,
+  `collection`, `archive`, `catalog`, `torrentqueue`, `slskd`, `encode`) and
+  exposes transport-neutral methods and DTOs. HTTP handlers only decode
+  requests, enforce the bearer token/body limits, call `internal/app`, and map
+  errors/results to the `/api/v1` contract.
+- **`web/webapi`** is the web transport: chi router, versioned JSON/SSE API
+  (`/api/v1/...`; legacy `/v1` alias), lightweight `/healthz`, background job
+  registry/SSE hub, and embedded SPA serving. `web/embed.go` embeds
+  `web/dist`; `make web-build` (or `go generate ./web/...`, or `make build`)
+  rebuilds the SPA before `go build`.
+- **`engine`** is the public library facade; it wraps `internal/app`/`ops` and
+  never exposes `internal/*` types.
+- **Domain packages** under `internal/` remain independently testable and
+  must not import transports (`chi`, Bubble Tea, `web`). Boundary tests in
+  `internal/archboundary` and `web/webapi/boundary_test.go` enforce this DAG.
+
+### API boundary and future `--remote` evolution
+
+The default execution model is **local direct-to-disk**: CLI, TUI, and
+`provenance serve` construct `internal/app` in-process and read/write the
+on-disk stores under the operator's configured directories. `serve` exposes
+that same application layer over HTTP (`/api/v1/...`) with a bearer token and
+an OpenAPI contract (`contracts/openapi.yaml`).
+
+No `--remote` flag is implemented yet. When it is added, it will be a fourth
+transport: an HTTP client that implements the same application operations over
+`/api/v1`, selected by `--remote <url>` (token via flag/env), while local
+mode remains the zero-config default. Because handlers are thin adapters over
+`internal/app` and every response uses contract DTOs (opaque IDs, no raw
+server paths), the future client can reuse the same CLI/TUI flows without
+moving business logic. Until then, all transports call `internal/app`
+directly.
+
+
 ## Overview
 
-provenance is a single-binary Go CLI/TUI tool that downloads media from diverse sources by dispatching URLs to the correct engine. It has three layers:
+provenance is a single-binary Go tool (CLI, TUI, and self-hosted Web UI +
+runner) that downloads media from diverse sources by dispatching URLs to the
+correct engine. The original transport-core layering is:
 
 ```
 ┌─────────────────────────────────────────────┐
@@ -201,7 +272,29 @@ Rate limiting: 1 req/s, burst 2.
 ## Persistence Model
 
 CLI-local state (sessions, watches, history, collections) uses JSON files with
-atomic writes. The archive vault's catalog can additionally live in PostgreSQL
+atomic writes. `provenance serve --data-dir /data` (the Docker image sets
+`PROVENANCE_DATA_DIR=/data`) lays out a single durable volume:
+
+```
+/data/
+  downloads/                 captures + .provenance/{runs,items} manifests
+  vault/                     content-addressed blobs + immutable revisions
+  config/                    web-token, config.json, slskd settings
+  state/
+    sessions/                resumable per-session JSON
+    history.json             run history
+    watch.json               watch subscriptions
+    collections.json         collection sync state
+    web/jobs-runner.lock     server runner ownership lock (flock/LockFileEx)
+```
+
+Without `--data-dir`, downloads/vault default to the current directory and
+config/state follow XDG (`$XDG_CONFIG_HOME/provenance`,
+`$XDG_CACHE_HOME/provenance`) unless `PROVENANCE_*` overrides are set. All
+writes go through atomic temp-file + rename, and cross-process state changes
+use advisory sidecar locks. PostgreSQL remains optional (`PROVENANCE_DATABASE_URL`)
+for full-text search and revision indexing; the filesystem vault is
+self-contained and restorable without it. The archive vault's catalog can additionally live in PostgreSQL
 (`PROVENANCE_DATABASE_URL`, see `internal/catalog`); the filesystem vault
 (blobs + revision manifests) needs no database.
 
@@ -396,9 +489,13 @@ Full key binding reference is in [`docs/TUI.md`](TUI.md).
 
 No single tool handles everything well. yt-dlp is excellent for video platforms but can't handle JS-heavy paywalled sites. Twitter/X and Reddit have rate-limited, frequently-changing APIs that benefit from native GraphQL/JSON clients with dedicated rate limiters and query-ID refresh logic. Headless Chrome is slow but is the only reliable way to scrape JS-rendered playlists.
 
-### Why Bubble Tea TUI instead of a web frontend?
+### Why both a Bubble Tea TUI and a Web UI?
 
-A terminal UI keeps the tool zero-dependency (single binary, no server, no browser), works over SSH, and uses the same Go code as the CLI - no API layer needed.
+The TUI keeps local/SSH use fast and zero-server (single binary, no browser)
+and shares the same Go application layer as the CLI. The Web UI (`serve`) is
+for always-on homelab/server operation, remote access from a browser, and
+long-running queues; it embeds its SPA into the same binary and calls the same
+`internal/app` layer over `/api/v1` rather than duplicating domain logic.
 
 ### Why JSON persistence instead of a database?
 

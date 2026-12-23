@@ -73,7 +73,7 @@ const selected = computed<HistoryRun | null>(() => {
 async function load(): Promise<void> {
   loading.value = runs.value.length === 0;
   loadError.value = "";
-  const { data, error, response } = await api.GET("/v1/history");
+  const { data, error, response } = await api.GET("/api/v1/history");
   loading.value = false;
   if (!response.ok || !data) {
     loadError.value = apiErrorMessage(response.status, error, `Could not load history (${response.status})`);
@@ -93,7 +93,7 @@ onMounted(() => {
 async function removeRun(id: string): Promise<void> {
   actingId.value = id;
   actionError.value = "";
-  const { error, response } = await api.DELETE("/v1/history/{id}", {
+  const { error, response } = await api.DELETE("/api/v1/history/{id}", {
     params: { path: { id } },
   });
   actingId.value = null;
@@ -108,7 +108,7 @@ async function removeRun(id: string): Promise<void> {
 async function clearAll(): Promise<void> {
   clearing.value = true;
   actionError.value = "";
-  const { error, response } = await api.DELETE("/v1/history");
+  const { error, response } = await api.DELETE("/api/v1/history");
   clearing.value = false;
   clearDialogOpen.value = false;
   if (!response.ok) {

@@ -14,6 +14,11 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      "/api": {
+        target: "http://127.0.0.1:8791",
+        changeOrigin: false,
+      },
+      // Legacy alias kept for older browser tabs during a rolling upgrade.
       "/v1": {
         target: "http://127.0.0.1:8791",
         changeOrigin: false,

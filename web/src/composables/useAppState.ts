@@ -133,7 +133,7 @@ const degradedSubsystems = computed(() =>
 
 async function refreshHealth(): Promise<boolean> {
   try {
-    const { data, response } = await api.GET("/v1/health");
+    const { data, response } = await api.GET("/api/v1/health");
     if (!response.ok || !data) {
       serverConnected.value = false;
       return false;
@@ -150,7 +150,7 @@ async function refreshHealth(): Promise<boolean> {
 async function refreshCapabilities(): Promise<boolean> {
   if (!hasToken()) return false;
   try {
-    const { data, response } = await api.GET("/v1/capabilities");
+    const { data, response } = await api.GET("/api/v1/capabilities");
     if (!response.ok || !data) return false;
     const body = data as unknown as {
       tools?: ToolCapability[];
@@ -167,7 +167,7 @@ async function refreshCapabilities(): Promise<boolean> {
 async function refreshJobs(): Promise<void> {
   if (!hasToken()) return;
   try {
-    const { data, response } = await api.GET("/v1/jobs");
+    const { data, response } = await api.GET("/api/v1/jobs");
     if (!response.ok || !data) return;
     const body = data as unknown as { jobs?: JobRecord[] };
     const list = body.jobs ?? [];
@@ -190,7 +190,7 @@ async function refreshJobs(): Promise<void> {
 async function refreshVaultSummary(): Promise<void> {
   if (!hasToken()) return;
   try {
-    const { data, response } = await api.GET("/v1/vault", { params: { query: { limit: 1 } } });
+    const { data, response } = await api.GET("/api/v1/vault", { params: { query: { limit: 1 } } });
     if (!response.ok || !data) return;
     const body = data as unknown as {
       captures?: unknown[];
@@ -216,7 +216,7 @@ async function refreshShellData(): Promise<void> {
   ]);
 }
 
-// Single global SSE stream on /v1/events keeps active job counts & status fresh
+// Single global SSE stream on /api/v1/events keeps active job counts & status fresh
 let globalSseController: AbortController | null = null;
 let globalSseTimer: ReturnType<typeof setTimeout> | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -235,7 +235,7 @@ function connectGlobalEvents(): void {
   if (!globalRunning || !hasToken()) return;
   if (globalSseController) globalSseController.abort();
   globalSseController = new AbortController();
-  const { url, headers } = eventStream("/v1/events");
+  const { url, headers } = eventStream("/api/v1/events");
   fetch(url, { headers, signal: globalSseController.signal })
     .then(async (res) => {
       if (!res.ok || !res.body) return;

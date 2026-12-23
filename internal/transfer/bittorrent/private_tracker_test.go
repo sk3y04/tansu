@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -412,7 +413,7 @@ func TestTrackerCredentialsStayOutOfJobAndCapture(t *testing.T) {
 			// The original/resume metainfo is the permission-restricted copy.
 			miPath = p
 			info, serr := os.Stat(p)
-			if serr == nil && info.Mode().Perm() != 0o600 {
+			if serr == nil && runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 				t.Errorf("persisted metainfo %s has mode %o, want 0600", p, info.Mode().Perm())
 			}
 			return nil

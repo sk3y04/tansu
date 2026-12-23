@@ -48,13 +48,19 @@ type probeError struct{}
 
 func (probeError) Error() string { return "not found" }
 
-// cacheHome points os.UserCacheDir at dir for the test (Linux honors
-// XDG_CACHE_HOME) so probes never read the real go-ytdlp cache.
+// cacheHome points os.UserCacheDir at a per-test directory on every platform so
+// probes never read the real go-ytdlp cache.
 func cacheHome(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", dir)
-	return dir
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(dir, "cache"))
+	base, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base
 }
 
 // TestResolveFindsVersionedCacheBinary: go-ytdlp caches its binary as

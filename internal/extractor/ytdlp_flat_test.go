@@ -3,12 +3,48 @@ package extractor
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/sk3y04/provenance-engine/internal/resolve"
 )
+
+const fakeYtdlpSource = `package main
+
+import (
+	"os"
+	"strings"
+)
+
+func main() {
+	var b strings.Builder
+	for _, a := range os.Args[1:] {
+		b.WriteString(a)
+		b.WriteByte('\n')
+	}
+	if p := os.Getenv("FAKE_YTDLP_ARGV"); p != "" {
+		_ = os.WriteFile(p, []byte(b.String()), 0o600)
+	}
+	data, _ := os.ReadFile(os.Getenv("FAKE_YTDLP_FIXTURE"))
+	_, _ = os.Stdout.Write(data)
+}
+`
+
+func writeFakeYtdlpWindows(t *testing.T, binDir string) {
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(src, []byte(fakeYtdlpSource), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(binDir, "yt-dlp.exe")
+	cmd := exec.Command("go", "build", "-o", out, src)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build fake yt-dlp: %v\n%s", err, b)
+	}
+}
 
 // TestScanYtdlpResolvedUsesFlatPlaylist pins the resolve-preview contract:
 // the yt-dlp scan runs with --flat-playlist (a large playlist such as a radio
@@ -22,10 +58,14 @@ func TestScanYtdlpResolvedUsesFlatPlaylist(t *testing.T) {
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join(binDir, "yt-dlp")
-	scriptBody := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FAKE_YTDLP_ARGV\"\ncat \"$FAKE_YTDLP_FIXTURE\"\n"
-	if err := os.WriteFile(script, []byte(scriptBody), 0o755); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" {
+		writeFakeYtdlpWindows(t, binDir)
+	} else {
+		script := filepath.Join(binDir, "yt-dlp")
+		scriptBody := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FAKE_YTDLP_ARGV\"\ncat \"$FAKE_YTDLP_FIXTURE\"\n"
+		if err := os.WriteFile(script, []byte(scriptBody), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	fixture := filepath.Join(dir, "flat.json")
 	fixtureBody := `{"_type":"url","ie_key":"Youtube","id":"aaa","url":"https://www.youtube.com/watch?v=aaa","title":"Alpha","duration":10,"uploader":"Author A","extractor":"youtube"}
@@ -41,7 +81,7 @@ func TestScanYtdlpResolvedUsesFlatPlaylist(t *testing.T) {
 	// external commands, and HOME to an empty cache so go-ytdlp's resolution
 	// falls through to PATH instead of the host cache or a download.
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("HOME", dir)
+	isolateCache(t)
 	t.Setenv("FAKE_YTDLP_ARGV", argvFile)
 	t.Setenv("FAKE_YTDLP_FIXTURE", fixture)
 

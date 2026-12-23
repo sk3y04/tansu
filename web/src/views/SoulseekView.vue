@@ -434,7 +434,10 @@ async function saveWatch(): Promise<void> {
             v-for="f in filteredFiles"
             :key="f.fileId"
             :class="['slsk-row', { 'pe-row-selected': selectedFile?.fileId === f.fileId }]"
+            tabindex="0"
             @click="selectedFileId = f.fileId"
+            @keydown.enter.self="selectedFileId = f.fileId"
+            @keydown.space.prevent.self="selectedFileId = f.fileId"
           >
             <td class="pe-mono slsk-cell-file pe-truncate">
               {{ f.filename }}

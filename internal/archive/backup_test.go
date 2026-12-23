@@ -105,7 +105,7 @@ func TestBackupVaultRoundTrip(t *testing.T) {
 		if rerr != nil {
 			t.Fatal(rerr)
 		}
-		seen[filepath.FromSlash(hdr.Name)] = string(body)
+		seen[hdr.Name] = string(body)
 	}
 	if links != 1 {
 		t.Errorf("symlink entries = %d, want 1", links)

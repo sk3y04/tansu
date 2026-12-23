@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -52,6 +53,9 @@ func testCLI(t *testing.T) string {
 			return
 		}
 		bin := filepath.Join(dir, "provenance")
+		if runtime.GOOS == "windows" {
+			bin += ".exe"
+		}
 		// Bounded: a hung build must fail the test, not the package timeout. The
 		// child is not built with -race, so only the test process is instrumented.
 		buildCtx, cancelBuild := context.WithTimeout(context.Background(), 180*time.Second)
@@ -202,19 +206,31 @@ func waitLog(t *testing.T, b *logBuffer, want string, limit time.Duration) {
 	t.Fatalf("the runner never logged %q", want)
 }
 
-// breakEntriesDir makes the queue's entry directory unlistable, so the next store
-// read fails the way a real permission or I/O error would. The returned function
-// restores it and is safe to call twice.
+// breakEntriesDir replaces the queue's entry directory with a regular file so
+// the next store read fails the way a real I/O error would on every platform.
+// The returned function restores the directory and is safe to call twice.
 func breakEntriesDir(t *testing.T, root string) func() {
 	t.Helper()
 	dir := filepath.Join(root, ".provenance", "torrent", "queue", "entries")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("setup: mkdir entries: %v", err)
 	}
-	if err := os.Chmod(dir, 0o300); err != nil {
-		t.Fatalf("setup: chmod entries: %v", err)
+	backup := dir + ".broken"
+	_ = os.RemoveAll(backup)
+	if err := os.Rename(dir, backup); err != nil {
+		t.Fatalf("setup: move entries aside: %v", err)
 	}
-	return func() { _ = os.Chmod(dir, 0o755) }
+	if err := os.WriteFile(dir, []byte("not a directory"), 0o600); err != nil {
+		_ = os.Rename(backup, dir)
+		t.Fatalf("setup: break entries dir: %v", err)
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			_ = os.Remove(dir)
+			_ = os.Rename(backup, dir)
+		})
+	}
 }
 
 type watchSession struct {

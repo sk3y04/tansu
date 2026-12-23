@@ -54,6 +54,13 @@ func newFaultStorage(inner storage.ClientImpl) *faultStorage {
 	return &faultStorage{inner: inner}
 }
 
+func (f *faultStorage) Close() error {
+	if closer, ok := f.inner.(interface{ Close() error }); ok {
+		return closer.Close()
+	}
+	return nil
+}
+
 func (f *faultStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
 	inner, err := f.inner.OpenTorrent(ctx, info, ih)
 	if err != nil {
@@ -120,6 +127,7 @@ func (p *faultPiece) Completion() storage.Completion { return p.inner.Completion
 
 func newFaultSession(t *testing.T, staging string, faults *faultStorage, peers ...string) *Session {
 	t.Helper()
+	t.Cleanup(func() { _ = faults.Close() })
 	return newTestSessionWithStorage(t, staging, faults, peers...)
 }
 

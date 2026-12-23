@@ -758,7 +758,10 @@ onBeforeUnmount(() => {
                 v-for="c in filteredCaptures"
                 :key="c.id"
                 :class="['lib-row', { 'pe-row-selected': selectedCapture?.id === c.id }]"
+                tabindex="0"
                 @click="selectCapture(c)"
+                @keydown.enter.self="selectCapture(c)"
+                @keydown.space.prevent.self="selectCapture(c)"
               >
                 <td class="lib-cell-title pe-truncate">
                   {{ c.title || c.url || c.id }}

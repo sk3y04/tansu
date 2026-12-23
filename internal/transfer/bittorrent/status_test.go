@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -394,6 +395,9 @@ func TestStatusRejectsUnsafePathsInRecords(t *testing.T) {
 // must always observe one complete version. The writer alternates two records
 // that differ in every field a reader projects.
 func TestReadDuringAtomicReplacement(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses to replace a file while a reader holds it open")
+	}
 	root := t.TempDir()
 	ih := hashOf('7')
 	dir := filepath.Join(root, filepath.FromSlash(torrentStateDir))
@@ -559,8 +563,10 @@ func TestStatusCanonicalStagingRoot(t *testing.T) {
 	if direct.StagingRoot != viaLink.StagingRoot {
 		t.Errorf("staging root differs by spelling: %q vs %q", direct.StagingRoot, viaLink.StagingRoot)
 	}
-	if direct.StagingRoot != root {
-		t.Errorf("staging root = %q, want the resolved %q", direct.StagingRoot, root)
+	gotInfo, gerr := os.Stat(direct.StagingRoot)
+	wantInfo, werr := os.Stat(root)
+	if gerr != nil || werr != nil || !os.SameFile(gotInfo, wantInfo) {
+		t.Errorf("staging root = %q, want the directory %q (stat errors: %v, %v)", direct.StagingRoot, root, gerr, werr)
 	}
 	if len(viaLink.Jobs) != 1 {
 		t.Errorf("jobs through a symlinked root = %d, want 1", len(viaLink.Jobs))

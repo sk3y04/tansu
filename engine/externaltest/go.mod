@@ -8,4 +8,4 @@
 // only provider of the parent module. See docs/RELEASING.md.
 module github.com/sk3y04/provenance-engine/engine/externaltest
 
-go 1.27.2
+go 1.27.5

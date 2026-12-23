@@ -1,6 +1,7 @@
 package extractor
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -188,28 +189,28 @@ func TestTwSourceBaseDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := hashtag.BaseDir("/out"); !strings.HasSuffix(got, "twitter/hashtags/golang") {
+	if got := filepath.ToSlash(hashtag.BaseDir("/out")); !strings.HasSuffix(got, "twitter/hashtags/golang") {
 		t.Errorf("hashtag BaseDir = %q, want .../twitter/hashtags/golang", got)
 	}
 	profile, err := ParseTwSource("https://x.com/artist")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := profile.BaseDir("/out"); !strings.HasSuffix(got, "twitter/artist") {
+	if got := filepath.ToSlash(profile.BaseDir("/out")); !strings.HasSuffix(got, "twitter/artist") {
 		t.Errorf("profile BaseDir = %q, want .../twitter/artist", got)
 	}
 	status, err := ParseTwSource("https://x.com/artist/status/123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := status.BaseDir("/out"); !strings.HasSuffix(got, "twitter/artist") {
+	if got := filepath.ToSlash(status.BaseDir("/out")); !strings.HasSuffix(got, "twitter/artist") {
 		t.Errorf("status BaseDir = %q, want .../twitter/artist", got)
 	}
 	anonymous, err := ParseTwSource("https://x.com/i/status/123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := anonymous.BaseDir("/out"); !strings.HasSuffix(got, "twitter/123") {
+	if got := filepath.ToSlash(anonymous.BaseDir("/out")); !strings.HasSuffix(got, "twitter/123") {
 		t.Errorf("anonymous status BaseDir = %q, want .../twitter/123", got)
 	}
 }

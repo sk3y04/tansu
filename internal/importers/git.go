@@ -44,6 +44,10 @@ func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, _ string) (*archive
 	if err := validateGitArgs(repoURL, ref); err != nil {
 		return nil, err
 	}
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		return nil, fmt.Errorf("git executable not found: %w", err)
+	}
 
 	tmpDir, err := os.MkdirTemp("", "provenance-git-")
 	if err != nil {
@@ -56,7 +60,7 @@ func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, _ string) (*archive
 		args = append(args, "--branch", ref)
 	}
 	args = append(args, "--", repoURL, tmpDir)
-	cloneCmd := exec.CommandContext(ctx, "git", args...)
+	cloneCmd := exec.CommandContext(ctx, gitBin, args...)
 	configureGitCmd(cloneCmd)
 	cloneCmd.WaitDelay = gitWaitDelay
 	if out, err := cloneCmd.CombinedOutput(); err != nil {
@@ -66,7 +70,7 @@ func ImportGit(ctx context.Context, vaultRoot, repoURL, ref, _ string) (*archive
 		return nil, fmt.Errorf("clone %s: %w\n%s", repoURL, err, string(out))
 	}
 
-	commitCmd := exec.CommandContext(ctx, "git", "-C", tmpDir, "rev-parse", "HEAD")
+	commitCmd := exec.CommandContext(ctx, gitBin, "-C", tmpDir, "rev-parse", "HEAD")
 	configureGitCmd(commitCmd)
 	commitCmd.WaitDelay = gitWaitDelay
 	commitOut, err := commitCmd.Output()

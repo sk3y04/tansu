@@ -15,6 +15,15 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/history"
 )
 
+// isolateHistory points the history store at a per-test file so tests never
+// share state with each other or with the real user cache on any platform.
+func isolateHistory(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "history.json")
+	t.Setenv("PROVENANCE_HISTORY_FILE", path)
+	return path
+}
+
 func TestDownloadRequiresURLOrBatch(t *testing.T) {
 	err := Download(context.Background(), nil, "", dispatcher.Options{})
 	if engineerr.KindOf(err) != engineerr.Validation {
@@ -23,7 +32,7 @@ func TestDownloadRequiresURLOrBatch(t *testing.T) {
 }
 
 func TestDownloadLegacyPrintsToStderr(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	isolateHistory(t)
 	stderr := captureStderr(t, func() {
 		_ = Download(context.Background(), []string{"http://[::1"}, "", dispatcher.Options{})
 	})
@@ -33,7 +42,7 @@ func TestDownloadLegacyPrintsToStderr(t *testing.T) {
 }
 
 func TestDownloadRecordsHistory(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	isolateHistory(t)
 	started := time.Now()
 	err := Download(context.Background(), []string{"http://[::1"}, "", dispatcher.Options{})
 	if err == nil {
@@ -65,7 +74,7 @@ func TestDownloadRecordsHistory(t *testing.T) {
 }
 
 func TestDownloadDryRunSkipsHistory(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	isolateHistory(t)
 	_ = Download(context.Background(), []string{"http://[::1"}, "", dispatcher.Options{DryRun: true})
 	runs, err := history.List()
 	if err != nil {
@@ -77,7 +86,7 @@ func TestDownloadDryRunSkipsHistory(t *testing.T) {
 }
 
 func TestBatchDownloadRecordsHistoryFromBatchFile(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	isolateHistory(t)
 	batch := filepath.Join(t.TempDir(), "urls.txt")
 	if err := os.WriteFile(batch, []byte("http://[::1\n# comment\nftp://[::2\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -100,7 +109,7 @@ func TestBatchDownloadRecordsHistoryFromBatchFile(t *testing.T) {
 }
 
 func TestDownloadInvalidURLWithEventsWritesNoTerminalOutput(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	isolateHistory(t)
 	var got []event.Event
 	stderr := captureStderr(t, func() {
 		opts := dispatcher.Options{Events: event.Func(func(_ context.Context, e event.Event) {

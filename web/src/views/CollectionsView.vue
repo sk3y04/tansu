@@ -334,7 +334,10 @@ async function deleteCollection(name: string): Promise<void> {
             v-for="c in collections"
             :key="c.name"
             :class="['col-row', { 'pe-row-selected': selected?.name === c.name }]"
+            tabindex="0"
             @click="selectedName = c.name"
+            @keydown.enter.self="selectedName = c.name"
+            @keydown.space.prevent.self="selectedName = c.name"
           >
             <td class="col-cell-name">
               {{ c.name }}
@@ -366,6 +369,7 @@ async function deleteCollection(name: string): Promise<void> {
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <div class="col-actions">
                 <button

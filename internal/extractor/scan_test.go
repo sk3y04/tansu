@@ -10,14 +10,29 @@ import (
 	"github.com/sk3y04/provenance-engine/internal/engineerr"
 )
 
-// pinMissingTools empties PATH and points HOME at a fresh directory so no
-// yt-dlp exists on PATH or in the go-ytdlp cache for the duration of the
-// test. Without the pin, a host yt-dlp on PATH or a cached binary would make
-// the lazy re-probe find a tool and collapse a "missing tool" premise.
-func pinMissingTools(t *testing.T) {
+// isolateCache points os.UserCacheDir at a per-test directory on every platform
+// so probes never read the real go-ytdlp cache.
+func isolateCache(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	base, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base
+}
+
+// pinMissingTools empties PATH and isolates the cache so no yt-dlp exists on
+// PATH or in the go-ytdlp cache for the duration of the test. Without the pin,
+// a host yt-dlp on PATH or a cached binary would make the lazy re-probe find a
+// tool and collapse a "missing tool" premise.
+func pinMissingTools(t *testing.T) string {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	return isolateCache(t)
 }
 
 // TestEnsureYtdlpForScanHasNoSideEffectsWhenAutoInstallOff is the gate for a
@@ -46,14 +61,14 @@ func TestEnsureYtdlpForScanHasNoSideEffectsWhenAutoInstallOff(t *testing.T) {
 // a package manager — stayed invisible and every Resolve failed with
 // "yt-dlp is not available" until the process restarted.
 func TestEnsureYtdlpForScanReprobesStaleReport(t *testing.T) {
-	pinMissingTools(t)
+	cacheBase := pinMissingTools(t)
 	d := NewDeps() // probes the empty environment: yt-dlp missing
 	if d.ToolAvailable(capability.ToolYtdlp) {
 		t.Fatal("precondition: yt-dlp should be missing")
 	}
 
 	// An install lands a versioned binary in the go-ytdlp cache after the probe.
-	cache := filepath.Join(os.Getenv("HOME"), ".cache", "go-ytdlp")
+	cache := filepath.Join(cacheBase, "go-ytdlp")
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		t.Fatal(err)
 	}

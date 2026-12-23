@@ -439,14 +439,17 @@ func (s *Server) handleTorrentStatus(w http.ResponseWriter, _ *http.Request) {
 // startTorrentRunner owns the queue run loop when no external runner holds the
 // lock. It runs in watch mode so entries added later are picked up without a
 // restart. Returns whether this server owns the runner.
-func (s *Server) startTorrentRunner(ctx context.Context) bool {
+func (s *Server) startTorrentRunner(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	store := s.torrentStore
 	if store == nil {
-		return false
+		close(done)
+		return done
 	}
 	if torrentqueue.RunnerHeld(store.Root()) {
 		s.cfg.Logger.Info("torrent runner held externally; serve is view-only for the queue")
-		return false
+		close(done)
+		return done
 	}
 	runner := torrentqueue.NewRunner(store, torrentqueue.Adapter{}, torrentqueue.Options{
 		MaxActive: 1,
@@ -454,12 +457,13 @@ func (s *Server) startTorrentRunner(ctx context.Context) bool {
 		Log:       io.Discard,
 	})
 	go func() {
+		defer close(done)
 		if _, err := runner.Run(ctx); err != nil && ctx.Err() == nil {
 			s.cfg.Logger.Warn("torrent runner stopped", "err", err)
 		}
 	}()
 	s.torrentRunnerOwned = true
-	return true
+	return done
 }
 
 func normalizeSelection(raw []string) []string {

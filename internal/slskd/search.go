@@ -183,6 +183,7 @@ func (sc *SearchCoordinator) Search(ctx context.Context, opts SearchOptions) (*S
 		next, err := sc.client.GetSearch(ctx, searchID, true)
 		if err != nil {
 			if ctx.Err() != nil {
+				_ = sc.client.StopSearch(context.WithoutCancel(ctx), searchID)
 				result.Stopped = true
 				break
 			}

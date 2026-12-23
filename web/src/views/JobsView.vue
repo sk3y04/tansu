@@ -388,7 +388,10 @@ function eventLineColor(ev: JobEvent): string {
             :key="j.jobId"
             :class="['jobs-row', { 'pe-row-selected': selected?.jobId === j.jobId }]"
             data-testid="job-row"
+            tabindex="0"
             @click="selectJob(j)"
+            @keydown.enter.self="selectJob(j)"
+            @keydown.space.prevent.self="selectJob(j)"
           >
             <td class="jobs-cell-source pe-truncate">
               {{ jobPrimaryName(j) }}
@@ -431,6 +434,7 @@ function eventLineColor(ev: JobEvent): string {
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <div class="jobs-row-actions">
                 <button

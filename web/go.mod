@@ -5,7 +5,7 @@
 // directives, so this is invisible downstream. See docs/adr/web-ui.md.
 module github.com/sk3y04/provenance-engine/web
 
-go 1.27.2
+go 1.27.5
 
 replace github.com/sk3y04/provenance-engine => ..
 

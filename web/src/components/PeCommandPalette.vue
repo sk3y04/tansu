@@ -148,10 +148,12 @@ function onKeyDown(e: KeyboardEvent): void {
     aria-modal="true"
     aria-label="Command palette"
     @click="close"
+    @keydown.esc="close"
   >
     <div
       class="pe-cmd-panel"
       @click.stop
+      @keydown.stop
     >
       <div class="pe-cmd-search">
         <PeIcon

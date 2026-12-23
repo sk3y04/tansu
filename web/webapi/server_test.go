@@ -341,8 +341,11 @@ func TestSPAFallbackRouting(t *testing.T) {
 func TestListenAddrFailsClosed(t *testing.T) {
 	s := newTestServer(t, false)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() { _ = s.ListenAndServe(ctx, "127.0.0.1:18791") }()
+	firstDone := make(chan struct{})
+	go func() {
+		defer close(firstDone)
+		_ = s.ListenAndServe(ctx, "127.0.0.1:18791")
+	}()
 	// Give the listener a moment, then take the same port under a second
 	// server: it must fail, not wander.
 	time.Sleep(100 * time.Millisecond)
@@ -358,6 +361,7 @@ func TestListenAddrFailsClosed(t *testing.T) {
 		t.Fatal("second bind did not return")
 	}
 	cancel()
+	<-firstDone
 }
 
 type sseFrame struct {

@@ -258,7 +258,10 @@ async function clearAll(): Promise<void> {
             v-for="r in filtered"
             :key="r.id"
             :class="['hist-row', { 'pe-row-selected': selected?.id === r.id }]"
+            tabindex="0"
             @click="selectedId = r.id"
+            @keydown.enter.self="selectedId = r.id"
+            @keydown.space.prevent.self="selectedId = r.id"
           >
             <td class="pe-mono hist-muted pe-truncate">
               {{ r.id }}
@@ -293,6 +296,7 @@ async function clearAll(): Promise<void> {
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <button
                 type="button"

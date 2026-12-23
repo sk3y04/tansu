@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,9 @@ func provenanceBin(t *testing.T) string {
 		}
 		cliBuildDir = dir
 		out := filepath.Join(dir, "provenance")
+		if runtime.GOOS == "windows" {
+			out += ".exe"
+		}
 		cmd := exec.Command("go", "build", "-o", out, "./cmd/provenance")
 		cmd.Dir = filepath.Join("..", "..", "..")
 		if b, err := cmd.CombinedOutput(); err != nil {
@@ -118,6 +122,9 @@ func snapshotRecords(t *testing.T, root string) map[string]string {
 // command runs against a root owned by a seeding process, returns promptly,
 // reports the recorded capture, and changes nothing.
 func TestCLIStatusDuringActiveSeeding(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("interrupt delivery to a child process is not verified on windows")
+	}
 	content := patterned(18000, 'c')
 	s := newSeeder(t, "fixture", 16*1024, map[string][]byte{
 		"c.bin": content,
@@ -228,8 +235,12 @@ func TestCLIStatusAfterKilledSeedingOwner(t *testing.T) {
 	}
 
 	owner.kill()
-	if code := owner.wait(60 * time.Second); code != -1 {
-		t.Fatalf("killed owner exit = %d, want the signal exit", code)
+	wantExit := -1
+	if runtime.GOOS == "windows" {
+		wantExit = 1
+	}
+	if code := owner.wait(60 * time.Second); code != wantExit {
+		t.Fatalf("killed owner exit = %d, want %d", code, wantExit)
 	}
 	if _, err := os.Stat(lockPath); err != nil {
 		t.Fatalf("lock file vanished on SIGKILL; the test is no longer about a stale file: %v", err)

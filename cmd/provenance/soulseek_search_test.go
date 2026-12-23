@@ -134,6 +134,10 @@ func TestSoulseekJobsWithoutMountFails(t *testing.T) {
 func fakeSlskdServer(t *testing.T, mount string) *httptest.Server {
 	t.Helper()
 	const payload = "flac-bytes"
+	root, err := filepath.Abs(mount)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/api/v0/searches"):
@@ -148,12 +152,22 @@ func fakeSlskdServer(t *testing.T, mount string) *httptest.Server {
 				} `json:"options"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
-			dest := filepath.Join(mount, filepath.FromSlash(req.Options.Destination), "track.flac")
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			destRel := filepath.FromSlash(req.Options.Destination)
+			if !filepath.IsLocal(destRel) {
+				http.Error(w, "invalid destination", http.StatusBadRequest)
+				return
+			}
+			dest := filepath.Join(root, destRel, "track.flac")
+			absDest, aerr := filepath.Abs(dest)
+			if aerr != nil || !strings.HasPrefix(absDest, root+string(filepath.Separator)) {
+				http.Error(w, "invalid destination", http.StatusBadRequest)
+				return
+			}
+			if err := os.MkdirAll(filepath.Dir(absDest), 0o755); err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			if err := os.WriteFile(dest, []byte(payload), 0o644); err != nil {
+			if err := os.WriteFile(absDest, []byte(payload), 0o644); err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}

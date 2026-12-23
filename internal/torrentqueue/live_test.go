@@ -2,6 +2,7 @@ package torrentqueue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
@@ -232,18 +233,26 @@ func TestLiveSlowReaderCannotBlockShutdown(t *testing.T) {
 		defer close(runnerDone)
 		_, _ = NewRunner(store, realAdapter(), Options{MaxActive: 1, MaxSeeds: 1, PollInterval: 20 * time.Millisecond, Log: os.Stderr}).Run(ctx)
 	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-runnerDone:
+		case <-time.After(20 * time.Second):
+		}
+	})
 	waitSeedPhase(t, store, entry.ID, SeedServing, 90*time.Second)
 
 	raw, rerr := os.ReadFile(filepath.Join(store.Root(), ".provenance", "torrent", "queue", "live.json"))
 	if rerr != nil {
 		t.Fatalf("read index: %v", rerr)
 	}
-	sock := ""
-	for _, field := range strings.Split(string(raw), `"`) {
-		if strings.HasPrefix(field, "/") && strings.HasSuffix(field, "q.sock") {
-			sock = field
-		}
+	var index struct {
+		Socket string `json:"socket"`
 	}
+	if jerr := json.Unmarshal(raw, &index); jerr != nil {
+		t.Fatalf("parse index: %v: %s", jerr, raw)
+	}
+	sock := index.Socket
 	if sock == "" {
 		t.Fatalf("no socket in index: %s", raw)
 	}

@@ -1,4 +1,4 @@
-go 1.27.2
+go 1.27.5
 
 // The workspace exists so the external-consumer module under engine/externaltest
 // compiles against the working-tree facade (including unreleased changes) without

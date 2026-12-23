@@ -18,8 +18,12 @@ func TestAcquireReleaseAndSidecarStability(t *testing.T) {
 		t.Fatalf("Release: %v", err)
 	}
 	// The sidecar must remain: deleting it would race with other lockers.
-	if _, err := Acquire(context.Background(), path); err != nil {
+	l2, err := Acquire(context.Background(), path)
+	if err != nil {
 		t.Fatalf("re-Acquire: %v", err)
+	}
+	if err := l2.Release(); err != nil {
+		t.Fatalf("release re-Acquire: %v", err)
 	}
 }
 

@@ -7,8 +7,10 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -285,16 +287,23 @@ func (s *Server) Router() http.Handler { return s.router }
 // ListenAndServe binds and serves. Port conflict fails closed: the error is
 // returned, never silently rebound to another interface.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
-	// Own the torrent queue run loop for the server's lifetime when no external
-	// runner holds the lock; view-only otherwise.
-	s.startTorrentRunner(ctx)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	runCtx, cancelRun := context.WithCancel(ctx)
+	runnerDone := s.startTorrentRunner(runCtx)
+	defer func() {
+		cancelRun()
+		<-runnerDone
+	}()
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           s.router,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
+	go func() { errCh <- srv.Serve(ln) }()
 	select {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -437,6 +446,12 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/")
 	if path == "" {
+		path = "index.html"
+	}
+	// Canonicalize before opening so a crafted path can never escape Dist; any
+	// path that is not a valid FS path falls back to the SPA shell.
+	path = strings.TrimPrefix(pathpkg.Clean("/"+path), "/")
+	if !fs.ValidPath(path) || strings.ContainsRune(path, '\\') {
 		path = "index.html"
 	}
 	// Real files are served as-is; anything else falls back to index.html so

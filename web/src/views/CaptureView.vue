@@ -680,7 +680,10 @@ function formatJobSource(urls: string[]): string {
               v-for="item in resolved.items"
               :key="item.id"
               :class="['cap-row', { 'cap-row--unselected': !item.selected }]"
+              tabindex="0"
               @click="toggleResolvedItem(item.id)"
+              @keydown.enter.self="toggleResolvedItem(item.id)"
+              @keydown.space.prevent.self="toggleResolvedItem(item.id)"
             >
               <td>
                 <input
@@ -732,6 +735,7 @@ function formatJobSource(urls: string[]): string {
             type="file"
             accept=".torrent"
             class="pe-sr-only"
+            aria-label="Choose .torrent file"
             @change="handleTorrentPick"
           >
           <button
@@ -784,7 +788,10 @@ function formatJobSource(urls: string[]): string {
               v-for="j in jobs"
               :key="j.jobId"
               class="cap-row"
+              tabindex="0"
               @click="openJobInJobsView(j.jobId)"
+              @keydown.enter.self="openJobInJobsView(j.jobId)"
+              @keydown.space.prevent.self="openJobInJobsView(j.jobId)"
             >
               <td class="pe-mono cap-cell-muted pe-truncate">
                 {{ j.jobId }}

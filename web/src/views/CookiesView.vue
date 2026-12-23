@@ -472,7 +472,10 @@ async function clearJar(): Promise<void> {
             v-for="d in jar.domains"
             :key="d.domain"
             :class="['ck-row', { 'pe-row-selected': selectedDomain?.domain === d.domain }]"
+            tabindex="0"
             @click="selectedDomainName = d.domain"
+            @keydown.enter.self="selectedDomainName = d.domain"
+            @keydown.space.prevent.self="selectedDomainName = d.domain"
           >
             <td
               class="pe-mono"
@@ -498,6 +501,7 @@ async function clearJar(): Promise<void> {
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <button
                 type="button"

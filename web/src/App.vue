@@ -136,6 +136,7 @@ onBeforeUnmount(() => {
         v-if="sidebarOpen"
         class="pe-sidebar-scrim"
         @click="sidebarOpen = false"
+        @keydown.esc="sidebarOpen = false"
       />
 
       <!-- Fixed 208px Left Sidebar -->

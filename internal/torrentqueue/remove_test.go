@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -222,6 +223,9 @@ func TestQueueRemoveStaleRecordWithoutOwner(t *testing.T) {
 }
 
 func TestQueueRemovePartialCleanupRetry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permissions do not make a file undeletable on Windows")
+	}
 	store, err := OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("open store: %v", err)

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -252,10 +253,34 @@ func statusRoot(stagingDir string) (string, error) {
 	// Resolve symlinks so a reader that reaches the root through a link reports
 	// the same root as everyone else. This is a reporting detail only: status
 	// takes no lock, so lock identity is not involved.
+	if runtime.GOOS == "windows" {
+		return resolveWindowsLink(abs), nil
+	}
 	if resolved, rerr := filepath.EvalSymlinks(abs); rerr == nil {
 		abs = resolved
 	}
 	return abs, nil
+}
+
+// resolveWindowsLink follows a symlinked root without filepath.EvalSymlinks:
+// Windows EvalSymlinks normalizes every component through FindFirstFile, which
+// is expensive and can stall under concurrent renames in the staging tree.
+func resolveWindowsLink(path string) string {
+	for range 255 {
+		fi, err := os.Lstat(path)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return path
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return path
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = filepath.Clean(target)
+	}
+	return path
 }
 
 func statusFromPath(root, path string) (JobStatus, error) {

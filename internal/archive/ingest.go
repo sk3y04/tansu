@@ -394,7 +394,11 @@ func resolveCaptureDir(opts IngestOptions, cm *manifest.CaptureManifest) (string
 // refuses anything that would leave it. The check is per path component, so a
 // legitimate name such as "..notes/track.mp3" is not mistaken for an escape.
 func resolveItemPath(outputDir, downloadedPath string) (string, error) {
-	if filepath.IsAbs(downloadedPath) {
+	// Windows reports "/etc/passwd" as rooted but not absolute; reject any
+	// leading separator and volume name explicitly so the check holds on every
+	// platform a manifest might be opened on.
+	if filepath.IsAbs(downloadedPath) || filepath.VolumeName(downloadedPath) != "" ||
+		strings.HasPrefix(downloadedPath, "/") || strings.HasPrefix(downloadedPath, `\`) {
 		return "", fmt.Errorf("manifest path %q is absolute", downloadedPath)
 	}
 	if strings.ContainsRune(downloadedPath, 0) {

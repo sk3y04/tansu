@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,7 @@ func TestSettingsRoundTripAndPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The file holds a live API key; it must never be group- or world-readable.
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("settings file mode = %o, want 600", fi.Mode().Perm())
 	}
 	back, err := LoadSettings(path)

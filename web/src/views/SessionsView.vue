@@ -299,7 +299,10 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
             v-for="s in filtered"
             :key="s.name"
             :class="['ses-row', { 'pe-row-selected': selected?.name === s.name }]"
+            tabindex="0"
             @click="selectedName = s.name"
+            @keydown.enter.self="selectedName = s.name"
+            @keydown.space.prevent.self="selectedName = s.name"
           >
             <td class="pe-mono ses-cell-name pe-truncate">
               {{ s.name }}
@@ -335,6 +338,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <div class="ses-actions">
                 <button

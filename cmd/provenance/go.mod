@@ -4,7 +4,7 @@
 // step with the root module tag. See docs/adr/web-ui.md.
 module github.com/sk3y04/provenance-engine/cmd/provenance
 
-go 1.27.2
+go 1.27.5
 
 require (
 	github.com/anacrolix/torrent v1.66.2

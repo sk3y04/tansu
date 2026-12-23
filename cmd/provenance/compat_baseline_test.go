@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,9 @@ func TestMain(m *testing.M) {
 		panic("create compat build dir: " + err.Error())
 	}
 	bin := filepath.Join(dir, "provenance")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	build := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/provenance")
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
@@ -49,7 +53,11 @@ func runCLI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	home := t.TempDir()
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
+		"USERPROFILE="+home,
 		"XDG_CACHE_HOME="+filepath.Join(home, "cache"),
+		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
+		"LOCALAPPDATA="+filepath.Join(home, "local"),
+		"APPDATA="+filepath.Join(home, "roaming"),
 		"PROVENANCE_HISTORY_FILE="+filepath.Join(home, "history.json"),
 		"PROVENANCE_SESSION_DIR="+filepath.Join(home, "sessions"),
 		"PROVENANCE_COLLECTION_FILE="+filepath.Join(home, "collection.json"),

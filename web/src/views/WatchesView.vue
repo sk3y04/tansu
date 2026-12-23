@@ -309,7 +309,10 @@ async function deleteWatch(name: string): Promise<void> {
             v-for="w in watches"
             :key="w.name"
             :class="['w-row', { 'pe-row-selected': selected?.name === w.name }]"
+            tabindex="0"
             @click="selectedName = w.name"
+            @keydown.enter.self="selectedName = w.name"
+            @keydown.space.prevent.self="selectedName = w.name"
           >
             <td class="w-cell-name">
               {{ w.name }}
@@ -338,6 +341,7 @@ async function deleteWatch(name: string): Promise<void> {
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <div class="w-actions">
                 <button

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -83,9 +84,11 @@ func resolveCache(name string) string {
 		return ""
 	}
 	dir := filepath.Join(base, cacheDir)
-	plain := filepath.Join(dir, name)
-	if info, err := os.Stat(plain); err == nil && !info.IsDir() {
-		return plain
+	for _, candidate := range cachePlainNames(name) {
+		plain := filepath.Join(dir, candidate)
+		if info, err := os.Stat(plain); err == nil && !info.IsDir() {
+			return plain
+		}
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -96,8 +99,8 @@ func resolveCache(name string) string {
 		if e.IsDir() {
 			continue
 		}
-		suffix, ok := strings.CutPrefix(e.Name(), name+"-")
-		if !ok || suffix == "" {
+		suffix, ok := cacheVersionSuffix(e.Name(), name)
+		if !ok {
 			continue
 		}
 		if best == "" || versionLess(bestSuffix, suffix) {
@@ -108,6 +111,27 @@ func resolveCache(name string) string {
 		return ""
 	}
 	return filepath.Join(dir, best)
+}
+
+func cachePlainNames(name string) []string {
+	if runtime.GOOS == "windows" {
+		return []string{name + ".exe", name}
+	}
+	return []string{name}
+}
+
+func cacheVersionSuffix(filename, name string) (string, bool) {
+	suffix, ok := strings.CutPrefix(filename, name+"-")
+	if !ok || suffix == "" {
+		return "", false
+	}
+	if runtime.GOOS == "windows" {
+		suffix = strings.TrimSuffix(suffix, ".exe")
+	}
+	if suffix == "" {
+		return "", false
+	}
+	return suffix, true
 }
 
 // versionLess reports whether version a sorts before b. Dotted numeric parts

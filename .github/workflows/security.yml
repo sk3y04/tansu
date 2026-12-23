@@ -36,16 +36,14 @@ jobs:
       - name: Download Go modules
         run: go mod download
 
-      # The official Go vulnerability scanner, pinned like every other tool in
-      # CI. It reports reachability, unlike a manifest-only scan.
-      - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-
+      # The official Go vulnerability scanner is pinned through the root
+      # module's tool directive (go.mod/go.sum). It reports reachability,
+      # unlike a manifest-only scan.
       - name: Run govulncheck
         shell: bash
         run: |
           set -o pipefail
-          govulncheck ./... 2>&1 | tee vuln.log
+          go tool govulncheck ./... 2>&1 | tee vuln.log
           echo "govulncheck exit code: ${PIPESTATUS[0]}"
 
       # The job log needs admin access to read back; annotations do not.

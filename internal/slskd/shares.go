@@ -575,7 +575,9 @@ func auditShareRoot(root string) (AuditResult, error) {
 }
 
 func isCrossDevice(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "invalid cross-device link")
+	// Linux renders EXDEV as "invalid cross-device link"; macOS renders it as
+	// "cross-device link".
+	return err != nil && strings.Contains(err.Error(), "cross-device link")
 }
 
 func inside(root, candidate string) bool {

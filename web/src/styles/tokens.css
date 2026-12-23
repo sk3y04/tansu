@@ -934,8 +934,8 @@ select.pe-input {
 }
 
 .pe-banner--err {
-  border-left-color: var(--err);
   border-color: var(--err-border);
+  border-left-color: var(--err);
   color: var(--err);
 }
 

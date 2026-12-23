@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -718,7 +719,12 @@ configured.`,
 			}
 			fmt.Printf("webhook receiver listening on %s\n", flagSlskdAddr)
 			fmt.Println("paste this into slskd.yml (substitute the secret from your settings file):")
-			fmt.Print(slskd.WebhookConfigSnippet("http://<provenance-host>"+flagSlskdAddr+"/api/integrations/slskd/webhook", "<webhook-secret>"))
+			endpoint := url.URL{
+				Scheme: "http",
+				Host:   "<provenance-host>" + flagSlskdAddr,
+				Path:   "/api/integrations/slskd/webhook",
+			}
+			fmt.Print(slskd.WebhookConfigSnippet(endpoint.String(), "<webhook-secret>"))
 			errCh := make(chan error, 1)
 			go func() { errCh <- srv.ListenAndServe() }()
 			select {

@@ -353,8 +353,11 @@ onBeforeUnmount(() => {
             v-else
             :key="e.id"
             :class="['enc-source-item', { 'enc-source-item--selected': selectedFile?.id === e.id }]"
+            tabindex="0"
             @click="selectedFile = e"
             @dblclick="e.isDir ? enterDir(e) : undefined"
+            @keydown.enter.self="selectedFile = e"
+            @keydown.space.prevent.self="selectedFile = e"
           >
             <div class="enc-source-row">
               <span class="enc-source-name">

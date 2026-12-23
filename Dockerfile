@@ -12,11 +12,11 @@
 # paths need it.
 
 # Stage 1 - build the SPA. npm ci runs against the committed lockfile so the
-# dependency layer stays cached and reproducible.
+# dependency layer stays cached and reproducible, without lifecycle scripts.
 FROM node:22-alpine AS webbuild
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY web/ ./
 RUN npm run build
 
@@ -41,8 +41,13 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # Stage 3 - runtime. Unprivileged (loopback + 8791, no privileged ports);
 # downloads land in the /data volume.
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates ffmpeg tzdata
+RUN apk add --no-cache ca-certificates ffmpeg tzdata && \
+    addgroup -S -g 10001 provenance && \
+    adduser -S -D -H -u 10001 -h /home/provenance -s /sbin/nologin -G provenance provenance && \
+    mkdir -p /data && \
+    chown provenance:provenance /data
 COPY --from=build /out/provenance /usr/local/bin/provenance
+USER provenance
 WORKDIR /data
 VOLUME /data
 EXPOSE 8791

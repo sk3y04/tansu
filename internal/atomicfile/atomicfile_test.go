@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -23,7 +24,7 @@ func TestWriteFileContentPermAndNoTempLeftover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("perm = %o, want 600", fi.Mode().Perm())
 	}
 	entries, err := os.ReadDir(filepath.Dir(path))
@@ -40,6 +41,9 @@ func TestWriteFileContentPermAndNoTempLeftover(t *testing.T) {
 // shared temp path (the old store pattern) lets one writer rename another
 // writer's half-written temp file; unique temp paths make that impossible.
 func TestWriteFileConcurrentWritersNeverCorrupt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses rename while a reader holds the target open")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "store.json")
 	if err := WriteFile(path, []byte(`{"writer":-1,"seq":-1}`), 0o600); err != nil {

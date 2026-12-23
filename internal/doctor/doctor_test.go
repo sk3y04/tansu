@@ -3,18 +3,66 @@ package doctor
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-func fakeTool(t *testing.T, pathDir, name string) {
+var (
+	fakeExeMu    sync.Mutex
+	fakeExeCache = map[string][]byte{}
+)
+
+func windowsFakeExe(t *testing.T, source string) []byte {
 	t.Helper()
-	p := filepath.Join(pathDir, name)
-	if err := os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	fakeExeMu.Lock()
+	defer fakeExeMu.Unlock()
+	if b, ok := fakeExeCache[source]; ok {
+		return b
+	}
+	dir, err := os.MkdirTemp("", "prov-faketool-")
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	src := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(src, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "fake.exe")
+	if b, err := exec.Command("go", "build", "-o", out, src).CombinedOutput(); err != nil {
+		t.Fatalf("build fake tool: %v\n%s", err, b)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeExeCache[source] = b
+	return b
+}
+
+func fakeToolProgram(t *testing.T, pathDir, name, shellBody, goSource string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		p := filepath.Join(pathDir, name+".exe")
+		if err := os.WriteFile(p, windowsFakeExe(t, goSource), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	p := filepath.Join(pathDir, name)
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+shellBody), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fakeTool(t *testing.T, pathDir, name string) {
+	t.Helper()
+	fakeToolProgram(t, pathDir, name, "exit 0\n", "package main\nfunc main() {}\n")
 }
 
 // hermeticHome points HOME and XDG_CACHE_HOME at an empty temp dir so the
@@ -24,6 +72,7 @@ func hermeticHome(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("LOCALAPPDATA", home)
 	t.Setenv("PROVENANCE_DATABASE_URL", "")
 	return home
 }
@@ -162,15 +211,20 @@ func TestRenderListsChecksAndResult(t *testing.T) {
 func TestRunReportsToolVersionsWithoutLeakingSecrets(t *testing.T) {
 	hermeticHome(t)
 	p := toolPath(t)
-	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = \"--version\" ]; then\n" +
+	shellBody := "if [ \"$1\" = \"--version\" ]; then\n" +
 		"  echo \"yt-dlp 2026.01.01 token=SECRET https://cdn.example/x?token=SECRET\"\n" +
 		"  exit 0\n" +
 		"fi\n" +
 		"exit 0\n"
-	if err := os.WriteFile(filepath.Join(p, "yt-dlp"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	goSource := `package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("yt-dlp 2026.01.01 token=SECRET https://cdn.example/x?token=SECRET")
+}
+`
+	fakeToolProgram(t, p, "yt-dlp", shellBody, goSource)
 
 	rep := Run(context.Background(), Options{PingTimeout: time.Second, ToolVersionTimeout: 500 * time.Millisecond})
 	c, ok := findCheck(rep, "yt-dlp")
@@ -206,10 +260,14 @@ func TestRunInvalidDSNDoesNotLeakPassword(t *testing.T) {
 func TestToolVersionTimeoutIsBounded(t *testing.T) {
 	hermeticHome(t)
 	p := toolPath(t)
-	script := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then sleep 2; fi\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(p, "yt-dlp"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	shellBody := "if [ \"$1\" = \"--version\" ]; then sleep 2; fi\nexit 0\n"
+	goSource := `package main
+
+import "time"
+
+func main() { time.Sleep(2 * time.Second) }
+`
+	fakeToolProgram(t, p, "yt-dlp", shellBody, goSource)
 	start := time.Now()
 	rep := Run(context.Background(), Options{PingTimeout: time.Second, ToolVersionTimeout: 50 * time.Millisecond})
 	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {

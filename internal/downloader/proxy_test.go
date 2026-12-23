@@ -14,14 +14,19 @@ import (
 
 // The forwarding proxy never follows redirects itself, so the client under
 // test owns its redirect policy.
-func newForwardingProxy(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Value) {
+func newForwardingProxy(t *testing.T, targets map[string]string) (*httptest.Server, *atomic.Int32, *atomic.Value) {
 	t.Helper()
 	var hits atomic.Int32
 	var lastURL atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		lastURL.Store(r.URL.String())
-		outReq, err := http.NewRequestWithContext(r.Context(), r.Method, r.URL.String(), r.Body)
+		target, ok := targets[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		outReq, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -59,8 +64,6 @@ func TestUseProxyRejectsInvalidURLs(t *testing.T) {
 }
 
 func TestUseProxyRoutesAndLiftsGuards(t *testing.T) {
-	proxySrv, proxyHits, lastProxyURL := newForwardingProxy(t)
-
 	// The final hop is private and only reachable through a redirect, so the
 	// test proves both routing and the redirect guard lift in one flow.
 	finalBody := "final-payload"
@@ -75,6 +78,10 @@ func TestUseProxyRoutesAndLiftsGuards(t *testing.T) {
 		http.Redirect(w, r, final.URL+"/moved.bin", http.StatusFound)
 	}))
 	defer startSrv.Close()
+	proxySrv, proxyHits, lastProxyURL := newForwardingProxy(t, map[string]string{
+		"/a.bin":     startSrv.URL + "/a.bin",
+		"/moved.bin": final.URL + "/moved.bin",
+	})
 
 	dest := filepath.Join(t.TempDir(), "moved.bin")
 

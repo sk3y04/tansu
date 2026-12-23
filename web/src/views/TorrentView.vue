@@ -400,6 +400,7 @@ onMounted(() => {
         type="file"
         accept=".torrent"
         class="pe-sr-only"
+        aria-label="Choose .torrent file"
         @change="handleFilePick"
       >
       <button
@@ -498,7 +499,10 @@ onMounted(() => {
             v-for="e in queue"
             :key="e.id"
             :class="['tor-row', { 'pe-row-selected': selectedEntry?.id === e.id }]"
+            tabindex="0"
             @click="selectedEntryId = e.id; dockTab = 'details'"
+            @keydown.enter.self="selectedEntryId = e.id; dockTab = 'details'"
+            @keydown.space.prevent.self="selectedEntryId = e.id; dockTab = 'details'"
           >
             <td class="tor-cell-name pe-truncate">
               {{ e.name }}
@@ -530,6 +534,7 @@ onMounted(() => {
             <td
               class="pe-num-col"
               @click.stop
+              @keydown.stop
             >
               <div class="tor-actions">
                 <button
@@ -712,6 +717,7 @@ onMounted(() => {
                   class="pe-input pe-input-sm"
                   style="width: 126px"
                   placeholder="collection (torrent)"
+                  aria-label="Vault collection"
                 >
               </div>
             </div>
@@ -734,13 +740,17 @@ onMounted(() => {
                   v-for="f in inspected.files"
                   :key="f.path"
                   :class="['tor-row', { 'tor-file-skip': !chosenPaths.has(f.path) }]"
+                  tabindex="0"
                   @click="toggleFile(f.path)"
+                  @keydown.enter.self="toggleFile(f.path)"
+                  @keydown.space.prevent.self="toggleFile(f.path)"
                 >
                   <td>
                     <input
                       type="checkbox"
                       class="pe-checkbox"
                       :checked="chosenPaths.has(f.path)"
+                      :aria-label="`Select ${f.path}`"
                       @click.stop
                       @change="toggleFile(f.path)"
                     >

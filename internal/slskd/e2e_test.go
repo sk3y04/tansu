@@ -65,13 +65,28 @@ func (f *fakePeer) handler() http.Handler {
 
 			// Simulate slskd writing the completed file into the pinned
 			// destination on the shared volume.
-			dir := filepath.Join(f.mount, filepath.FromSlash(dest), "music", "Album")
-			if err := os.MkdirAll(dir, 0o755); err != nil {
+			root, aerr := filepath.Abs(f.mount)
+			if aerr != nil {
+				http.Error(w, aerr.Error(), http.StatusInternalServerError)
+				return
+			}
+			destRel := filepath.FromSlash(dest)
+			if !filepath.IsLocal(destRel) {
+				http.Error(w, "invalid destination", http.StatusBadRequest)
+				return
+			}
+			dir := filepath.Join(root, destRel, "music", "Album")
+			absDir, aerr := filepath.Abs(dir)
+			if aerr != nil || !strings.HasPrefix(absDir, root+string(filepath.Separator)) {
+				http.Error(w, "invalid destination", http.StatusBadRequest)
+				return
+			}
+			if err := os.MkdirAll(absDir, 0o755); err != nil {
 				t := err.Error()
 				http.Error(w, t, http.StatusInternalServerError)
 				return
 			}
-			if err := os.WriteFile(filepath.Join(dir, "track.flac"), f.payload, 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(absDir, "track.flac"), f.payload, 0o644); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}

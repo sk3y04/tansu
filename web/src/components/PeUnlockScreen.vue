@@ -187,15 +187,16 @@ async function submit(): Promise<void> {
 }
 
 .pe-unlock-panel {
-  width: min(410px, 100%);
+  width: min(440px, 100%);
   background: var(--bg-canvas);
   border: 1px solid var(--hairline);
-  border-radius: 0;
+  border-radius: 6px;
+  overflow: hidden;
 }
 
 .pe-unlock-head {
-  height: 42px;
-  padding: 0 14px;
+  height: 50px;
+  padding: 0 18px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--hairline);
   display: flex;
@@ -206,30 +207,30 @@ async function submit(): Promise<void> {
 .pe-unlock-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
 }
 
 .pe-unlock-brand-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pe-unlock-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-1);
 }
 
 .pe-unlock-ver {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
 .pe-unlock-body {
-  padding: 16px 14px;
+  padding: 20px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .pe-token-wrap {
@@ -265,11 +266,11 @@ async function submit(): Promise<void> {
 
 .pe-unlock-err {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--err);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .pe-unlock-actions {
@@ -279,11 +280,11 @@ async function submit(): Promise<void> {
 
 .pe-unlock-hint {
   margin: 0;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--hairline);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-3);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .pe-unlock-status {
@@ -291,24 +292,24 @@ async function submit(): Promise<void> {
   flex-shrink: 0;
   background: var(--bg-chrome);
   border-top: 1px solid var(--hairline);
-  padding: 0 12px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-2);
 }
 
 .pe-unlock-conn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .pe-unlock-theme {
-  height: 20px;
-  font-size: 12px;
-  padding: 0 5px;
-  gap: 5px;
+  height: 24px;
+  font-size: 12.5px;
+  padding: 0 7px;
+  gap: 6px;
 }
 </style>

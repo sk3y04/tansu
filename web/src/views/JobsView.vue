@@ -15,6 +15,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
 import { jobEventsToLogLines } from "../composables/useLogFormat";
@@ -289,7 +290,7 @@ async function submitCookieConsent(): Promise<void> {
           @click="statusFilter = 'all'"
         >
           <span>All</span>
-          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.all }}</span>
+          <span class="pe-count-tag">{{ statusCounts.all }}</span>
         </button>
         <button
           type="button"
@@ -297,7 +298,7 @@ async function submitCookieConsent(): Promise<void> {
           @click="statusFilter = 'active'"
         >
           <span>Active</span>
-          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.active }}</span>
+          <span :class="['pe-count-tag', { 'jobs-cnt--accent': statusCounts.active > 0 }]">{{ statusCounts.active }}</span>
         </button>
         <button
           type="button"
@@ -305,7 +306,7 @@ async function submitCookieConsent(): Promise<void> {
           @click="statusFilter = 'failed'"
         >
           <span>Failed</span>
-          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.failed }}</span>
+          <span :class="['pe-count-tag', { 'jobs-cnt--err': statusCounts.failed > 0 }]">{{ statusCounts.failed }}</span>
         </button>
         <button
           type="button"
@@ -313,7 +314,7 @@ async function submitCookieConsent(): Promise<void> {
           @click="statusFilter = 'completed'"
         >
           <span>Completed</span>
-          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.completed }}</span>
+          <span :class="['pe-count-tag', { 'jobs-cnt--ok': statusCounts.completed > 0 }]">{{ statusCounts.completed }}</span>
         </button>
       </div>
 
@@ -395,33 +396,33 @@ async function submitCookieConsent(): Promise<void> {
         <thead>
           <tr>
             <th>Source</th>
-            <th style="width: 148px">
+            <th style="width: 118px">
               Session
             </th>
-            <th style="width: 92px">
+            <th style="width: 72px">
               Stage
             </th>
-            <th style="width: 152px">
+            <th style="width: 108px">
               Progress
             </th>
             <th
               class="pe-num-col"
-              style="width: 72px"
+              style="width: 58px"
             >
               Items
             </th>
             <th
               class="pe-num-col"
-              style="width: 92px"
+              style="width: 74px"
             >
               Written
             </th>
-            <th style="width: 108px">
+            <th style="width: 92px">
               Status
             </th>
             <th
               class="pe-num-col"
-              style="width: 156px"
+              style="width: 118px"
             >
               Actions
             </th>
@@ -466,10 +467,7 @@ async function submitCookieConsent(): Promise<void> {
               {{ formatBytes(bytesForJob(j)) }}
             </td>
             <td>
-              <span
-                class="pe-status-inline"
-                :style="{ color: jobStatusColor(j) }"
-              >
+              <span :class="j.cookieConsent?.required ? 'pe-tag pe-tag--warn' : statusTagClass(j.status)">
                 <span
                   class="pe-status-sq"
                   :style="{ background: jobStatusColor(j) }"
@@ -540,7 +538,7 @@ async function submitCookieConsent(): Promise<void> {
     <PeDock
       v-if="selected"
       storage-key="pe.dock.jobs"
-      :default-height="260"
+      :default-height="340"
       testid="job-dock"
     >
       <template #tabs>
@@ -809,10 +807,7 @@ async function submitCookieConsent(): Promise<void> {
           <span class="pe-kv-v pe-mono">{{ selected.session || "—" }}</span>
           <span class="pe-kv-k">Status</span>
           <span class="pe-kv-v">
-            <span
-              class="pe-status-inline"
-              :style="{ color: jobStatusColor(selected) }"
-            >
+            <span :class="selected.cookieConsent?.required ? 'pe-tag pe-tag--warn' : statusTagClass(selected.status)">
               <span
                 class="pe-status-sq"
                 :style="{ background: jobStatusColor(selected) }"
@@ -834,6 +829,42 @@ async function submitCookieConsent(): Promise<void> {
           <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
           <span class="pe-kv-k">Finished</span>
           <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.finishedAt) }}</span>
+        </div>
+
+        <div
+          v-if="
+            selected.status === 'running' ||
+              selected.status === 'queued' ||
+              ((selected.status === 'failed' || selected.status === 'cancelled') && selected.session)
+          "
+          class="jobs-insp-actions"
+        >
+          <button
+            v-if="selected.status === 'running' || selected.status === 'queued'"
+            type="button"
+            class="pe-btn-destructive pe-btn-sm"
+            :disabled="actingJobId === selected.jobId"
+            @click="cancelJob(selected)"
+          >
+            <PeIcon
+              name="ban"
+              :size="13"
+            />
+            <span>Cancel job</span>
+          </button>
+          <button
+            v-if="(selected.status === 'failed' || selected.status === 'cancelled') && selected.session"
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            :disabled="actingJobId === selected.jobId"
+            @click="retrySessionFailed(selected)"
+          >
+            <PeIcon
+              name="retry"
+              :size="13"
+            />
+            <span>Retry failed</span>
+          </button>
         </div>
 
         <div class="pe-form-stack">
@@ -967,23 +998,48 @@ async function submitCookieConsent(): Promise<void> {
 }
 
 .jobs-subbar {
-  padding: 8px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
 
 .jobs-filter-wrap {
-  width: 220px;
+  width: 260px;
 }
 
 .jobs-seg-cnt {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-3);
+}
+
+.jobs-cnt--accent {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.jobs-cnt--err {
+  background: var(--err-soft);
+  border-color: var(--err-border);
+  color: var(--err);
+}
+
+.jobs-cnt--ok {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: var(--ok);
+}
+
+.jobs-insp-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
 }
 
 .jobs-refresh-btn {
@@ -991,28 +1047,30 @@ async function submitCookieConsent(): Promise<void> {
 }
 
 .jobs-alert-strip {
-  padding: 6px 16px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--hairline);
-  border-left: 2px solid var(--err);
+  border-left: 3px solid var(--err);
   background: var(--bg-elevated);
   color: var(--err);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
 .jobs-alert-msg {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .jobs-table-pane {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .jobs-row {
@@ -1021,12 +1079,12 @@ async function submitCookieConsent(): Promise<void> {
 
 .jobs-cell-source {
   font-weight: 500;
-  max-width: 320px;
+  max-width: 240px;
 }
 
 .jobs-cell-muted {
   color: var(--text-2);
-  max-width: 160px;
+  max-width: 118px;
 }
 
 .jobs-prog-cell {
@@ -1036,32 +1094,32 @@ async function submitCookieConsent(): Promise<void> {
 }
 
 .jobs-prog-pct {
-  font-size: 12px;
-  width: 36px;
+  font-size: 13px;
+  width: 38px;
   text-align: right;
   color: var(--text-2);
 }
 
 .jobs-row-actions {
   display: inline-flex;
-  gap: 4px;
+  gap: 6px;
   justify-content: flex-end;
 }
 
 .jobs-empty-cell {
-  padding: 18px 12px;
+  padding: 24px 16px;
   color: var(--text-3);
 }
 
 .jobs-sse-state,
 .jobs-dock-id {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
 .jobs-dock-empty-pad {
-  padding: 14px;
-  font-size: 12px;
+  padding: 18px 20px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -1070,7 +1128,7 @@ async function submitCookieConsent(): Promise<void> {
 }
 
 .jobs-manifest-pad {
-  padding: 12px 14px;
+  padding: 16px 20px;
 }
 
 .jobs-manifest-grid {

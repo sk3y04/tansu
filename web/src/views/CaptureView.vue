@@ -17,6 +17,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
 import { jobEventsToLogLines } from "../composables/useLogFormat";
@@ -304,6 +305,11 @@ function jobStatusText(j: JobRecord): string {
 function jobStatusColor(j: JobRecord): string {
   if (j.cookieConsent?.required) return "var(--warn)";
   return statusColorVar(j.status);
+}
+
+function jobStatusTag(j: JobRecord): string {
+  if (j.cookieConsent?.required) return "pe-tag pe-tag--warn";
+  return statusTagClass(j.status);
 }
 
 // URL & extractor detection
@@ -1070,7 +1076,7 @@ function statusToneColor(tone: StatusLine["tone"]): string {
       >
       <button
         type="button"
-        class="pe-btn-ghost pe-btn-sm"
+        class="pe-btn-secondary pe-btn-sm"
         title="Inspect a local .torrent file"
         @click="torrentInputRef?.click()"
       >
@@ -1246,6 +1252,12 @@ function statusToneColor(tone: StatusLine["tone"]): string {
           />
           <span class="pe-mono pe-truncate">{{ downloadFolderLabel }}</span>
         </button>
+
+        <span
+          v-if="extractors.length > 0"
+          class="cap-opt-sep"
+          aria-hidden="true"
+        />
 
         <div
           v-if="extractors.length > 0"
@@ -1689,7 +1701,7 @@ function statusToneColor(tone: StatusLine["tone"]): string {
       <template v-else>
         <div class="cap-section-bar">
           <span>Recent captures</span>
-          <span class="pe-tabular cap-section-count">{{ jobs.length }}</span>
+          <span class="pe-count-tag">{{ jobs.length }}</span>
         </div>
 
         <PeEmpty
@@ -1697,7 +1709,25 @@ function statusToneColor(tone: StatusLine["tone"]): string {
           icon="capture"
           title="Ready to capture"
           hint="Paste any video, profile, playlist, or album URL above to download or archive. Drop a .torrent file anywhere here to inspect it."
-        />
+        >
+          <template
+            v-if="extractors.length > 0"
+            #extra
+          >
+            <div class="cap-sources-grid">
+              <button
+                v-for="ext in extractors"
+                :key="ext.id"
+                type="button"
+                :class="['cap-source-tile', { 'cap-source-tile--active': extractorMode === ext.id }]"
+                @click="selectExtractor(ext.id)"
+              >
+                <span class="cap-source-name">{{ ext.label }}</span>
+                <span class="cap-source-summary">{{ ext.summary }}</span>
+              </button>
+            </div>
+          </template>
+        </PeEmpty>
 
         <table
           v-else
@@ -1770,10 +1800,7 @@ function statusToneColor(tone: StatusLine["tone"]): string {
                 {{ formatBytes(bytesForJob(j)) }}
               </td>
               <td>
-                <span
-                  class="pe-status-inline"
-                  :style="{ color: jobStatusColor(j) }"
-                >
+                <span :class="jobStatusTag(j)">
                   <span
                     class="pe-status-sq"
                     :style="{ background: jobStatusColor(j) }"
@@ -1837,7 +1864,7 @@ function statusToneColor(tone: StatusLine["tone"]): string {
     <PeDock
       v-if="selectedJob && !resolved"
       storage-key="pe.dock.capture"
-      :default-height="230"
+      :default-height="340"
       testid="capture-dock"
     >
       <template #tabs>
@@ -2290,31 +2317,31 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-composer {
-  padding: 12px 16px;
+  padding: 18px 22px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .cap-intake-row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: flex-start;
   flex-wrap: wrap;
 }
 
 .cap-url-input {
-  flex: 1 1 260px;
-  min-width: 200px;
-  height: 32px;
+  flex: 1 1 280px;
+  min-width: 220px;
+  height: 38px;
 }
 
 .cap-textarea {
-  flex: 1 1 260px;
-  min-width: 200px;
+  flex: 1 1 280px;
+  min-width: 220px;
 }
 
 .cap-intake-actions {
@@ -2326,11 +2353,11 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-mode-seg {
-  height: 32px;
+  height: 38px;
 }
 
 .cap-mode-seg .pe-seg-btn {
-  height: 26px;
+  height: 32px;
 }
 
 .cap-options-row {
@@ -2341,7 +2368,14 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-folder-btn {
-  max-width: 240px;
+  max-width: 220px;
+}
+
+.cap-opt-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--hairline);
+  flex-shrink: 0;
 }
 
 .cap-opt-inline {
@@ -2351,26 +2385,26 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-opt-label {
-  font-size: 12px;
-  color: var(--text-3);
+  font-size: 13px;
+  color: var(--text-2);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .cap-opt-select-ext {
-  width: 158px;
+  width: 156px;
 }
 
 .cap-opt-select {
-  width: 132px;
+  width: 136px;
 }
 
 .cap-opt-num {
-  width: 78px;
+  width: 86px;
 }
 
 .cap-opt-check {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-2);
 }
 
@@ -2386,22 +2420,22 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 .cap-adv-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--hairline);
 }
 
 .cap-session-input {
-  width: 156px;
+  width: 170px;
 }
 
 .cap-defaults-meta {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -2417,9 +2451,9 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 .cap-readiness-line {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cap-banner-msg {
@@ -2456,16 +2490,63 @@ function statusToneColor(tone: StatusLine["tone"]): string {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.cap-sources-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  border-top: 1px solid var(--hairline);
+  border-left: 1px solid var(--hairline);
+  width: 100%;
+  text-align: left;
+}
+
+.cap-source-tile {
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  border: none;
+  border-right: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 100ms ease;
+}
+
+.cap-source-tile:hover {
+  background: var(--bg-elevated);
+}
+
+.cap-source-tile--active {
+  background: var(--bg-selected);
+}
+
+.cap-source-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.cap-source-summary {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.4;
 }
 
 .cap-resolved-bar {
-  padding: 8px 16px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-elevated);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .cap-resolved-meta {
@@ -2482,26 +2563,27 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-resolved-sub {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
 }
 
 .cap-resolved-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .cap-section-bar {
-  padding: 7px 16px;
-  font-size: 12px;
-  font-weight: 500;
+  padding: 9px 20px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text-2);
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-elevated);
+  background: var(--bg-surface);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .cap-section-count {
@@ -2546,21 +2628,21 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-prog-pct {
-  font-size: 12px;
-  width: 34px;
+  font-size: 13px;
+  width: 38px;
   text-align: right;
   color: var(--text-2);
 }
 
 .cap-row-actions {
   display: inline-flex;
-  gap: 4px;
+  gap: 6px;
   justify-content: flex-end;
 }
 
 .cap-sse-state,
 .cap-dock-id {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
@@ -2569,13 +2651,13 @@ function statusToneColor(tone: StatusLine["tone"]): string {
 }
 
 .cap-dock-empty {
-  padding: 14px;
-  font-size: 12px;
+  padding: 18px 20px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
 .cap-dock-pad {
-  padding: 12px 14px;
+  padding: 16px 20px;
 }
 
 .cap-details-grid {

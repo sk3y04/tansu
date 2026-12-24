@@ -307,10 +307,14 @@ func (s *Service) finishBackup() {
 }
 
 // ensureDataDirs is a small helper for operations that lazily materialise
-// state directories.
+// state directories. Existing directories are skipped so read-only mounts
+// (such as a host filesystem root) do not trigger spurious warnings.
 func ensureDataDirs(dirs ...string) error {
 	for _, dir := range dirs {
 		if dir == "" {
+			continue
+		}
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			continue
 		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {

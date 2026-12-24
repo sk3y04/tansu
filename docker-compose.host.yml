@@ -1,0 +1,23 @@
+# Host directory overlay for browsing and encoding host folders from the web UI
+# (Capture, Library, and Encode).
+#
+# By default this mounts the host filesystem (/) at /host so every directory
+# readable by PUID/PGID appears under the "Host" root. Set TANSU_HOST_FS_DIR in
+# .env to scope it to a specific subtree (for example /home/you or /mnt).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.host.yml up -d --build
+#
+# Or set in .env so plain `docker compose up -d --build` applies them:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml:docker-compose.host.yml
+#
+# Permissions: set PUID and PGID in .env to your host user (`id -u` / `id -g`)
+# before building so Tansu can write encoded outputs and downloads into host
+# directories.
+
+services:
+  tansu:
+    volumes:
+      - ${TANSU_HOST_FS_DIR:-/}:/host
+    environment:
+      TANSU_HOST_FS: "true"
+      TANSU_HOST_FS_ROOT: /host

@@ -110,9 +110,9 @@ const libraryTab = ref<LibraryTab>("downloads");
 const settingsTab = ref<SettingsTab>("general");
 
 const theme = ref<ThemeMode>(readStored(THEME_KEY, ["graphite", "light"] as const, "graphite"));
-const density = ref<DensityMode>(readStored(DENSITY_KEY, ["compact", "comfortable"] as const, "compact"));
+const density = ref<DensityMode>(readStored(DENSITY_KEY, ["compact", "comfortable"] as const, "comfortable"));
 const inspectorOpen = ref<boolean>(typeof window !== "undefined" ? window.innerWidth >= 1120 : true);
-const inspectorWidth = ref<number>(readStoredNumber(INSPECTOR_WIDTH_KEY, 260, 480, 320));
+const inspectorWidth = ref<number>(readStoredNumber(INSPECTOR_WIDTH_KEY, 300, 520, 360));
 const sidebarOpen = ref<boolean>(false);
 const cmdOpen = ref<boolean>(false);
 const inspectorPortalCount = ref<number>(0);

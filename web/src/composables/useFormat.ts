@@ -67,6 +67,15 @@ export function statusColorVar(status?: string | null): string {
   return "var(--text-2)";
 }
 
+export function statusTagClass(status?: string | null): string {
+  const c = statusColorVar(status);
+  if (c === "var(--ok)") return "pe-tag pe-tag--ok";
+  if (c === "var(--warn)") return "pe-tag pe-tag--warn";
+  if (c === "var(--err)") return "pe-tag pe-tag--err";
+  if (c === "var(--accent)") return "pe-tag pe-tag--accent";
+  return "pe-tag";
+}
+
 export function statusLabel(status?: string | null): string {
   if (!status) return "—";
   return status

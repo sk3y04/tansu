@@ -407,28 +407,30 @@ and adds:
 | `--web-auth` | | `auto` | `auto` trusts loopback binds locally and uses tokens elsewhere; `local` trusts loopback `Host`/same-origin requests regardless of bind (publish on loopback only); `token` always requires a bearer token |
 | `--web-public-port` | | listen port | Browser-facing host port for `--web-auth=local` behind port mapping (e.g. Compose `${TANSU_PORT}`); the listen port remains accepted for health probes |
 | `--web-token` | `TANSU_WEB_TOKEN` | local modes: not needed; token mode: generated + persisted | Shared bearer token; an explicit flag/env always enables token mode. `/healthz` and `/api/v1/health` are public |
-| `--output` | | `<data-dir>/downloads` or `./downloads` | Default download root, shown as **Downloads** in the web folder picker |
-| `--download-root` | `TANSU_DOWNLOAD_ROOTS` | | Additional named download roots `NAME=PATH` (repeatable flag; comma/newline-separated env), selectable in the web folder picker |
+| `--output` | | `<data-dir>/downloads` or `./downloads` | Default download root, shown as **Downloads** in Capture, Library, and Encode |
+| `--download-root` | `TANSU_DOWNLOAD_ROOTS` | | Additional named roots `NAME=PATH` (repeatable flag; comma/newline-separated env) |
+| `--roots-dir` | `TANSU_ROOTS_DIR` | `/data/roots` in Docker | Directory whose immediate subdirectories are auto-registered as named roots |
+| `--host-fs` | `TANSU_HOST_FS` | `auto` | Expose host filesystem roots (**Home** and **Host**): `auto` (on in local auth, off in token auth), `true`, or `false` |
+| `--host-fs-root` | `TANSU_HOST_FS_ROOT` | `/` + `$HOME` natively (`/host` in Docker) | Directory backing the **Host** root when `--host-fs` is active |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | |
 | `--collection` | | `default` | Vault collection for archive tasks |
 | `--cookies` | | `<data-dir>/cookies/` (legacy `cookies.txt` migrated) | Cookie file or managed cookie directory backing the cookie-jar endpoints |
 | `TANSU_DATABASE_URL` | | | Optional PostgreSQL for FTS/search |
 
-The Docker image sets `TANSU_DATA_DIR=/data`; compose bind-mounts downloads to
+The Docker image sets `TANSU_DATA_DIR=/data`, `TANSU_ROOTS_DIR=/data/roots`,
+and `TANSU_HOST_FS_ROOT=/host`. Compose bind-mounts downloads to
 `${TANSU_HOST_DOWNLOAD_DIR:-./downloads}` and mounts separate volumes for vault,
-config, state, and tool cache. Host folders are only writable by the container
-once bind-mounted; add a mount and a matching named root in
-`TANSU_DOWNLOAD_ROOTS` to expose a host directory in the web UI's folder picker:
+config, state, and tool cache. Any host folder mounted under `/data/roots/<NAME>`
+is auto-registered as a root across Capture, Library, and Encode; to browse the
+entire host tree (or a chosen subtree via `TANSU_HOST_FS_DIR`) from Docker,
+layer `docker-compose.host.yml`:
 
-```yaml
-volumes:
-  - ./downloads:/data/downloads
-  - /home/me/Videos:/data/roots/videos
-environment:
-  TANSU_DOWNLOAD_ROOTS: videos=/data/roots/videos
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.host.yml up -d --build
 ```
 
-The equivalent native flags are `--output DIR` for the default root and
-`--download-root NAME=DIR` for each extra root. `serve` handles
+Native `tansu serve` exposes **Home** and **Host** (`/`) automatically in local
+mode (`--host-fs=auto`), and still accepts `--output DIR` and repeatable
+`--download-root NAME=DIR` flags. `serve` handles
 `SIGINT`/`SIGTERM` by draining HTTP, cancelling in-flight jobs, stopping the
 torrent queue runner, and releasing the runner lock.

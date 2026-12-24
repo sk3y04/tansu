@@ -35,6 +35,9 @@ const (
 	dataDirEnv       = "TANSU_DATA_DIR"
 	stateDirEnv      = "TANSU_STATE_DIR"
 	downloadRootsEnv = "TANSU_DOWNLOAD_ROOTS"
+	rootsDirEnv      = "TANSU_ROOTS_DIR"
+	hostFSEnv        = "TANSU_HOST_FS"
+	hostFSRootEnv    = "TANSU_HOST_FS_ROOT"
 	// webTokenFile lives next to the flag-defaults config so operators have
 	// one place to look: $XDG_CONFIG_HOME/tansu/web-token.
 	webTokenFile = "web-token"
@@ -59,6 +62,9 @@ var (
 	flagDataDir       string
 	flagStateDir      string
 	flagDownloadRoots []string
+	flagRootsDir      string
+	flagHostFS        string
+	flagHostFSRoot    string
 )
 
 func serveCmd() *cobra.Command {
@@ -96,6 +102,9 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagStateDir, "state-dir", "", "Directory for server-owned state (sessions, history, watches, collections, runner lock; env "+stateDirEnv+")")
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
 	cmd.Flags().StringArrayVar(&flagDownloadRoots, "download-root", nil, "Additional named download root NAME=PATH selectable in the web UI (repeatable; env "+downloadRootsEnv+")")
+	cmd.Flags().StringVar(&flagRootsDir, "roots-dir", "", "Directory whose immediate subdirectories are auto-registered as named roots in the web UI (env "+rootsDirEnv+")")
+	cmd.Flags().StringVar(&flagHostFS, "host-fs", "auto", "Expose host filesystem roots (Home and Host): auto (enabled in local auth, disabled in token auth), true, or false (env "+hostFSEnv+")")
+	cmd.Flags().StringVar(&flagHostFSRoot, "host-fs-root", "", "Directory backing the Host root when --host-fs is active (default: system root / plus Home; e.g. /host in Docker; env "+hostFSRootEnv+")")
 	cmd.Flags().StringVar(&flagVaultRoot, "vault", "./tansu-vault", "Vault root directory for archive, verify and backup")
 	cmd.Flags().StringVar(&flagArchiveCollection, "collection", "", "Vault collection name archive tasks write into (default 'default')")
 	cmd.Flags().StringVar(&flagCookies, "cookies", "", "Path to a Netscape cookie file or cookie directory backing the cookie-jar endpoints (default <data-dir>/cookies)")
@@ -148,6 +157,23 @@ func runServe(cmd *cobra.Command) error {
 	auth, err := resolveWebAuth(flagWebAuth, isLoopbackListen(listen))
 	if err != nil {
 		return err
+	}
+
+	rootsDir := strings.TrimSpace(firstNonEmpty(flagRootsDir, os.Getenv(rootsDirEnv)))
+	discoverRootsDir(rootsDir, downloadRoots)
+
+	hostFSRaw := os.Getenv(hostFSEnv)
+	if cmd.Flags().Changed("host-fs") {
+		hostFSRaw = flagHostFS
+	}
+	hostFSEnabled, err := resolveHostFSMode(hostFSRaw, auth.trustLocal)
+	if err != nil {
+		return err
+	}
+	if hostFSEnabled {
+		hostFSRoot := strings.TrimSpace(firstNonEmpty(flagHostFSRoot, os.Getenv(hostFSRootEnv)))
+		homeDir, _ := os.UserHomeDir()
+		appendHostFSRoots(downloadRoots, hostFSRoot, homeDir, defaultFilesystemRoot(homeDir))
 	}
 
 	// Build the engine from the same CLI download flags every other command
@@ -249,6 +275,97 @@ func resolveDownloadRoots(flagValues []string, envRaw string) (map[string]string
 		roots[name] = abs
 	}
 	return roots, nil
+}
+
+func resolveHostFSMode(raw string, trustLocal bool) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "auto":
+		return trustLocal, nil
+	case "true", "1", "yes", "on":
+		return true, nil
+	case "false", "0", "no", "off":
+		return false, nil
+	default:
+		return false, fmt.Errorf("invalid --host-fs %q: must be auto, true, or false", raw)
+	}
+}
+
+func discoverRootsDir(rootsDir string, roots map[string]string) {
+	rootsDir = strings.TrimSpace(rootsDir)
+	if rootsDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(rootsDir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || name == app.FileRootDownloads || !app.ValidFileRootID(name) {
+			continue
+		}
+		if _, exists := roots[name]; exists {
+			continue
+		}
+		child := filepath.Join(rootsDir, name)
+		info, serr := os.Stat(child)
+		if serr != nil || !info.IsDir() {
+			continue
+		}
+		if abs, aerr := filepath.Abs(child); aerr == nil {
+			child = abs
+		}
+		roots[name] = child
+	}
+}
+
+func appendHostFSRoots(roots map[string]string, customRoot, homeDir, fsRoot string) {
+	if customRoot = strings.TrimSpace(customRoot); customRoot != "" {
+		if abs, err := filepath.Abs(customRoot); err == nil {
+			customRoot = abs
+		}
+		if info, err := os.Stat(customRoot); err == nil && info.IsDir() {
+			if _, exists := roots[app.FileRootHost]; !exists {
+				roots[app.FileRootHost] = customRoot
+			}
+		}
+		return
+	}
+	if homeDir = strings.TrimSpace(homeDir); homeDir != "" {
+		if abs, err := filepath.Abs(homeDir); err == nil {
+			homeDir = abs
+		}
+		if info, err := os.Stat(homeDir); err == nil && info.IsDir() && filepath.Dir(homeDir) != homeDir {
+			if _, exists := roots[app.FileRootHome]; !exists {
+				roots[app.FileRootHome] = homeDir
+			}
+		}
+	}
+	if fsRoot = strings.TrimSpace(fsRoot); fsRoot != "" {
+		if abs, err := filepath.Abs(fsRoot); err == nil {
+			fsRoot = abs
+		}
+		if info, err := os.Stat(fsRoot); err == nil && info.IsDir() {
+			if _, exists := roots[app.FileRootHost]; !exists {
+				roots[app.FileRootHost] = fsRoot
+			}
+		}
+	}
+}
+
+func defaultFilesystemRoot(homeDir string) string {
+	if os.PathSeparator == '/' {
+		return "/"
+	}
+	if vol := filepath.VolumeName(homeDir); vol != "" {
+		return vol + string(os.PathSeparator)
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		if vol := filepath.VolumeName(cwd); vol != "" {
+			return vol + string(os.PathSeparator)
+		}
+	}
+	return string(os.PathSeparator)
 }
 
 // resolveServeListen resolves the bind address. An explicit --web-listen wins;

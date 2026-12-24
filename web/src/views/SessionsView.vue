@@ -10,6 +10,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
@@ -325,10 +326,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
               </span>
             </td>
             <td>
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(sessionStatus(s)) }"
-              >
+              <span :class="statusTagClass(sessionStatus(s))">
                 <span
                   class="pe-status-sq"
                   :style="{ background: statusColorVar(sessionStatus(s)) }"
@@ -418,10 +416,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
         <div class="pe-kv-grid ses-insp-kv">
           <span class="pe-kv-k">Status</span>
           <span class="pe-kv-v">
-            <span
-              class="pe-status-inline"
-              :style="{ color: statusColorVar(sessionStatus(selected)) }"
-            >
+            <span :class="statusTagClass(sessionStatus(selected))">
               <span
                 class="pe-status-sq"
                 :style="{ background: statusColorVar(sessionStatus(selected)) }"
@@ -483,17 +478,17 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
 }
 
 .ses-subbar {
-  padding: 8px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
 .ses-search {
-  width: 220px;
+  width: 260px;
 }
 
 .ses-refresh {
@@ -501,21 +496,21 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
 }
 
 .ses-strip {
-  padding: 6px 16px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--hairline);
-  border-left: 2px solid var(--ok);
+  border-left: 3px solid var(--ok);
   background: var(--bg-elevated);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
 .ses-strip-msg {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .ses-strip--err {
@@ -527,6 +522,8 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .ses-row {

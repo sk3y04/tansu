@@ -78,7 +78,11 @@ func pathIsInside(sub, dir string) bool {
 	if sub == dir {
 		return true
 	}
-	return strings.HasPrefix(sub, dir+string(os.PathSeparator))
+	sep := string(os.PathSeparator)
+	if strings.HasSuffix(dir, sep) {
+		return strings.HasPrefix(sub, dir)
+	}
+	return strings.HasPrefix(sub, dir+sep)
 }
 
 // lookPath resolves a binary on PATH. It is a package variable rather than a

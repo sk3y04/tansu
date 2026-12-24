@@ -97,6 +97,29 @@ func TestDetectRenderNodesSymlinkedCards(t *testing.T) {
 	}
 }
 
+func TestDetectRenderNodesDirectRenderSysfs(t *testing.T) {
+	// Some sysfs/container layouts expose renderD*/device/vendor directly without
+	// a nested cardN/device/drm directory.
+	dri := t.TempDir()
+	sys := t.TempDir()
+
+	if err := os.WriteFile(filepath.Join(dri, "renderD128"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	renderDev := filepath.Join(sys, "class", "drm", "renderD128", "device")
+	if err := os.MkdirAll(renderDev, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(renderDev, "vendor"), []byte("0x8086\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	nodes := detectRenderNodes(dri, sys)
+	if len(nodes) != 1 || nodes[0].Node != "renderD128" || nodes[0].Vendor != "8086" {
+		t.Fatalf("direct renderD sysfs entry must resolve its vendor, got %#v", nodes)
+	}
+}
+
 func TestDetectRenderNodesUnresolvableVendor(t *testing.T) {
 	dri := t.TempDir()
 	sys := t.TempDir()

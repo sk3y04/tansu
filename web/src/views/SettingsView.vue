@@ -389,336 +389,340 @@ async function saveSoulseek(): Promise<void> {
             </button>
           </div>
 
-          <section class="set-group">
-            <div class="set-group-title">
-              <PeIcon
-                name="capture"
-                :size="14"
-                class="set-group-icon"
-              />
-              <span>Capture and output</span>
-            </div>
-
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Default quality
-                </div>
-                <div class="set-row-desc">
-                  Target video quality preset when not overridden per capture
-                </div>
-              </div>
-              <div class="set-ctrl-md">
-                <PeSelect
-                  v-model="quality"
-                  :options="qualityOptions"
-                  aria-label="Default quality"
+          <div class="set-columns">
+            <section class="set-group">
+              <div class="set-group-title">
+                <PeIcon
+                  name="capture"
+                  :size="15"
+                  class="set-group-icon"
                 />
+                <span>Capture and output</span>
               </div>
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Output layout
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Default quality
+                  </div>
+                  <div class="set-row-desc">
+                    Target video quality preset when not overridden per capture
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Subdirectory organization inside the configured download root
+                <div class="set-ctrl-md">
+                  <PeSelect
+                    v-model="quality"
+                    :options="qualityOptions"
+                    aria-label="Default quality"
+                  />
                 </div>
               </div>
-              <div class="set-ctrl-md">
-                <PeSelect
-                  v-model="outputLayout"
-                  :options="layoutOptions"
-                  aria-label="Output layout"
-                />
-              </div>
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Max items per source
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Output layout
+                  </div>
+                  <div class="set-row-desc">
+                    Subdirectory organization inside the configured download root
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Item ceiling for playlist or profile captures (blank for unlimited)
+                <div class="set-ctrl-md">
+                  <PeSelect
+                    v-model="outputLayout"
+                    :options="layoutOptions"
+                    aria-label="Output layout"
+                  />
                 </div>
               </div>
-              <input
-                v-model="maxItems"
-                class="pe-input pe-tabular set-ctrl-sm"
-                type="number"
-                min="1"
-                placeholder="default"
-                aria-label="Max items"
-              >
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Audio only
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Max items per source
+                  </div>
+                  <div class="set-row-desc">
+                    Item ceiling for playlist or profile captures (blank for unlimited)
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Extract audio stream only by default
-                </div>
-              </div>
-              <label class="pe-switch-row">
                 <input
-                  v-model="audioOnly"
-                  type="checkbox"
-                  role="switch"
-                  class="pe-switch"
-                >
-                <span :class="['pe-switch-label', { 'pe-switch-label--on': audioOnly }]">
-                  {{ audioOnly ? "Enabled" : "Disabled" }}
-                </span>
-              </label>
-            </div>
-
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Write subtitles
-                </div>
-                <div class="set-row-desc">
-                  Download available subtitle tracks alongside media
-                </div>
-              </div>
-              <label class="pe-switch-row">
-                <input
-                  v-model="writeSubs"
-                  type="checkbox"
-                  role="switch"
-                  class="pe-switch"
-                >
-                <span :class="['pe-switch-label', { 'pe-switch-label--on': writeSubs }]">
-                  {{ writeSubs ? "Enabled" : "Disabled" }}
-                </span>
-              </label>
-            </div>
-
-            <div :class="['set-row', { 'set-row--disabled': !writeSubs }]">
-              <div>
-                <div class="set-row-label">
-                  Subtitle languages
-                </div>
-                <div class="set-row-desc">
-                  Comma-separated ISO language codes (e.g. en,de)
-                </div>
-              </div>
-              <input
-                v-model="subLangs"
-                class="pe-input pe-mono set-ctrl-lg"
-                type="text"
-                :disabled="!writeSubs"
-                placeholder="en,de"
-                aria-label="Subtitle languages"
-              >
-            </div>
-          </section>
-
-          <section class="set-group">
-            <div class="set-group-title">
-              <PeIcon
-                name="globe"
-                :size="14"
-                class="set-group-icon"
-              />
-              <span>Network and rate limits</span>
-            </div>
-
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Max concurrency
-                </div>
-                <div class="set-row-desc">
-                  Parallel download workers (minimum 1)
-                </div>
-              </div>
-              <input
-                v-model="concurrency"
-                class="pe-input pe-tabular set-ctrl-sm"
-                type="number"
-                min="1"
-                aria-label="Concurrency"
-              >
-            </div>
-
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Speed limit
-                </div>
-                <div class="set-row-desc">
-                  Per-worker bandwidth ceiling (leave blank for unlimited)
-                </div>
-              </div>
-              <div class="set-speed-ctrl">
-                <input
-                  v-model="speedLimitValue"
+                  v-model="maxItems"
                   class="pe-input pe-tabular set-ctrl-sm"
                   type="number"
-                  min="0"
-                  step="any"
-                  placeholder="Unlimited"
-                  aria-label="Speed limit"
+                  min="1"
+                  placeholder="default"
+                  aria-label="Max items"
                 >
-                <div class="set-unit-select">
-                  <PeSelect
-                    v-model="speedLimitUnit"
-                    :options="speedUnitOptions"
-                    aria-label="Speed limit unit"
-                  />
-                </div>
               </div>
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Retry attempts
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Audio only
+                  </div>
+                  <div class="set-row-desc">
+                    Extract audio stream only by default
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Retries on transient extractor or network failures
-                </div>
+                <label class="pe-switch-row">
+                  <input
+                    v-model="audioOnly"
+                    type="checkbox"
+                    role="switch"
+                    class="pe-switch"
+                  >
+                  <span :class="['pe-switch-label', { 'pe-switch-label--on': audioOnly }]">
+                    {{ audioOnly ? "Enabled" : "Disabled" }}
+                  </span>
+                </label>
               </div>
-              <input
-                v-model="retryAttempts"
-                class="pe-input pe-tabular set-ctrl-sm"
-                type="number"
-                min="0"
-                aria-label="Retry attempts"
-              >
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Timeout (seconds)
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Write subtitles
+                  </div>
+                  <div class="set-row-desc">
+                    Download available subtitle tracks alongside media
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Request timeout budget in seconds (0 for default)
-                </div>
+                <label class="pe-switch-row">
+                  <input
+                    v-model="writeSubs"
+                    type="checkbox"
+                    role="switch"
+                    class="pe-switch"
+                  >
+                  <span :class="['pe-switch-label', { 'pe-switch-label--on': writeSubs }]">
+                    {{ writeSubs ? "Enabled" : "Disabled" }}
+                  </span>
+                </label>
               </div>
-              <input
-                v-model="timeoutSeconds"
-                class="pe-input pe-tabular set-ctrl-sm"
-                type="number"
-                min="0"
-                aria-label="Timeout seconds"
-              >
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Proxy URL
+              <div :class="['set-row', { 'set-row--disabled': !writeSubs }]">
+                <div>
+                  <div class="set-row-label">
+                    Subtitle languages
+                  </div>
+                  <div class="set-row-desc">
+                    Comma-separated ISO language codes (e.g. en,de)
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Optional HTTP/SOCKS proxy passed to extractors
-                </div>
-              </div>
-              <input
-                v-model="proxyUrl"
-                class="pe-input pe-mono set-ctrl-lg"
-                type="text"
-                placeholder="none"
-                aria-label="Proxy URL"
-              >
-            </div>
-          </section>
-
-          <section class="set-group">
-            <div class="set-group-title">
-              <PeIcon
-                name="sliders"
-                :size="14"
-                class="set-group-icon"
-              />
-              <span>Appearance</span>
-              <span class="set-group-badge">Applies immediately</span>
-            </div>
-
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Color theme
-                </div>
-                <div class="set-row-desc">
-                  Matte Graphite dark workstation or Light Desktop
-                </div>
-              </div>
-              <div
-                class="pe-seg-group set-seg"
-                role="group"
-                aria-label="Color theme"
-              >
-                <button
-                  type="button"
-                  :class="['pe-seg-btn', { 'pe-seg-btn--active': theme === 'graphite' }]"
-                  @click="theme = 'graphite'"
+                <input
+                  v-model="subLangs"
+                  class="pe-input pe-mono set-ctrl-lg"
+                  type="text"
+                  :disabled="!writeSubs"
+                  placeholder="en,de"
+                  aria-label="Subtitle languages"
                 >
+              </div>
+            </section>
+
+            <div class="set-col-stack">
+              <section class="set-group">
+                <div class="set-group-title">
                   <PeIcon
-                    name="moon"
-                    :size="12"
+                    name="globe"
+                    :size="15"
+                    class="set-group-icon"
                   />
-                  <span>Matte Graphite</span>
-                </button>
-                <button
-                  type="button"
-                  :class="['pe-seg-btn', { 'pe-seg-btn--active': theme === 'light' }]"
-                  @click="theme = 'light'"
-                >
-                  <PeIcon
-                    name="sun"
-                    :size="12"
-                  />
-                  <span>Light Desktop</span>
-                </button>
-              </div>
-            </div>
+                  <span>Network and rate limits</span>
+                </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Table row density
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Max concurrency
+                    </div>
+                    <div class="set-row-desc">
+                      Parallel download workers (minimum 1)
+                    </div>
+                  </div>
+                  <input
+                    v-model="concurrency"
+                    class="pe-input pe-tabular set-ctrl-sm"
+                    type="number"
+                    min="1"
+                    aria-label="Concurrency"
+                  >
                 </div>
-                <div class="set-row-desc">
-                  Compact (28px rows) or Comfortable (38px rows)
+
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Speed limit
+                    </div>
+                    <div class="set-row-desc">
+                      Per-worker bandwidth ceiling (leave blank for unlimited)
+                    </div>
+                  </div>
+                  <div class="set-speed-ctrl">
+                    <input
+                      v-model="speedLimitValue"
+                      class="pe-input pe-tabular set-ctrl-sm"
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="Unlimited"
+                      aria-label="Speed limit"
+                    >
+                    <div class="set-unit-select">
+                      <PeSelect
+                        v-model="speedLimitUnit"
+                        :options="speedUnitOptions"
+                        aria-label="Speed limit unit"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div
-                class="pe-seg-group set-seg"
-                role="group"
-                aria-label="Default table density"
-              >
-                <button
-                  type="button"
-                  :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'compact' }]"
-                  @click="density = 'compact'"
-                >
+
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Retry attempts
+                    </div>
+                    <div class="set-row-desc">
+                      Retries on transient extractor or network failures
+                    </div>
+                  </div>
+                  <input
+                    v-model="retryAttempts"
+                    class="pe-input pe-tabular set-ctrl-sm"
+                    type="number"
+                    min="0"
+                    aria-label="Retry attempts"
+                  >
+                </div>
+
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Timeout (seconds)
+                    </div>
+                    <div class="set-row-desc">
+                      Request timeout budget in seconds (0 for default)
+                    </div>
+                  </div>
+                  <input
+                    v-model="timeoutSeconds"
+                    class="pe-input pe-tabular set-ctrl-sm"
+                    type="number"
+                    min="0"
+                    aria-label="Timeout seconds"
+                  >
+                </div>
+
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Proxy URL
+                    </div>
+                    <div class="set-row-desc">
+                      Optional HTTP/SOCKS proxy passed to extractors
+                    </div>
+                  </div>
+                  <input
+                    v-model="proxyUrl"
+                    class="pe-input pe-mono set-ctrl-lg"
+                    type="text"
+                    placeholder="none"
+                    aria-label="Proxy URL"
+                  >
+                </div>
+              </section>
+
+              <section class="set-group">
+                <div class="set-group-title">
                   <PeIcon
-                    name="rows-compact"
-                    :size="12"
+                    name="sliders"
+                    :size="14"
+                    class="set-group-icon"
                   />
-                  <span>Compact (28px)</span>
-                </button>
-                <button
-                  type="button"
-                  :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'comfortable' }]"
-                  @click="density = 'comfortable'"
-                >
-                  <PeIcon
-                    name="rows-comfortable"
-                    :size="12"
-                  />
-                  <span>Comfortable (38px)</span>
-                </button>
-              </div>
+                  <span>Appearance</span>
+                  <span class="set-group-badge">Applies immediately</span>
+                </div>
+
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Color theme
+                    </div>
+                    <div class="set-row-desc">
+                      Matte Graphite dark workstation or Light Desktop
+                    </div>
+                  </div>
+                  <div
+                    class="pe-seg-group set-seg"
+                    role="group"
+                    aria-label="Color theme"
+                  >
+                    <button
+                      type="button"
+                      :class="['pe-seg-btn', { 'pe-seg-btn--active': theme === 'graphite' }]"
+                      @click="theme = 'graphite'"
+                    >
+                      <PeIcon
+                        name="moon"
+                        :size="12"
+                      />
+                      <span>Matte Graphite</span>
+                    </button>
+                    <button
+                      type="button"
+                      :class="['pe-seg-btn', { 'pe-seg-btn--active': theme === 'light' }]"
+                      @click="theme = 'light'"
+                    >
+                      <PeIcon
+                        name="sun"
+                        :size="12"
+                      />
+                      <span>Light Desktop</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="set-row">
+                  <div>
+                    <div class="set-row-label">
+                      Table row density
+                    </div>
+                    <div class="set-row-desc">
+                      Compact (34px rows) or Comfortable (44px rows)
+                    </div>
+                  </div>
+                  <div
+                    class="pe-seg-group set-seg"
+                    role="group"
+                    aria-label="Default table density"
+                  >
+                    <button
+                      type="button"
+                      :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'compact' }]"
+                      @click="density = 'compact'"
+                    >
+                      <PeIcon
+                        name="rows-compact"
+                        :size="13"
+                      />
+                      <span>Compact (34px)</span>
+                    </button>
+                    <button
+                      type="button"
+                      :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'comfortable' }]"
+                      @click="density = 'comfortable'"
+                    >
+                      <PeIcon
+                        name="rows-comfortable"
+                        :size="13"
+                      />
+                      <span>Comfortable (44px)</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
             </div>
-          </section>
+          </div>
         </div>
       </div>
 
@@ -794,190 +798,192 @@ async function saveSoulseek(): Promise<void> {
           </button>
         </div>
 
-        <section class="set-group">
-          <div class="set-group-title">
-            <PeIcon
-              name="soulseek"
-              :size="14"
-              class="set-group-icon"
-            />
-            <span>Soulseek bridge (slskd)</span>
-            <span
-              v-if="slskHealth"
-              class="pe-status-inline set-group-status"
-              :style="{ color: slskSettings?.enabled ? statusColorVar(slskHealth.state) : 'var(--text-3)' }"
-            >
-              <span
-                class="pe-status-sq"
-                :style="{ background: slskSettings?.enabled ? statusColorVar(slskHealth.state) : 'var(--text-3)' }"
+        <div class="set-columns">
+          <section class="set-group">
+            <div class="set-group-title">
+              <PeIcon
+                name="soulseek"
+                :size="15"
+                class="set-group-icon"
               />
-              <span>{{ slskSettings?.enabled ? statusLabel(slskHealth.state) : "Disabled" }}</span>
-            </span>
-          </div>
+              <span>Soulseek bridge (slskd)</span>
+              <span
+                v-if="slskHealth"
+                class="pe-status-inline set-group-status"
+                :style="{ color: slskSettings?.enabled ? statusColorVar(slskHealth.state) : 'var(--text-3)' }"
+              >
+                <span
+                  class="pe-status-sq"
+                  :style="{ background: slskSettings?.enabled ? statusColorVar(slskHealth.state) : 'var(--text-3)' }"
+                />
+                <span>{{ slskSettings?.enabled ? statusLabel(slskHealth.state) : "Disabled" }}</span>
+              </span>
+            </div>
 
-          <form @submit.prevent="saveSoulseek">
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Enable slskd integration
+            <form @submit.prevent="saveSoulseek">
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Enable slskd integration
+                  </div>
+                  <div class="set-row-desc">
+                    Connect to an external slskd instance for Soulseek search and transfer reconciliation
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Connect to an external slskd instance for Soulseek search and transfer reconciliation
-                </div>
+                <label class="pe-switch-row">
+                  <input
+                    v-model="slskEnabled"
+                    type="checkbox"
+                    role="switch"
+                    class="pe-switch"
+                  >
+                  <span :class="['pe-switch-label', { 'pe-switch-label--on': slskEnabled }]">
+                    {{ slskEnabled ? "Enabled" : "Disabled" }}
+                  </span>
+                </label>
               </div>
-              <label class="pe-switch-row">
+
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    Base URL
+                  </div>
+                  <div class="set-row-desc">
+                    HTTP endpoint of your running slskd daemon
+                  </div>
+                </div>
                 <input
-                  v-model="slskEnabled"
-                  type="checkbox"
-                  role="switch"
-                  class="pe-switch"
+                  v-model="slskBaseUrl"
+                  class="pe-input pe-mono set-ctrl-lg"
+                  type="url"
+                  placeholder="http://127.0.0.1:5030"
+                  aria-label="slskd Base URL"
                 >
-                <span :class="['pe-switch-label', { 'pe-switch-label--on': slskEnabled }]">
-                  {{ slskEnabled ? "Enabled" : "Disabled" }}
-                </span>
-              </label>
-            </div>
-
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  Base URL
-                </div>
-                <div class="set-row-desc">
-                  HTTP endpoint of your running slskd daemon
-                </div>
               </div>
-              <input
-                v-model="slskBaseUrl"
-                class="pe-input pe-mono set-ctrl-lg"
-                type="url"
-                placeholder="http://127.0.0.1:5030"
-                aria-label="slskd Base URL"
-              >
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  API key (write-only)
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    API key (write-only)
+                  </div>
+                  <div class="set-row-desc">
+                    Stored securely on the server and never returned in responses
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Stored securely on the server and never returned in responses
-                </div>
+                <input
+                  v-model="slskApiKey"
+                  class="pe-input pe-mono set-ctrl-lg"
+                  type="password"
+                  autocomplete="off"
+                  :placeholder="slskSettings?.apiKeyConfigured ? 'Stored (type to replace)' : 'Not configured'"
+                  aria-label="slskd API key"
+                >
               </div>
-              <input
-                v-model="slskApiKey"
-                class="pe-input pe-mono set-ctrl-lg"
-                type="password"
-                autocomplete="off"
-                :placeholder="slskSettings?.apiKeyConfigured ? 'Stored (type to replace)' : 'Not configured'"
-                aria-label="slskd API key"
-              >
-            </div>
 
-            <div class="set-row">
-              <div>
-                <div class="set-row-label">
-                  slskd downloads root
+              <div class="set-row">
+                <div>
+                  <div class="set-row-label">
+                    slskd downloads root
+                  </div>
+                  <div class="set-row-desc">
+                    Remote path root reported by slskd for mapping completed downloads
+                  </div>
                 </div>
-                <div class="set-row-desc">
-                  Remote path root reported by slskd for mapping completed downloads
-                </div>
+                <input
+                  v-model="slskDownloadsRoot"
+                  class="pe-input pe-mono set-ctrl-lg"
+                  type="text"
+                  placeholder="/downloads"
+                  aria-label="slskd downloads root"
+                >
               </div>
-              <input
-                v-model="slskDownloadsRoot"
-                class="pe-input pe-mono set-ctrl-lg"
-                type="text"
-                placeholder="/downloads"
-                aria-label="slskd downloads root"
-              >
-            </div>
 
-            <div
-              v-if="slskHealth?.warnings?.length"
-              class="set-warn-list"
-            >
               <div
-                v-for="(w, idx) in slskHealth.warnings"
-                :key="idx"
-                class="set-warn-item"
+                v-if="slskHealth?.warnings?.length"
+                class="set-warn-list"
               >
-                {{ w }}
+                <div
+                  v-for="(w, idx) in slskHealth.warnings"
+                  :key="idx"
+                  class="set-warn-item"
+                >
+                  {{ w }}
+                </div>
               </div>
-            </div>
 
-            <div class="set-inline-save">
-              <button
-                type="submit"
-                class="pe-btn-primary pe-btn-sm"
-                :disabled="savingSlsk"
-              >
-                <PeIcon
-                  name="save"
-                  :size="13"
-                />
-                <span>{{ savingSlsk ? "Saving..." : "Save slskd settings" }}</span>
-              </button>
-            </div>
-          </form>
-        </section>
+              <div class="set-inline-save">
+                <button
+                  type="submit"
+                  class="pe-btn-primary pe-btn-sm"
+                  :disabled="savingSlsk"
+                >
+                  <PeIcon
+                    name="save"
+                    :size="13"
+                  />
+                  <span>{{ savingSlsk ? "Saving..." : "Save slskd settings" }}</span>
+                </button>
+              </div>
+            </form>
+          </section>
 
-        <section class="set-group">
-          <div class="set-group-title">
-            <PeIcon
-              name="database"
-              :size="14"
-              class="set-group-icon"
-            />
-            <span>Server bindings (configured at startup)</span>
-          </div>
-
-          <div class="set-row">
-            <div>
-              <div class="set-row-label">
-                Cookie jar store
-              </div>
-              <div class="set-row-desc">
-                Opaque handle for the --cookies file or directory (host paths stay redacted)
-              </div>
-            </div>
-            <div class="set-readonly-ctrl">
-              <span class="pe-mono set-muted">{{ cookiesFileHandle || "Default store" }}</span>
-              <button
-                type="button"
-                class="pe-btn-secondary pe-btn-sm"
-                @click="setSettingsTab('cookies')"
-              >
-                <PeIcon
-                  name="cookies"
-                  :size="13"
-                />
-                <span>Manage jars</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="set-row">
-            <div>
-              <div class="set-row-label">
-                PostgreSQL full-text catalog
-              </div>
-              <div class="set-row-desc">
-                Optional TANSU_DATABASE_URL for faster vault FTS (manifest scan is used otherwise)
-              </div>
-            </div>
-            <span
-              class="pe-status-inline"
-              :style="{ color: databaseUrlConfigured ? 'var(--ok)' : 'var(--text-2)' }"
-            >
-              <span
-                class="pe-status-sq"
-                :style="{ background: databaseUrlConfigured ? 'var(--ok)' : 'var(--text-3)' }"
+          <section class="set-group">
+            <div class="set-group-title">
+              <PeIcon
+                name="database"
+                :size="14"
+                class="set-group-icon"
               />
-              <span>{{ databaseUrlConfigured ? "Connected" : "Optional (manifest scan)" }}</span>
-            </span>
-          </div>
-        </section>
+              <span>Server bindings (configured at startup)</span>
+            </div>
+
+            <div class="set-row">
+              <div>
+                <div class="set-row-label">
+                  Cookie jar store
+                </div>
+                <div class="set-row-desc">
+                  Opaque handle for the --cookies file or directory (host paths stay redacted)
+                </div>
+              </div>
+              <div class="set-readonly-ctrl">
+                <span class="pe-mono set-muted">{{ cookiesFileHandle || "Default store" }}</span>
+                <button
+                  type="button"
+                  class="pe-btn-secondary pe-btn-sm"
+                  @click="setSettingsTab('cookies')"
+                >
+                  <PeIcon
+                    name="cookies"
+                    :size="13"
+                  />
+                  <span>Manage jars</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="set-row">
+              <div>
+                <div class="set-row-label">
+                  PostgreSQL full-text catalog
+                </div>
+                <div class="set-row-desc">
+                  Optional TANSU_DATABASE_URL for faster vault FTS (manifest scan is used otherwise)
+                </div>
+              </div>
+              <span
+                class="pe-status-inline"
+                :style="{ color: databaseUrlConfigured ? 'var(--ok)' : 'var(--text-2)' }"
+              >
+                <span
+                  class="pe-status-sq"
+                  :style="{ background: databaseUrlConfigured ? 'var(--ok)' : 'var(--text-3)' }"
+                />
+                <span>{{ databaseUrlConfigured ? "Connected" : "Optional (manifest scan)" }}</span>
+              </span>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -1000,61 +1006,84 @@ async function saveSoulseek(): Promise<void> {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 24px 28px;
+  padding: 24px 28px 32px;
 }
 
 .set-container {
-  max-width: 820px;
+  max-width: 1320px;
+  width: 100%;
+}
+
+.set-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 44px;
+  align-items: start;
+}
+
+.set-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
 }
 
 .set-banner {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .set-banner-msg {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .set-group {
-  margin-bottom: 26px;
+  margin-bottom: 0;
+  min-width: 0;
 }
 
 .set-group-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
+  gap: 9px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-1);
-  padding-bottom: 9px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--hairline);
 }
 
 .set-group-icon {
-  color: var(--text-3);
+  color: var(--accent-text);
 }
 
 .set-group-badge {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 400;
   color: var(--text-3);
 }
 
 .set-group-status {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .set-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 0;
+  padding: 15px 12px;
+  margin: 0 -12px;
   border-bottom: 1px solid var(--hairline);
-  gap: 16px;
+  border-radius: 4px;
+  gap: 18px;
+  transition: background-color 90ms ease;
+}
+
+.set-row:hover {
+  background: var(--bg-surface);
 }
 
 .set-row--disabled {
@@ -1062,49 +1091,51 @@ async function saveSoulseek(): Promise<void> {
 }
 
 .set-row-label {
+  font-size: 14px;
   font-weight: 500;
   color: var(--text-1);
 }
 
 .set-row-desc {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
-  margin-top: 2px;
+  margin-top: 3px;
+  line-height: 1.45;
 }
 
 .set-ctrl-sm {
-  width: 104px;
+  width: 112px;
   flex-shrink: 0;
 }
 
 .set-ctrl-md {
-  width: 180px;
+  width: 192px;
   flex-shrink: 0;
 }
 
 .set-ctrl-lg {
-  width: 280px;
+  width: 248px;
   flex-shrink: 0;
 }
 
 .set-speed-ctrl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .set-unit-select {
-  width: 82px;
+  width: 90px;
 }
 
 .set-seg {
-  height: 32px;
+  height: 36px;
 }
 
 .set-seg .pe-seg-btn {
-  height: 26px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 11px;
 }
 
 .set-readonly-ctrl {
@@ -1119,24 +1150,24 @@ async function saveSoulseek(): Promise<void> {
 }
 
 .set-warn-list {
-  margin-top: 10px;
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .set-warn-item {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--warn);
 }
 
 .set-inline-save {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .set-savebar {
   flex-shrink: 0;
-  padding: 10px 24px;
+  padding: 12px 28px;
   border-top: 1px solid var(--hairline);
   background: var(--bg-elevated);
   display: flex;
@@ -1146,19 +1177,31 @@ async function saveSoulseek(): Promise<void> {
 }
 
 .set-dirty-note {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--warn);
 }
 
 .set-savebar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+@media (max-width: 1180px) {
+  .set-columns {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    max-width: 820px;
+  }
+
+  .set-ctrl-lg {
+    width: 280px;
+  }
 }
 
 @media (max-width: 720px) {
   .set-scroll {
-    padding: 14px;
+    padding: 16px;
   }
 
   .set-row {
@@ -1173,7 +1216,7 @@ async function saveSoulseek(): Promise<void> {
   }
 
   .set-savebar {
-    padding: 10px 14px;
+    padding: 12px 16px;
     flex-wrap: wrap;
   }
 }

@@ -185,7 +185,10 @@ docker compose up -d --build
 | `--web-public-port` | | listen port | Browser-facing host port for `--web-auth=local` behind port mapping |
 | `--web-token` | `TANSU_WEB_TOKEN` | loopback/local: not needed; token mode: generated + persisted | Shared bearer token; explicit flag/env always enables token mode |
 | `--output` | | `<data-dir>/downloads` or `./downloads` | Default download root (shown as **Downloads** in the folder picker) |
-| `--download-root` | `TANSU_DOWNLOAD_ROOTS` | | Additional named download roots `NAME=PATH` (repeatable flag; comma/newline-separated env), selectable in the folder picker |
+| `--download-root` | `TANSU_DOWNLOAD_ROOTS` | | Additional named download roots `NAME=PATH` (repeatable flag; comma/newline-separated env), selectable across Capture, Library, and Encode |
+| `--roots-dir` | `TANSU_ROOTS_DIR` | `/data/roots` in Docker | Directory whose immediate subdirectories are auto-registered as named roots |
+| `--host-fs` | `TANSU_HOST_FS` | `auto` | Expose host filesystem roots (**Home** and **Host**): `auto` (on in local auth, off in token auth), `true`, or `false` |
+| `--host-fs-root` | `TANSU_HOST_FS_ROOT` | `/` + `$HOME` natively (`/host` in Docker) | Directory backing the **Host** root when `--host-fs` is active |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | Vault root for archive, verify, backup |
 | `--collection` | | `default` | Vault collection archive tasks write into |
 | `--cookies` | | `<data-dir>/cookies/` | Cookie file or directory of per-site cookie files backing the cookie-jar endpoints |
@@ -201,14 +204,21 @@ cleanly on `SIGINT`/`SIGTERM`.
 
 ### Choosing host folders from Docker
 
-A container can only write to directories mounted into it. Tansu maps each
-mounted directory to an opaque named root; the web UI lists those roots in the
-folder picker and writes the selected subfolder through the mount to the host.
+A container can only see directories mounted into it. Tansu maps each mounted
+directory to an opaque named root selectable across **Capture**, **Library**,
+and **Encode**:
 
-- The default root is the `--output` directory (`/data/downloads` in
-  Compose), bind-mounted to `${TANSU_HOST_DOWNLOAD_DIR:-./downloads}` on the
-  host. Any subfolder chosen in the UI lands under that host folder.
-- To make another host directory selectable, bind-mount it and register a name:
+- **Full host filesystem overlay:** Layer `docker-compose.host.yml` (mounts
+  `${TANSU_HOST_FS_DIR:-/}` at `/host` as the **Host** root; set `PUID`/`PGID`
+  to your host user so writes succeed):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.host.yml up -d --build
+```
+
+- **Individual host folders:** Any directory bind-mounted under `/data/roots/<NAME>`
+  is auto-registered as a root (because the image sets `TANSU_ROOTS_DIR=/data/roots`),
+  or you can pass explicit `TANSU_DOWNLOAD_ROOTS` mappings:
 
 ```yaml
 services:
@@ -216,14 +226,27 @@ services:
     volumes:
       - ./downloads:/data/downloads
       - /home/me/Videos:/data/roots/videos
-    environment:
-      TANSU_DOWNLOAD_ROOTS: videos=/data/roots/videos
 ```
 
-Then pick **videos** (or create a subfolder under it) in Capture → folder
-picker. The same works natively with
-`tansu serve --download-root movies=/mnt/movies` (repeat the flag for more
-roots). Ensure the container's `PUID`/`PGID` can write to each host directory.
+Native `tansu serve` automatically exposes **Home** and **Host** (`/`) in local
+loopback mode (opt-in via `--host-fs=true` in token mode, disable with
+`--host-fs=false`) alongside any `--download-root NAME=PATH` flags.
+
+### Hardware AV1 encoding in Docker (Linux)
+
+The default Compose file stays portable across Linux, macOS, and headless hosts
+without a GPU. On a Linux host with Intel QSV or AMD VA-API hardware under
+`/dev/dri`, layer the GPU overlay (the `linux/amd64` image bundles
+`intel-media-driver` and `onevpl-intel-gpu` alongside `ffmpeg`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+```
+
+To apply it automatically on plain `docker compose up -d --build`, set
+`COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml` in `.env`. If
+`/dev/dri/renderD*` is group-restricted on your host (for example `0660 root:render`),
+also set `RENDER_GID` in `.env` to `stat -c '%g' /dev/dri/renderD128`.
 
 ### Reverse proxy
 

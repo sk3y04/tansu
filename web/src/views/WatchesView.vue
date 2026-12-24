@@ -15,6 +15,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
 import { jobEventsToLogLines } from "../composables/useLogFormat";
@@ -437,10 +438,7 @@ async function deleteWatch(name: string): Promise<void> {
         <div class="pe-kv-grid w-insp-kv">
           <span class="pe-kv-k">Status</span>
           <span class="pe-kv-v">
-            <span
-              class="pe-status-inline"
-              :style="{ color: statusColorVar(selected.lastRunStatus) }"
-            >
+            <span :class="selected.lastRunStatus ? statusTagClass(selected.lastRunStatus) : 'pe-tag'">
               <span
                 class="pe-status-sq"
                 :style="{ background: statusColorVar(selected.lastRunStatus) }"
@@ -522,17 +520,17 @@ async function deleteWatch(name: string): Promise<void> {
 }
 
 .w-add-bar {
-  padding: 10px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-shrink: 0;
 }
 
 .w-name-input {
-  width: 180px;
+  width: 210px;
   flex-shrink: 0;
 }
 
@@ -585,6 +583,8 @@ async function deleteWatch(name: string): Promise<void> {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .w-row {

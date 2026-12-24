@@ -254,26 +254,27 @@ async function submit(): Promise<void> {
 <style scoped>
 .qck-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
+  line-height: 1.5;
 }
 
 .qck-tabs {
-  height: 30px;
+  height: 36px;
   display: flex;
-  gap: 14px;
+  gap: 16px;
   border-bottom: 1px solid var(--hairline);
 }
 
 .qck-drop {
-  padding: 12px;
+  padding: 14px;
   border: 1px dashed var(--btn-border);
   border-radius: 4px;
   background: var(--bg-chrome);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .qck-drop--active {
@@ -282,7 +283,7 @@ async function submit(): Promise<void> {
 }
 
 .qck-drop-name {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -293,12 +294,12 @@ async function submit(): Promise<void> {
 .qck-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 
 .qck-err {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--err);
 }
 </style>

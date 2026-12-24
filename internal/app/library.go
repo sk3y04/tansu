@@ -408,29 +408,17 @@ func publishWarning(events event.Sink, stage, detail string) {
 }
 
 // ResolveImportSource maps an import source to a directory: a registered root
-// name ("downloads") or an opaque file id resolving to a directory.
+// name or an opaque file id resolving to a directory within any configured root.
 func (s *Service) ResolveImportSource(source string) (string, bool) {
-	if source == FileRootDownloads {
-		if info, err := os.Stat(s.captureRoot); err == nil && info.IsDir() {
-			return s.captureRoot, true
-		}
-		return "", false
-	}
-	rel, rootID, ok := DecodeFileID(source)
-	if !ok || rootID != FileRootDownloads {
-		return "", false
-	}
-	root, known := s.fileRoots[FileRootDownloads]
-	if !known {
-		return "", false
-	}
-	cleanRoot := filepath.Clean(root)
-	path := filepath.Clean(filepath.Join(root, filepath.FromSlash(rel)))
-	if path != cleanRoot && !strings.HasPrefix(path, cleanRoot+string(os.PathSeparator)) {
+	path, rootID, ok := s.ResolveFileOrRoot(source)
+	if !ok {
 		return "", false
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	if !s.withinRoot(rootID, path) {
 		return "", false
 	}
 	return path, true

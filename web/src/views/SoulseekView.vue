@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
 import PeDialog from "../components/PeDialog.vue";
 import PeDock from "../components/PeDock.vue";
@@ -15,6 +15,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 
 interface SoulseekHealth {
@@ -116,8 +117,15 @@ const watchInterval = ref(60);
 const savingWatch = ref(false);
 
 const dockTab = ref<"jobs" | "shares" | "watch">("jobs");
+const dockRef = ref<InstanceType<typeof PeDock> | null>(null);
 const notice = ref("");
 const errorBanner = ref("");
+
+watch([() => jobs.value.length, () => shares.value.length], ([jobCount, shareCount]) => {
+  if (jobCount > 0 || shareCount > 0) {
+    dockRef.value?.expand?.();
+  }
+});
 
 const isConfigured = computed(() => Boolean(settings.value?.enabled && settings.value?.apiKeyConfigured));
 
@@ -293,8 +301,7 @@ async function saveWatch(): Promise<void> {
       to="#pe-toolbar-controls"
     >
       <span
-        class="pe-status-inline slsk-health-bar"
-        :style="{ color: healthColor }"
+        :class="health?.state ? statusTagClass(health.state) : 'pe-tag'"
         :title="health?.detail || ''"
       >
         <span
@@ -316,7 +323,7 @@ async function saveWatch(): Promise<void> {
       </button>
       <button
         type="button"
-        class="pe-btn-ghost pe-btn-sm"
+        class="pe-btn-secondary pe-btn-sm"
         @click="loadAll"
       >
         <PeIcon
@@ -335,12 +342,12 @@ async function saveWatch(): Promise<void> {
       <div class="pe-search-wrap slsk-query-input">
         <PeIcon
           name="search"
-          :size="13"
+          :size="14"
           class="pe-search-icon"
         />
         <input
           v-model="query"
-          class="pe-input pe-input-sm"
+          class="pe-input"
           type="text"
           placeholder="Search Soulseek..."
           aria-label="Search Soulseek"
@@ -360,28 +367,26 @@ async function saveWatch(): Promise<void> {
       </div>
       <button
         type="submit"
-        class="pe-btn-primary pe-btn-sm"
+        class="pe-btn-primary"
         :disabled="!query.trim() || searching"
       >
         <PeIcon
           name="search"
-          :size="13"
+          :size="14"
         />
         <span>{{ searching ? "Searching..." : "Search" }}</span>
       </button>
-      <div style="width: 112px">
+      <div style="width: 132px">
         <PeSelect
           v-model="formatFilter"
           :options="formatFilterOptions"
-          size="sm"
           aria-label="Filter by format"
         />
       </div>
-      <div style="width: 136px">
+      <div style="width: 156px">
         <PeSelect
           v-model="minBitrate"
           :options="minBitrateOptions"
-          size="sm"
           aria-label="Minimum bitrate"
         />
       </div>
@@ -438,12 +443,12 @@ async function saveWatch(): Promise<void> {
         >
           <button
             type="button"
-            class="pe-btn-primary pe-btn-sm"
+            class="pe-btn-primary"
             @click="connectionDialogOpen = true"
           >
             <PeIcon
               name="sliders"
-              :size="13"
+              :size="14"
             />
             <span>Configure slskd</span>
           </button>
@@ -515,8 +520,10 @@ async function saveWatch(): Promise<void> {
 
     <!-- Resizable Docked Bottom Tabbed Pane: Jobs / Curated Shares / Reconcile Watch -->
     <PeDock
+      ref="dockRef"
       storage-key="pe.dock.soulseek"
-      :default-height="230"
+      :default-height="260"
+      :initial-collapsed="true"
     >
       <template #tabs>
         <button
@@ -930,46 +937,47 @@ async function saveWatch(): Promise<void> {
 }
 
 .slsk-health-bar {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .slsk-filter-bar {
-  padding: 10px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-shrink: 0;
 }
 
 .slsk-query-input {
-  width: 240px;
+  width: 300px;
+  max-width: 100%;
 }
 
 .slsk-meta-note {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
   margin-left: auto;
 }
 
 .slsk-strip {
-  padding: 6px 16px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--hairline);
-  border-left: 2px solid var(--ok);
+  border-left: 3px solid var(--ok);
   background: var(--bg-elevated);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
 .slsk-strip-msg {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .slsk-strip--err {
@@ -981,6 +989,8 @@ async function saveWatch(): Promise<void> {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .slsk-row {
@@ -996,13 +1006,13 @@ async function saveWatch(): Promise<void> {
 }
 
 .slsk-dock-empty {
-  padding: 14px;
-  font-size: 12px;
+  padding: 18px 20px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
 .slsk-watch-pad {
-  padding: 14px;
+  padding: 18px 20px;
 }
 
 .slsk-watch-row {

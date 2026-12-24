@@ -13,6 +13,7 @@ import {
   formatBytes,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
 import { jobEventsToLogLines } from "../composables/useLogFormat";
@@ -23,6 +24,12 @@ interface EncodeBackend {
   available: boolean;
   devices?: string[];
   reason?: string;
+}
+
+interface FileRoot {
+  id: string;
+  label: string;
+  default?: boolean;
 }
 
 interface FileEntry {
@@ -53,12 +60,22 @@ const isActive = computed(() => activeView.value === "encode");
 const backends = ref<EncodeBackend[]>([]);
 const backendsLoading = ref(true);
 
-// File browser under downloads root
+// File browser across configured roots (Downloads, named roots, Home, Host)
+const fileRoots = ref<FileRoot[]>([]);
+const currentRootId = ref("downloads");
 const dirStack = ref<{ id: string; name: string }[]>([]);
 const entries = ref<FileEntry[]>([]);
 const filesLoading = ref(true);
 const filesError = ref("");
 const selectedFile = ref<FileEntry | null>(null);
+
+const currentRootLabel = computed(
+  () => fileRoots.value.find((r) => r.id === currentRootId.value)?.label ?? "Downloads",
+);
+const currentDirId = computed(() => dirStack.value[dirStack.value.length - 1]?.id ?? "");
+const canSelectCurrentFolder = computed(
+  () => dirStack.value.length > 0 || currentRootId.value !== "host",
+);
 
 // Encode workbench options
 const encoder = ref<"auto" | "qsv" | "amf" | "nvenc">("auto");
@@ -81,7 +98,14 @@ const starting = ref(false);
 const submitMessage = ref("");
 const submitError = ref("");
 const dockTab = ref<"jobs" | "output">("jobs");
+const dockRef = ref<InstanceType<typeof PeDock> | null>(null);
 const activeEncodeJobId = ref<string | null>(null);
+
+watch([() => jobs.value.length, activeEncodeJobId], ([jobCount, activeId]) => {
+  if (jobCount > 0 || activeId) {
+    dockRef.value?.expand?.();
+  }
+});
 
 const streamJobId = computed<string | null>(() =>
   isActive.value ? activeEncodeJobId.value : null,
@@ -123,13 +147,29 @@ const encoderOptions: { value: "auto" | "qsv" | "amf" | "nvenc"; label: string }
   { value: "amf", label: "AMD AMF (av1_amf)" },
 ];
 
-const deviceOptions = computed<{ value: string; label: string }[]>(() => [
-  {
-    value: "",
-    label: availableDevices.value.length ? "Default device" : "Auto / none detected",
-  },
-  ...availableDevices.value.map((d) => ({ value: d, label: d })),
-]);
+const deviceOptions = computed<{ value: string; label: string }[]>(() => {
+  let autoLabel = "Auto / none detected";
+  if (availableDevices.value.length === 1) {
+    autoLabel = `Auto (${availableDevices.value[0]})`;
+  } else if (availableDevices.value.length > 1) {
+    autoLabel = `Auto (all ${availableDevices.value.length} detected)`;
+  }
+  return [
+    { value: "", label: autoLabel },
+    ...availableDevices.value.map((d) => ({ value: d, label: d })),
+  ];
+});
+
+const deviceWarning = computed(() => {
+  if (backendsLoading.value) return "";
+  const current = currentBackendObj.value;
+  if (!current?.available || availableDevices.value.length > 0) return "";
+  if (current.name !== "qsv" && current.name !== "amf") return "";
+  return (
+    current.reason ||
+    "No /dev/dri render devices detected. If running in Docker, pass /dev/dri into the container (docker-compose.gpu.yml)."
+  );
+});
 
 function entryIcon(e: FileEntry): IconName {
   if (e.isDir) return "folder";
@@ -157,14 +197,31 @@ async function loadBackends(): Promise<void> {
   }
 }
 
-async function loadFiles(dirId?: string): Promise<void> {
+async function loadFileRoots(): Promise<void> {
+  const { data, response } = await api.GET("/api/v1/files/roots");
+  if (!response.ok || !data) return;
+  const roots = (data as unknown as { roots?: FileRoot[] }).roots ?? [];
+  if (roots.length === 0) return;
+  fileRoots.value = roots;
+  if (!roots.some((r) => r.id === currentRootId.value)) {
+    const def = roots.find((r) => r.default) ?? roots[0];
+    currentRootId.value = def.id;
+  }
+}
+
+async function loadFiles(rootId?: string, dirId?: string): Promise<void> {
   filesLoading.value = true;
   filesError.value = "";
+  const activeRoot = rootId || currentRootId.value;
+  const query: { root?: string; dir?: string } = {};
+  if (activeRoot && activeRoot !== "downloads") query.root = activeRoot;
+  if (dirId) query.dir = dirId;
   const { data, error, response } = await api.GET("/api/v1/files", {
-    params: dirId ? { query: { dir: dirId } } : undefined,
+    params: query.root || query.dir ? { query } : undefined,
   });
   filesLoading.value = false;
   if (!response.ok || !data) {
+    entries.value = [];
     filesError.value = apiErrorMessage(response.status, error, `Could not list files (${response.status})`);
     return;
   }
@@ -191,10 +248,28 @@ async function loadJobs(): Promise<void> {
   }
 }
 
+function selectRoot(root: FileRoot): void {
+  if (root.id === currentRootId.value && dirStack.value.length === 0) return;
+  currentRootId.value = root.id;
+  dirStack.value = [];
+  selectedFile.value = null;
+  void loadFiles(root.id);
+}
+
+function selectCurrentFolder(): void {
+  if (!canSelectCurrentFolder.value) return;
+  const current = dirStack.value[dirStack.value.length - 1];
+  if (current) {
+    selectedFile.value = { id: current.id, name: current.name, isDir: true };
+    return;
+  }
+  selectedFile.value = { id: currentRootId.value, name: currentRootLabel.value, isDir: true };
+}
+
 function enterDir(entry: FileEntry): void {
   if (!entry.isDir) return;
   dirStack.value = [...dirStack.value, { id: entry.id, name: entry.name }];
-  void loadFiles(entry.id);
+  void loadFiles(currentRootId.value, entry.id);
 }
 
 function goUpDir(): void {
@@ -202,14 +277,14 @@ function goUpDir(): void {
   const next = dirStack.value.slice(0, -1);
   dirStack.value = next;
   const parent = next[next.length - 1];
-  void loadFiles(parent?.id);
+  void loadFiles(currentRootId.value, parent?.id);
 }
 
 function goToCrumb(idx: number): void {
   const next = idx < 0 ? [] : dirStack.value.slice(0, idx + 1);
   dirStack.value = next;
   const parent = next[next.length - 1];
-  void loadFiles(parent?.id);
+  void loadFiles(currentRootId.value, parent?.id);
 }
 
 function buildEncodeBody(dryRun: boolean) {
@@ -330,6 +405,7 @@ watch(pendingEncodeSource, (next) => {
 onMounted(() => {
   consumePendingSource();
   void loadBackends();
+  void loadFileRoots();
   void loadFiles();
   void loadJobs();
   startPolling();
@@ -337,6 +413,7 @@ onMounted(() => {
 
 onActivated(() => {
   consumePendingSource();
+  void loadFileRoots();
   void loadJobs();
   startPolling();
 });
@@ -364,23 +441,20 @@ onBeforeUnmount(() => {
         <span
           v-for="b in backends"
           :key="b.name"
-          class="pe-status-inline enc-hw-item"
+          :class="['pe-tag', b.available ? 'pe-tag--ok' : 'enc-hw-off']"
           :title="b.devices?.length ? `Devices: ${b.devices.join(', ')}` : (b.reason || '')"
         >
           <span
             class="pe-status-sq"
             :style="{ background: b.available ? 'var(--ok)' : 'var(--text-3)' }"
           />
-          <span
-            class="pe-mono"
-            :style="{ color: b.available ? 'var(--text-1)' : 'var(--text-3)' }"
-          >{{ b.name }}</span>
+          <span class="pe-mono">{{ b.name }}</span>
         </span>
       </div>
       <button
         type="button"
         class="pe-btn-secondary pe-btn-sm"
-        @click="loadFiles(dirStack[dirStack.length - 1]?.id); loadJobs()"
+        @click="loadBackends(); loadFileRoots(); loadFiles(currentRootId, currentDirId || undefined); loadJobs()"
       >
         <PeIcon
           name="refresh"
@@ -391,8 +465,25 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <div class="enc-main-split">
-      <!-- Left Source Browser Pane with Breadcrumbs -->
+      <!-- Left Source Browser Pane with Root Switcher & Breadcrumbs -->
       <aside class="enc-source-pane">
+        <div
+          v-if="fileRoots.length > 1"
+          class="enc-roots-bar"
+          role="group"
+          aria-label="File locations"
+        >
+          <button
+            v-for="root in fileRoots"
+            :key="root.id"
+            type="button"
+            :class="['enc-root-tab', { 'enc-root-tab--active': root.id === currentRootId }]"
+            @click="selectRoot(root)"
+          >
+            {{ root.label }}
+          </button>
+        </div>
+
         <div class="enc-source-head">
           <div class="enc-crumbs">
             <button
@@ -400,7 +491,7 @@ onBeforeUnmount(() => {
               class="enc-crumb"
               @click="goToCrumb(-1)"
             >
-              Downloads
+              {{ currentRootLabel }}
             </button>
             <template
               v-for="(c, idx) in dirStack"
@@ -416,18 +507,29 @@ onBeforeUnmount(() => {
               </button>
             </template>
           </div>
-          <button
-            v-if="dirStack.length > 0"
-            type="button"
-            class="pe-btn-ghost pe-btn-xs"
-            @click="goUpDir"
-          >
-            <PeIcon
-              name="arrow-up"
-              :size="11"
-            />
-            <span>Up</span>
-          </button>
+          <div class="enc-source-head-actions">
+            <button
+              v-if="canSelectCurrentFolder"
+              type="button"
+              class="pe-btn-ghost pe-btn-xs"
+              title="Encode this folder"
+              @click="selectCurrentFolder"
+            >
+              <span>Use folder</span>
+            </button>
+            <button
+              v-if="dirStack.length > 0"
+              type="button"
+              class="pe-btn-ghost pe-btn-xs"
+              @click="goUpDir"
+            >
+              <PeIcon
+                name="arrow-up"
+                :size="11"
+              />
+              <span>Up</span>
+            </button>
+          </div>
         </div>
 
         <div class="enc-source-list">
@@ -435,7 +537,7 @@ onBeforeUnmount(() => {
             v-if="filesError"
             state="error"
             :message="filesError"
-            @retry="loadFiles(dirStack[dirStack.length - 1]?.id)"
+            @retry="loadFiles(currentRootId, currentDirId || undefined)"
           />
           <PeState
             v-else-if="filesLoading"
@@ -494,7 +596,13 @@ onBeforeUnmount(() => {
         <div class="enc-workbench">
           <div class="enc-selected-bar">
             <span class="enc-muted">Selected source</span>
-            <span class="pe-mono">{{ selectedFile ? selectedFile.name : "None selected" }}</span>
+            <span :class="['pe-tag', selectedFile ? 'pe-tag--accent' : '']">
+              <PeIcon
+                :name="selectedFile ? entryIcon(selectedFile) : 'file'"
+                :size="13"
+              />
+              <span class="pe-mono">{{ selectedFile ? selectedFile.name : "None selected" }}</span>
+            </span>
           </div>
 
           <div class="enc-grid">
@@ -555,6 +663,13 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <div
+            v-if="deviceWarning"
+            class="enc-warn-text"
+          >
+            {{ deviceWarning }}
+          </div>
+
           <div class="enc-opts-row">
             <label class="pe-check-row">
               <input
@@ -564,9 +679,25 @@ onBeforeUnmount(() => {
               >
               <span>Remove original after successful encode</span>
             </label>
-            <span class="enc-spec-note">
-              Container: Matroska (.mkv), audio &amp; subtitles stream-copied, metadata preserved
-            </span>
+          </div>
+
+          <div class="enc-specs-strip">
+            <div class="enc-spec-cell">
+              <span class="enc-spec-k">Container</span>
+              <span class="enc-spec-v">Matroska (.mkv)</span>
+            </div>
+            <div class="enc-spec-cell">
+              <span class="enc-spec-k">Audio</span>
+              <span class="enc-spec-v">Stream copied</span>
+            </div>
+            <div class="enc-spec-cell">
+              <span class="enc-spec-k">Subtitles</span>
+              <span class="enc-spec-v">Stream copied</span>
+            </div>
+            <div class="enc-spec-cell">
+              <span class="enc-spec-k">Metadata</span>
+              <span class="enc-spec-v">Preserved</span>
+            </div>
           </div>
 
           <!-- Live backend dry-run ffmpeg command preview -->
@@ -656,8 +787,10 @@ onBeforeUnmount(() => {
 
         <!-- Resizable Dock: Encode Jobs + Live Streaming Output Log -->
         <PeDock
+          ref="dockRef"
           storage-key="pe.dock.encode"
-          :default-height="230"
+          :default-height="260"
+          :initial-collapsed="true"
         >
           <template #tabs>
             <button
@@ -788,10 +921,7 @@ onBeforeUnmount(() => {
                     {{ j.filesDone ?? 0 }}/{{ j.filesTotal ?? 0 }}
                   </td>
                   <td>
-                    <span
-                      class="pe-status-inline"
-                      :style="{ color: statusColorVar(j.status) }"
-                    >
+                    <span :class="statusTagClass(j.status)">
                       <span
                         class="pe-status-sq"
                         :style="{ background: statusColorVar(j.status) }"
@@ -833,12 +963,11 @@ onBeforeUnmount(() => {
 .enc-hw-strip {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  gap: 6px;
 }
 
-.enc-hw-item {
-  font-weight: 400;
+.enc-hw-off {
+  opacity: 0.65;
 }
 
 .enc-main-split {
@@ -849,7 +978,7 @@ onBeforeUnmount(() => {
 }
 
 .enc-source-pane {
-  width: 248px;
+  width: clamp(290px, 28%, 380px);
   flex-shrink: 0;
   border-right: 1px solid var(--hairline);
   background: var(--bg-chrome);
@@ -858,20 +987,65 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.enc-source-head {
-  padding: 6px 10px;
+.enc-roots-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  overflow-x: auto;
   border-bottom: 1px solid var(--hairline);
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.enc-roots-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.enc-root-tab {
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.enc-root-tab:hover {
+  color: var(--text-1);
+}
+
+.enc-root-tab--active {
+  color: var(--text-1);
+  border-bottom-color: var(--accent);
+}
+
+.enc-source-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-surface);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.enc-source-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .enc-crumbs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   overflow-x: auto;
   white-space: nowrap;
@@ -881,20 +1055,20 @@ onBeforeUnmount(() => {
   padding: 0 2px;
   border: none;
   background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--text-1);
+  font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .enc-crumb:hover {
-  color: var(--text-1);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
 .enc-crumb-sep {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .enc-source-list {
@@ -903,23 +1077,24 @@ onBeforeUnmount(() => {
 }
 
 .enc-source-empty {
-  padding: 14px 12px;
-  font-size: 12px;
+  padding: 18px 14px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
 .enc-source-item {
-  padding: 7px 10px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--hairline);
-  border-left: 2px solid transparent;
+  border-left: 3px solid transparent;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  transition: background-color 80ms ease;
 }
 
 .enc-source-item:hover {
-  background: var(--bg-elevated);
+  background: var(--bg-surface);
 }
 
 .enc-source-item--selected {
@@ -931,13 +1106,13 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 
 .enc-source-name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -946,7 +1121,7 @@ onBeforeUnmount(() => {
 }
 
 .enc-source-item--selected .enc-source-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .enc-open-dir {
@@ -956,9 +1131,9 @@ onBeforeUnmount(() => {
 .enc-source-meta {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-3);
-  padding-left: 19px;
+  padding-left: 22px;
 }
 
 .enc-right-col {
@@ -973,52 +1148,100 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px;
+  padding: 24px 28px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .enc-selected-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  padding-bottom: 10px;
+  gap: 12px;
+  font-size: 14px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--hairline);
 }
 
 .enc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+@media (max-width: 640px) {
+  .enc-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .enc-opts-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
-.enc-spec-note {
+.enc-specs-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-surface);
+}
+
+.enc-spec-cell {
+  padding: 10px 14px;
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.enc-spec-cell:last-child {
+  border-right: none;
+}
+
+.enc-spec-k {
   font-size: 12px;
   color: var(--text-3);
 }
 
+.enc-spec-v {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+@media (max-width: 720px) {
+  .enc-specs-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .enc-spec-cell:nth-child(2) {
+    border-right: none;
+  }
+
+  .enc-spec-cell:nth-child(1),
+  .enc-spec-cell:nth-child(2) {
+    border-bottom: 1px solid var(--hairline);
+  }
+}
+
 .enc-preview-row {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .enc-preview-actions {
   display: inline-flex;
-  gap: 4px;
+  gap: 6px;
 }
 
 .enc-cmd-box {
   margin: 0;
-  max-height: 150px;
+  min-height: 88px;
+  max-height: 220px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
@@ -1026,30 +1249,33 @@ onBeforeUnmount(() => {
 
 .enc-cmd-empty {
   font-family: var(--pe-font-ui);
-  font-size: 12px;
+  font-size: 13.5px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
 }
 
 .enc-actions-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .enc-warn-text {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--warn);
 }
 
 .enc-dock-id,
 .enc-sse-state {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
 .enc-dock-empty {
-  padding: 14px;
-  font-size: 12px;
+  padding: 18px 20px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -1064,8 +1290,8 @@ onBeforeUnmount(() => {
 }
 
 .enc-prog-pct {
-  font-size: 12px;
-  width: 34px;
+  font-size: 13px;
+  width: 38px;
   text-align: right;
   color: var(--text-2);
 }

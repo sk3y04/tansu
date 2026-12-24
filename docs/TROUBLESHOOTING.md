@@ -132,6 +132,21 @@ tansu install
 
 Or bind-mount the cache directory persistently.
 
+### Encode shows "Auto / none detected" for GPU devices in Docker
+
+Containers cannot see host `/dev/dri/renderD*` nodes unless they are passed
+through. On Linux hosts with Intel QSV or AMD GPUs, start Compose with the GPU
+overlay:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+```
+
+If `/dev/dri/renderD*` is owned by a restricted group (for example `0660 root:render`),
+find its numeric GID with `stat -c '%g' /dev/dri/renderD128` and set
+`RENDER_GID=<gid>` in `.env`. Rebuild the image so it includes the Intel
+VA-API/oneVPL runtime drivers (`intel-media-driver`, `onevpl-intel-gpu` on `x86_64`).
+
 ## Preview issues
 
 ### Dry run to see what will download

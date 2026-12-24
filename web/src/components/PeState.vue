@@ -45,12 +45,12 @@ const emit = defineEmits<{ retry: [] }>();
 
 <style scoped>
 .pe-state {
-  padding: 18px 20px;
+  padding: 24px 24px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .pe-state-sq {

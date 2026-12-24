@@ -121,43 +121,48 @@ const selectedLabel = computed(
 <style>
 .pe-select-trigger {
   width: 100%;
-  height: 32px;
-  padding: 0 9px 0 10px;
+  height: 38px;
+  padding: 0 10px 0 12px;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--bg-chrome);
-  border: 1px solid var(--input-border);
+  background: var(--bg-elevated);
+  border: 1px solid var(--btn-border);
   border-radius: 4px;
   color: var(--text-1);
   font-family: var(--pe-font-ui);
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
   outline: none;
-  transition: border-color 110ms ease, background-color 110ms ease;
+  transition: border-color 110ms ease, background-color 110ms ease, box-shadow 110ms ease;
 }
 
 .pe-select-trigger--sm {
-  height: 28px;
-  padding: 0 7px 0 8px;
-  font-size: 12px;
+  height: 32px;
+  padding: 0 9px 0 10px;
+  font-size: 13px;
 }
 
 .pe-select-trigger:hover:not([data-disabled]) {
+  background: var(--bg-hover);
   border-color: var(--border-strong);
 }
 
 .pe-select-trigger:focus-visible,
 .pe-select-trigger[data-state="open"] {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
   outline: none;
 }
 
 .pe-select-trigger[data-disabled] {
-  opacity: 0.48;
+  background: var(--btn-disabled-bg);
+  border-color: var(--btn-disabled-border);
+  color: var(--btn-disabled-text);
   cursor: not-allowed;
 }
 
@@ -170,7 +175,7 @@ const selectedLabel = computed(
 }
 
 .pe-select-chevron {
-  color: var(--text-3);
+  color: var(--text-2);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -203,15 +208,15 @@ const selectedLabel = computed(
 }
 
 .pe-select-item {
-  height: 28px;
-  padding: 0 8px 0 9px;
+  height: 36px;
+  padding: 0 10px 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   border-radius: 3px;
   font-family: var(--pe-font-ui);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-1);
   cursor: pointer;
   outline: none;
@@ -225,7 +230,7 @@ const selectedLabel = computed(
 }
 
 .pe-select-item[data-state="checked"] {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .pe-select-item[data-disabled] {
@@ -235,7 +240,7 @@ const selectedLabel = computed(
 }
 
 .pe-select-check {
-  color: var(--accent);
+  color: var(--accent-text);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;

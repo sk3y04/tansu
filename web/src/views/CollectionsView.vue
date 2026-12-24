@@ -14,6 +14,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
 import { jobEventsToLogLines } from "../composables/useLogFormat";
@@ -366,10 +367,7 @@ async function deleteCollection(name: string): Promise<void> {
               {{ formatTimestamp(c.lastSyncAt) }}
             </td>
             <td>
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(c.lastSyncStatus) }"
-              >
+              <span :class="c.lastSyncStatus ? statusTagClass(c.lastSyncStatus) : 'pe-tag'">
                 <span
                   class="pe-status-sq"
                   :style="{ background: statusColorVar(c.lastSyncStatus) }"
@@ -587,17 +585,17 @@ async function deleteCollection(name: string): Promise<void> {
 }
 
 .col-add-bar {
-  padding: 10px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-shrink: 0;
 }
 
 .col-name-input {
-  width: 180px;
+  width: 210px;
   flex-shrink: 0;
 }
 
@@ -642,6 +640,8 @@ async function deleteCollection(name: string): Promise<void> {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .col-row {

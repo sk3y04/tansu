@@ -13,7 +13,11 @@ import (
 // FileRootDownloads is the opaque id of the default configured download root.
 // File and directory ids never expose the absolute server path: they are
 // base64url of "<rootID>:<relPath>", resolved server-side.
-const FileRootDownloads = "downloads"
+const (
+	FileRootDownloads = "downloads"
+	FileRootHome      = "home"
+	FileRootHost      = "host"
+)
 
 // ValidFileRootID reports whether id is a safe named download root identifier.
 func ValidFileRootID(id string) bool {
@@ -42,11 +46,13 @@ type FileRootListDTO struct {
 	Roots []FileRootDTO `json:"roots"`
 }
 
-// ListFileRoots lists the configured download roots, default root first.
+// ListFileRoots lists the configured download roots: default root first,
+// custom named roots sorted alphabetically, then optional host roots (Home,
+// Host). Labels never expose raw server paths.
 func (s *Service) ListFileRoots() FileRootListDTO {
 	ids := make([]string, 0, len(s.fileRoots))
 	for id := range s.fileRoots {
-		if id != FileRootDownloads {
+		if id != FileRootDownloads && id != FileRootHome && id != FileRootHost {
 			ids = append(ids, id)
 		}
 	}
@@ -57,6 +63,12 @@ func (s *Service) ListFileRoots() FileRootListDTO {
 	}
 	for _, id := range ids {
 		roots = append(roots, FileRootDTO{ID: id, Label: id})
+	}
+	if _, ok := s.fileRoots[FileRootHome]; ok {
+		roots = append(roots, FileRootDTO{ID: FileRootHome, Label: "Home"})
+	}
+	if _, ok := s.fileRoots[FileRootHost]; ok {
+		roots = append(roots, FileRootDTO{ID: FileRootHost, Label: "Host"})
 	}
 	return FileRootListDTO{Roots: roots}
 }
@@ -93,10 +105,41 @@ func (s *Service) ResolveFilePath(id string) (path, rootID string, ok bool) {
 	}
 	cleanRoot := filepath.Clean(root)
 	joined := filepath.Clean(filepath.Join(root, filepath.FromSlash(rel)))
-	if joined != cleanRoot && !strings.HasPrefix(joined, cleanRoot+string(os.PathSeparator)) {
+	if !isWithinRoot(cleanRoot, joined) {
 		return "", "", false
 	}
 	return joined, rid, true
+}
+
+// ResolveFileOrRoot resolves either a bare configured root ID or an opaque
+// file/directory ID to its canonical path inside that root.
+func (s *Service) ResolveFileOrRoot(id string) (path, rootID string, ok bool) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", "", false
+	}
+	if root, known := s.fileRoots[id]; known {
+		return filepath.Clean(root), id, true
+	}
+	return s.ResolveFilePath(id)
+}
+
+func isWithinRoot(root, candidate string) bool {
+	cleanRoot := filepath.Clean(root)
+	cleanPath := filepath.Clean(candidate)
+	if cleanPath == cleanRoot {
+		return true
+	}
+	sep := string(os.PathSeparator)
+	if strings.HasSuffix(cleanRoot, sep) {
+		return strings.HasPrefix(cleanPath, cleanRoot)
+	}
+	return strings.HasPrefix(cleanPath, cleanRoot+sep)
+}
+
+func isFilesystemRoot(path string) bool {
+	clean := filepath.Clean(path)
+	return filepath.Dir(clean) == clean
 }
 
 // FileEntryDTO is one file-browser listing row.
@@ -210,7 +253,7 @@ func (s *Service) withinRoot(rootID, path string) bool {
 	if err != nil {
 		return false
 	}
-	return realPath == realRoot || strings.HasPrefix(realPath, realRoot+string(os.PathSeparator))
+	return isWithinRoot(realRoot, realPath)
 }
 
 // ListFiles lists a directory under the default download root. Only opaque
@@ -247,6 +290,9 @@ func (s *Service) ListFilesInRoot(rootID, dirParam string) (FileListingDTO, erro
 		if err != nil || !info.IsDir() {
 			return FileListingDTO{}, NewError("not_found", "no such directory")
 		}
+		if !s.withinRoot(rootID, path) {
+			return FileListingDTO{}, NewError("not_found", "no such directory")
+		}
 		absDir = path
 	}
 
@@ -254,6 +300,9 @@ func (s *Service) ListFilesInRoot(rootID, dirParam string) (FileListingDTO, erro
 	if err != nil {
 		if os.IsNotExist(err) && dirParam == "" {
 			return FileListingDTO{Root: rootID, Entries: []FileEntryDTO{}}, nil
+		}
+		if os.IsPermission(err) {
+			return FileListingDTO{}, NewError("forbidden", "permission denied")
 		}
 		return FileListingDTO{}, NewError("not_found", "no such directory")
 	}
@@ -263,19 +312,34 @@ func (s *Service) ListFilesInRoot(rootID, dirParam string) (FileListingDTO, erro
 		out.Dir = dirParam
 	}
 	type named struct {
-		name string
-		info os.DirEntry
+		name  string
+		isDir bool
+		info  os.DirEntry
+		stat  os.FileInfo
 	}
 	var sorted []named
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		sorted = append(sorted, named{name: e.Name(), info: e})
+		childAbs := filepath.Join(absDir, e.Name())
+		isDir := e.IsDir()
+		var stat os.FileInfo
+		if e.Type()&os.ModeSymlink != 0 {
+			// Follow symlinks only when their target remains inside the root so
+			// symlinked media folders are browsable without escaping confinement.
+			if s.withinRoot(rootID, childAbs) {
+				if fi, serr := os.Stat(childAbs); serr == nil {
+					stat = fi
+					isDir = fi.IsDir()
+				}
+			}
+		}
+		sorted = append(sorted, named{name: e.Name(), isDir: isDir, info: e, stat: stat})
 	}
 	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].info.IsDir() != sorted[j].info.IsDir() {
-			return sorted[i].info.IsDir()
+		if sorted[i].isDir != sorted[j].isDir {
+			return sorted[i].isDir
 		}
 		return sorted[i].name < sorted[j].name
 	})
@@ -285,9 +349,15 @@ func (s *Service) ListFilesInRoot(rootID, dirParam string) (FileListingDTO, erro
 		if rerr != nil {
 			continue
 		}
-		entry := FileEntryDTO{ID: EncodeFileID(rootID, filepath.ToSlash(rel)), Name: item.name, IsDir: item.info.IsDir()}
-		if !item.info.IsDir() {
-			if info, ierr := item.info.Info(); ierr == nil {
+		entry := FileEntryDTO{ID: EncodeFileID(rootID, filepath.ToSlash(rel)), Name: item.name, IsDir: item.isDir}
+		if !item.isDir {
+			info := item.stat
+			if info == nil {
+				if i, ierr := item.info.Info(); ierr == nil {
+					info = i
+				}
+			}
+			if info != nil {
 				entry.Bytes = info.Size()
 				entry.ModifiedAt = formatTimeUTC(info.ModTime())
 				entry.MediaKind = MediaKindFor(item.name)
@@ -300,8 +370,8 @@ func (s *Service) ListFilesInRoot(rootID, dirParam string) (FileListingDTO, erro
 
 // ResolveRawFile validates an opaque file id and returns the on-disk path.
 func (s *Service) ResolveRawFile(id string) (path, name, contentType string, ok bool) {
-	path, _, ok = s.ResolveFilePath(id)
-	if !ok {
+	path, rootID, ok := s.ResolveFilePath(id)
+	if !ok || !s.withinRoot(rootID, path) {
 		return "", "", "", false
 	}
 	info, err := os.Stat(path)

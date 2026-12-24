@@ -10,14 +10,16 @@
 #
 # Run:
 #   docker run --rm -p 8791:8791 -v tansu-data:/data tansu:local
+#   docker run --rm -p 8791:8791 --device /dev/dri:/dev/dri -v tansu-data:/data tansu:local
 #   docker run --rm tansu:local --help
 #   docker run --rm tansu:local status <session>
 #
 # Multi-stage on purpose: a node stage builds the SPA into web/dist, then the
 # Go workspace build embeds it, so one static binary serves both the API/UI
-# and the CLI/TUI. ffmpeg comes from the distro package; yt-dlp auto-installs
-# into the persistent cache on first use (`tansu install` pre-warms it),
-# and Chrome/Chromium is intentionally not bundled in the minimal image.
+# and the CLI/TUI. ffmpeg (plus Intel VA-API/oneVPL QSV runtime drivers on
+# x86_64) comes from the distro packages; yt-dlp auto-installs into the
+# persistent cache on first use (`tansu install` pre-warms it), and
+# Chrome/Chromium is intentionally not bundled in the minimal image.
 
 ARG VERSION=dev
 ARG COMMIT=unknown
@@ -64,7 +66,7 @@ RUN GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -trimpath -buildvcs=false
 # Stage 3 - minimal runtime. Non-root UID/GID default to 10001; compose/build
 # args can align them with the host operator (see docker-compose.yml). All
 # durable state lives under /data: downloads, vault, config and runner state.
-FROM alpine:3.22 AS runtime
+FROM alpine:3.25 AS runtime
 ARG UID=10001
 ARG GID=10001
 ARG VERSION
@@ -76,13 +78,18 @@ LABEL org.opencontainers.image.title="tansu" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${BUILD_DATE}"
 RUN apk add --no-cache ca-certificates ffmpeg tzdata && \
+    if [ "$(uname -m)" = "x86_64" ]; then \
+      apk add --no-cache intel-media-driver onevpl-intel-gpu; \
+    fi && \
     addgroup -S -g "${GID}" tansu && \
     adduser -S -D -H -u "${UID}" -h /home/tansu -s /sbin/nologin -G tansu tansu && \
-    mkdir -p /data/downloads /data/vault /data/config /data/state /data/cache /data/cookies /home/tansu && \
+    mkdir -p /data/downloads /data/roots /data/vault /data/config /data/state /data/cache /data/cookies /home/tansu && \
     chown -R tansu:tansu /data /home/tansu
 COPY --from=build /out/tansu /usr/local/bin/tansu
 ENV HOME=/home/tansu \
-    TANSU_DATA_DIR=/data
+    TANSU_DATA_DIR=/data \
+    TANSU_ROOTS_DIR=/data/roots \
+    TANSU_HOST_FS_ROOT=/host
 USER tansu
 WORKDIR /data
 VOLUME /data

@@ -13,8 +13,8 @@ const props = withDefaults(
   }>(),
   {
     storageKey: "pe.dock.height",
-    defaultHeight: 240,
-    minHeight: 120,
+    defaultHeight: 280,
+    minHeight: 140,
     maxRatio: 0.78,
     testid: undefined,
     initialCollapsed: false,
@@ -65,7 +65,7 @@ function clampHeight(px: number): number {
 
 const dockStyle = computed(() => {
   if (collapsed.value) {
-    return { height: "33px" };
+    return { height: "39px" };
   }
   if (maximized.value) {
     return { height: `${maxAllowedHeight()}px` };
@@ -80,7 +80,7 @@ function onPointerDown(e: PointerEvent): void {
   dragging.value = true;
   dragStartY = e.clientY;
   dragStartHeight = collapsed.value
-    ? 33
+    ? 39
     : maximized.value
       ? maxAllowedHeight()
       : height.value;
@@ -175,7 +175,14 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="dockEl"
-    :class="['pe-dock-shell', { 'pe-dock-shell--dragging': dragging, 'pe-dock-shell--collapsed': collapsed }]"
+    :class="[
+      'pe-dock-shell',
+      {
+        'pe-dock-shell--dragging': dragging,
+        'pe-dock-shell--collapsed': collapsed,
+        'pe-dock-shell--maximized': maximized,
+      },
+    ]"
     :style="dockStyle"
     :data-testid="testid"
   >
@@ -251,7 +258,11 @@ onBeforeUnmount(() => {
   background: var(--bg-chrome);
   display: flex;
   flex-direction: column;
-  min-height: 33px;
+  min-height: 39px;
+}
+
+.pe-dock-shell:not(.pe-dock-shell--maximized):not(.pe-dock-shell--collapsed):not(.pe-dock-shell--dragging) {
+  max-height: min(50%, calc(100% - 170px));
 }
 
 .pe-dock-splitter {
@@ -263,6 +274,27 @@ onBeforeUnmount(() => {
   cursor: ns-resize;
   z-index: 6;
   background: transparent;
+}
+
+.pe-dock-splitter::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  opacity: 0;
+  transition: opacity 110ms ease;
+}
+
+.pe-dock-splitter:hover::before,
+.pe-dock-splitter:focus-visible::before,
+.pe-dock-shell--dragging .pe-dock-splitter::before {
+  opacity: 1;
+  background: var(--accent-text);
 }
 
 .pe-dock-splitter::after {
@@ -302,8 +334,13 @@ onBeforeUnmount(() => {
 }
 
 .pe-dock-win-btn {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
+  border: 1px solid transparent;
+}
+
+.pe-dock-win-btn:hover {
+  border-color: var(--btn-border);
 }
 </style>

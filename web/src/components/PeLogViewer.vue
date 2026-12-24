@@ -185,7 +185,7 @@ onMounted(() => {
             @click="levelFilter = 'all'"
           >
             <span>All</span>
-            <span class="pe-tabular log-seg-count">{{ lines.length }}</span>
+            <span class="pe-count-tag">{{ lines.length }}</span>
           </button>
           <button
             type="button"
@@ -194,8 +194,7 @@ onMounted(() => {
           >
             <span>Warnings &amp; errors</span>
             <span
-              class="pe-tabular log-seg-count"
-              :style="{ color: issueCount > 0 ? 'var(--warn)' : undefined }"
+              :class="['pe-count-tag', { 'log-issue-count': issueCount > 0 }]"
             >{{ issueCount }}</span>
           </button>
         </div>
@@ -314,10 +313,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 10px;
+  gap: 10px;
+  padding: 7px 14px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -326,42 +325,43 @@ onMounted(() => {
 .log-bar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .log-search {
-  width: 170px;
+  width: 220px;
 }
 
 .log-search-input {
-  height: 24px;
-  font-size: 12px;
+  height: 30px;
+  font-size: 13px;
 }
 
 .log-seg {
-  height: 24px;
+  height: 30px;
 }
 
 .log-seg .pe-seg-btn {
-  height: 18px;
-  font-size: 11.5px;
-  padding: 0 7px;
+  height: 24px;
+  font-size: 12.5px;
+  padding: 0 9px;
 }
 
-.log-seg-count {
-  font-size: 11px;
-  color: var(--text-3);
+.log-issue-count {
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  color: var(--warn);
 }
 
 .log-toggle--active {
   background: var(--bg-selected);
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   color: var(--text-1);
 }
 
 .log-toggle--active .pe-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .log-viewport-wrap {
@@ -376,18 +376,18 @@ onMounted(() => {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 12px;
-  font-size: 12px;
-  line-height: 1.6;
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 1.65;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .log-line {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
   word-break: break-word;
 }
 
@@ -421,8 +421,8 @@ onMounted(() => {
 .log-empty {
   font-family: var(--pe-font-ui);
   color: var(--text-3);
-  font-size: 12px;
-  padding: 4px 0;
+  font-size: 13px;
+  padding: 6px 0;
 }
 
 .log-jump-btn {

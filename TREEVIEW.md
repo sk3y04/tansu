@@ -18,7 +18,9 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 | `CONTRIBUTING.md` | Build/test conventions (hermetic fixture tests, opt-in PG integration) |
 | `SECURITY.md` | Vulnerability reporting policy and trust model |
 | `LICENSE` | MIT |
-| `Dockerfile` | Multi-stage container image: static binary + distro ffmpeg; yt-dlp auto-installs on first use, Chrome not bundled |
+| `Dockerfile` | Multi-stage container image: static binary + distro ffmpeg (with Intel VA-API/oneVPL QSV runtime on x86_64); yt-dlp auto-installs on first use, Chrome not bundled |
+| `docker-compose.gpu.yml` | Linux `/dev/dri` GPU passthrough overlay (mirrored in `deploy/docker-compose.gpu.yml`) |
+| `docker-compose.host.yml` | Host filesystem mount overlay at `/host` for Capture/Library/Encode (mirrored in `deploy/docker-compose.host.yml`) |
 | `.dockerignore` | Keeps the build context to source + go.mod/go.sum |
 | `.golangci.yml` | Lint config: errcheck, govet, ineffassign, staticcheck, unused, misspell, unconvert, gosec; test files analyzed |
 | `.github/dependabot.yml` | Weekly grouped minor/patch updates for go.mod and Actions |

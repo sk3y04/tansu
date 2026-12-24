@@ -2,6 +2,10 @@
 #
 #   cp .env.example .env    # optional: PUID/PGID; set TANSU_WEB_TOKEN only for token mode
 #   docker compose up -d --build
+#   # Linux hosts with Intel/AMD GPU encoding (/dev/dri):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#   # Plus full host directory browsing (Capture, Library, Encode):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.host.yml up -d --build
 #   docker exec -it tansu tansu tui
 #   docker exec -it tansu tansu status <session>
 #
@@ -44,8 +48,9 @@ services:
       # Default host downloads folder + capture manifests (default destination
       # in the web UI). Change the host side via TANSU_HOST_DOWNLOAD_DIR.
       - ${TANSU_HOST_DOWNLOAD_DIR:-./downloads}:/data/downloads
-      # Optional extra host folders: uncomment a mount and add the matching
-      # NAME=/data/roots/NAME entry to TANSU_DOWNLOAD_ROOTS in .env.
+      # Optional extra host folders: mount any directory under /data/roots/<NAME>
+      # to auto-register it as a root in the web UI (no TANSU_DOWNLOAD_ROOTS
+      # entry required), or register explicit mappings via TANSU_DOWNLOAD_ROOTS.
       # - ${TANSU_HOST_MOVIES_DIR:-./movies}:/data/roots/movies
       # - ${TANSU_HOST_PHOTOS_DIR:-./photos}:/data/roots/photos
       # Content-addressed vault + revisions.

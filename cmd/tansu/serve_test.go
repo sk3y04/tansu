@@ -216,3 +216,97 @@ func TestDefaultCookieStorePath(t *testing.T) {
 		t.Errorf("legacy file still present after migration: %v", err)
 	}
 }
+
+func TestResolveHostFSMode(t *testing.T) {
+	cases := []struct {
+		raw        string
+		trustLocal bool
+		want       bool
+		wantErr    bool
+	}{
+		{"", true, true, false},
+		{"", false, false, false},
+		{"auto", true, true, false},
+		{"auto", false, false, false},
+		{"true", false, true, false},
+		{"1", false, true, false},
+		{"false", true, false, false},
+		{"0", true, false, false},
+		{"maybe", true, false, true},
+	}
+	for _, tc := range cases {
+		got, err := resolveHostFSMode(tc.raw, tc.trustLocal)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("resolveHostFSMode(%q, %v) err = %v, wantErr=%v", tc.raw, tc.trustLocal, err, tc.wantErr)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("resolveHostFSMode(%q, %v) = %v, want %v", tc.raw, tc.trustLocal, got, tc.want)
+		}
+	}
+}
+
+func TestDiscoverRootsDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, sub := range []string{"movies", "anime", ".hidden", "downloads", "bad name"} {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "readme.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	roots := map[string]string{"movies": "/custom/movies"}
+	discoverRootsDir(dir, roots)
+
+	if roots["movies"] != "/custom/movies" {
+		t.Fatalf("explicit root was overwritten: %q", roots["movies"])
+	}
+	if roots["anime"] != filepath.Join(dir, "anime") {
+		t.Fatalf("anime root = %q, want %q", roots["anime"], filepath.Join(dir, "anime"))
+	}
+	for _, skipped := range []string{".hidden", "downloads", "bad name", "readme.txt"} {
+		if _, ok := roots[skipped]; ok {
+			t.Errorf("unexpected root %q discovered", skipped)
+		}
+	}
+}
+
+func TestAppendHostFSRoots(t *testing.T) {
+	t.Run("native exposes home and host", func(t *testing.T) {
+		home := t.TempDir()
+		fs := t.TempDir()
+		roots := map[string]string{}
+		appendHostFSRoots(roots, "", home, fs)
+		if roots["home"] != home || roots["host"] != fs {
+			t.Fatalf("roots = %+v", roots)
+		}
+	})
+
+	t.Run("custom host root skips missing dir and container home", func(t *testing.T) {
+		home := t.TempDir()
+		missing := filepath.Join(t.TempDir(), "not-mounted")
+		roots := map[string]string{}
+		appendHostFSRoots(roots, missing, home, "/")
+		if len(roots) != 0 {
+			t.Fatalf("missing custom host root should add nothing, got %+v", roots)
+		}
+
+		mounted := t.TempDir()
+		appendHostFSRoots(roots, mounted, home, "/")
+		if len(roots) != 1 || roots["host"] != mounted {
+			t.Fatalf("mounted custom host root = %+v, want only host=%q", roots, mounted)
+		}
+	})
+
+	t.Run("preserves explicit home/host overrides", func(t *testing.T) {
+		home := t.TempDir()
+		fs := t.TempDir()
+		roots := map[string]string{"home": "/explicit/home", "host": "/explicit/host"}
+		appendHostFSRoots(roots, "", home, fs)
+		if roots["home"] != "/explicit/home" || roots["host"] != "/explicit/host" {
+			t.Fatalf("explicit roots overwritten: %+v", roots)
+		}
+	})
+}

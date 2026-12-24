@@ -15,6 +15,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 
 interface TorrentFile {
@@ -92,6 +93,7 @@ const actingKey = ref<string | null>(null);
 
 const selectedEntryId = ref<string | null>(null);
 const dockTab = ref<"inspect" | "details">("inspect");
+const dockRef = ref<InstanceType<typeof PeDock> | null>(null);
 
 // Import target modal
 const targetDialogOpen = ref(false);
@@ -112,6 +114,12 @@ const selectedEntry = computed<TorrentEntry | null>(() => {
 
 const showInspectorPortal = computed(() => Boolean(isActive.value && selectedEntry.value));
 useViewInspector(showInspectorPortal);
+
+watch([inspected, selectedEntry], ([nextInspect, nextEntry]) => {
+  if (nextInspect || nextEntry) {
+    dockRef.value?.expand?.();
+  }
+});
 
 const filteredInspectedFiles = computed(() => {
   if (!inspected.value) return [];
@@ -454,9 +462,15 @@ onBeforeUnmount(() => {
         v-if="status"
         class="tor-status-readout pe-tabular"
       >
-        <span>Runner: <strong :style="{ color: status.runner === 'owned' ? 'var(--ok)' : 'var(--warn)' }">{{ status.runner }}</strong></span>
-        <span>Active: {{ status.active }}</span>
-        <span>Completed: {{ status.completed }}</span>
+        <span :class="['pe-tag', status.runner === 'owned' ? 'pe-tag--ok' : 'pe-tag--warn']">
+          <span
+            class="pe-status-sq"
+            :style="{ background: status.runner === 'owned' ? 'var(--ok)' : 'var(--warn)' }"
+          />
+          <span>Runner: {{ status.runner }}</span>
+        </span>
+        <span class="pe-tag">Active: {{ status.active }}</span>
+        <span class="pe-tag">Completed: {{ status.completed }}</span>
       </div>
       <button
         type="button"
@@ -475,7 +489,7 @@ onBeforeUnmount(() => {
     <div class="tor-intake">
       <input
         v-model="magnetInput"
-        class="pe-input pe-input-sm pe-mono tor-magnet-input"
+        class="pe-input pe-mono tor-magnet-input"
         type="text"
         autocomplete="off"
         placeholder="magnet:?xt=urn:btih:..."
@@ -484,13 +498,13 @@ onBeforeUnmount(() => {
       >
       <button
         type="button"
-        class="pe-btn-primary pe-btn-sm"
+        class="pe-btn-primary"
         :disabled="!magnetInput.trim() || inspecting"
         @click="inspectMagnet"
       >
         <PeIcon
           name="search"
-          :size="13"
+          :size="14"
         />
         <span>{{ inspecting ? "Inspecting..." : "Inspect magnet" }}</span>
       </button>
@@ -504,13 +518,13 @@ onBeforeUnmount(() => {
       >
       <button
         type="button"
-        class="pe-btn-secondary pe-btn-sm"
+        class="pe-btn-secondary"
         :disabled="inspecting"
         @click="fileInputRef?.click()"
       >
         <PeIcon
           name="upload"
-          :size="13"
+          :size="14"
         />
         <span>Preview .torrent</span>
       </button>
@@ -559,7 +573,22 @@ onBeforeUnmount(() => {
         icon="torrent"
         title="Torrent queue is empty"
         hint="Inspect a magnet URI above, pick the exact files you want in the resizable bottom pane, and enqueue them."
-      />
+      >
+        <template #actions>
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            :disabled="inspecting"
+            @click="fileInputRef?.click()"
+          >
+            <PeIcon
+              name="upload"
+              :size="13"
+            />
+            <span>Preview local .torrent</span>
+          </button>
+        </template>
+      </PeEmpty>
       <table
         v-else
         class="pe-table"
@@ -613,10 +642,7 @@ onBeforeUnmount(() => {
               {{ statusLabel(e.desired) }}
             </td>
             <td>
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(e.phase) }"
-              >
+              <span :class="statusTagClass(e.phase)">
                 <span
                   class="pe-status-sq"
                   :style="{ background: statusColorVar(e.phase) }"
@@ -709,8 +735,10 @@ onBeforeUnmount(() => {
 
     <!-- Resizable Docked Bottom Pane: Inspect files / Entry details -->
     <PeDock
+      ref="dockRef"
       storage-key="pe.dock.torrent"
-      :default-height="260"
+      :default-height="300"
+      :initial-collapsed="true"
     >
       <template #tabs>
         <button
@@ -1070,42 +1098,41 @@ onBeforeUnmount(() => {
 .tor-status-readout {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--text-2);
+  gap: 8px;
 }
 
 .tor-intake {
-  padding: 8px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .tor-magnet-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 280px;
+  min-width: 200px;
 }
 
 .tor-strip {
-  padding: 6px 16px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--hairline);
-  border-left: 2px solid var(--ok);
+  border-left: 3px solid var(--ok);
   background: var(--bg-elevated);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
 .tor-strip-msg {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .tor-strip--err {
@@ -1117,6 +1144,8 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .tor-row {
@@ -1145,26 +1174,26 @@ onBeforeUnmount(() => {
 .tor-dock-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 10px;
+  font-size: 13px;
   color: var(--text-2);
 }
 
 .tor-dock-empty {
-  padding: 14px;
-  font-size: 12px;
+  padding: 18px 20px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
 .tor-inspect-meta {
-  padding: 8px 12px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .tor-enqueue-opts {

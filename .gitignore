@@ -10,6 +10,10 @@ __debug_bin
 **/.DS_Store
 .idea/
 /tansu
+.env
+deploy/.env
+docker-compose.local.yml
+deploy/docker-compose.local.yml
 
 # Web module build output (npm lives at web/; the embedded SPA lands in
 # web/dist, which carries a .gitkeep so //go:embed always finds the dir).

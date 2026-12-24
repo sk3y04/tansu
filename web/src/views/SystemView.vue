@@ -11,6 +11,7 @@ import {
   formatUptime,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 
 defineProps<{ active?: boolean }>();
@@ -363,117 +364,113 @@ onActivated(() => {
         <span>{{ installError }}</span>
       </div>
 
-      <!-- Engine components table -->
-      <section class="sys-section">
-        <div class="sys-section-head">
-          <span class="sys-section-title">
-            <PeIcon
-              name="system"
-              :size="14"
-              class="sys-section-icon"
-            />
-            <span>Engine components</span>
-          </span>
-          <span class="pe-tabular sys-section-count">{{ componentsTable.length }}</span>
-        </div>
-        <table class="pe-table sys-table">
-          <thead>
-            <tr>
-              <th style="width: 180px">
-                Component
-              </th>
-              <th>Binary / Endpoint</th>
-              <th
-                class="pe-num-col"
-                style="width: 126px"
-              >
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in componentsTable"
-              :key="row.name"
-            >
-              <td style="font-weight: 500">
-                {{ row.name }}
-              </td>
-              <td class="pe-mono sys-muted">
-                {{ row.detail }}
-              </td>
-              <td class="pe-num-col">
-                <span
-                  class="pe-status-inline sys-status-right"
-                  :style="{ color: statusColorVar(row.status) }"
+      <div class="sys-grid-top">
+        <!-- Engine components table -->
+        <section class="sys-section">
+          <div class="sys-section-head">
+            <span class="sys-section-title">
+              <PeIcon
+                name="system"
+                :size="14"
+                class="sys-section-icon"
+              />
+              <span>Engine components</span>
+            </span>
+            <span class="pe-tabular sys-section-count">{{ componentsTable.length }}</span>
+          </div>
+          <table class="pe-table sys-table">
+            <thead>
+              <tr>
+                <th style="width: 180px">
+                  Component
+                </th>
+                <th>Binary / Endpoint</th>
+                <th
+                  class="pe-num-col"
+                  style="width: 126px"
                 >
-                  <span
-                    class="pe-status-sq"
-                    :style="{ background: statusColorVar(row.status) }"
-                  />
-                  <span>{{ statusLabel(row.status) }}</span>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in componentsTable"
+                :key="row.name"
+              >
+                <td style="font-weight: 500">
+                  {{ row.name }}
+                </td>
+                <td class="pe-mono sys-muted">
+                  {{ row.detail }}
+                </td>
+                <td class="pe-num-col">
+                  <span :class="statusTagClass(row.status)">
+                    <span
+                      class="pe-status-sq"
+                      :style="{ background: statusColorVar(row.status) }"
+                    />
+                    <span>{{ statusLabel(row.status) }}</span>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
 
-      <!-- Subsystems table -->
-      <section class="sys-section">
-        <div class="sys-section-head">
-          <span class="sys-section-title">
-            <PeIcon
-              name="database"
-              :size="14"
-              class="sys-section-icon"
-            />
-            <span>Subsystems</span>
-          </span>
-          <span class="pe-tabular sys-section-count">{{ subsystems.length }}</span>
-        </div>
-        <table class="pe-table sys-table">
-          <thead>
-            <tr>
-              <th style="width: 180px">
-                Subsystem
-              </th>
-              <th>Detail</th>
-              <th
-                class="pe-num-col"
-                style="width: 126px"
-              >
-                State
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="sub in subsystems"
-              :key="sub.subsystem"
-            >
-              <td style="font-weight: 500">
-                {{ sub.subsystem }}
-              </td>
-              <td class="sys-muted">
-                {{ sub.reason || "Operational" }}
-              </td>
-              <td class="pe-num-col">
-                <span
-                  class="pe-status-inline sys-status-right"
-                  :style="{ color: isOptionalDatabaseFallback(sub) ? 'var(--text-2)' : statusColorVar(sub.state) }"
+        <!-- Subsystems table -->
+        <section class="sys-section">
+          <div class="sys-section-head">
+            <span class="sys-section-title">
+              <PeIcon
+                name="database"
+                :size="14"
+                class="sys-section-icon"
+              />
+              <span>Subsystems</span>
+            </span>
+            <span class="pe-tabular sys-section-count">{{ subsystems.length }}</span>
+          </div>
+          <table class="pe-table sys-table">
+            <thead>
+              <tr>
+                <th style="width: 180px">
+                  Subsystem
+                </th>
+                <th>Detail</th>
+                <th
+                  class="pe-num-col"
+                  style="width: 126px"
                 >
-                  <span
-                    class="pe-status-sq"
-                    :style="{ background: isOptionalDatabaseFallback(sub) ? 'var(--text-3)' : statusColorVar(sub.state) }"
-                  />
-                  <span>{{ isOptionalDatabaseFallback(sub) ? "Optional" : statusLabel(sub.state) }}</span>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+                  State
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="sub in subsystems"
+                :key="sub.subsystem"
+              >
+                <td style="font-weight: 500">
+                  {{ sub.subsystem }}
+                </td>
+                <td class="sys-muted">
+                  {{ sub.reason || "Operational" }}
+                </td>
+                <td class="pe-num-col">
+                  <span :class="isOptionalDatabaseFallback(sub) ? 'pe-tag' : statusTagClass(sub.state)">
+                    <span
+                      class="pe-status-sq"
+                      :style="{ background: isOptionalDatabaseFallback(sub) ? 'var(--text-3)' : statusColorVar(sub.state) }"
+                    />
+                    <span>{{ isOptionalDatabaseFallback(sub) ? "Optional" : statusLabel(sub.state) }}</span>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
 
       <!-- Doctor checks table -->
       <section class="sys-section">
@@ -522,10 +519,7 @@ onActivated(() => {
                 {{ c.detail || "—" }}
               </td>
               <td class="pe-num-col">
-                <span
-                  class="pe-status-inline sys-status-right"
-                  :style="{ color: statusColorVar(c.status) }"
-                >
+                <span :class="statusTagClass(c.status)">
                   <span
                     class="pe-status-sq"
                     :style="{ background: statusColorVar(c.status) }"
@@ -633,12 +627,12 @@ onActivated(() => {
 }
 
 .sys-subbar {
-  padding: 8px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
@@ -647,11 +641,11 @@ onActivated(() => {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .sys-runtime {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -659,10 +653,23 @@ onActivated(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 20px 24px;
+  padding: 22px 26px 28px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 26px;
+}
+
+.sys-grid-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 32px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .sys-grid-top {
+    grid-template-columns: 1fr;
+  }
 }
 
 .sys-update-line {
@@ -675,7 +682,8 @@ onActivated(() => {
 .sys-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .sys-section-head {
@@ -688,17 +696,17 @@ onActivated(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-1);
 }
 
 .sys-section-icon {
-  color: var(--text-3);
+  color: var(--accent-text);
 }
 
 .sys-section-count {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 

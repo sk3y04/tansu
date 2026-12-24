@@ -51,6 +51,9 @@ func detectRenderNodes(driRoot, sysRoot string) []renderNode {
 			if vendor == "" {
 				continue
 			}
+			if strings.HasPrefix(c.Name(), "renderD") {
+				vendorOf[c.Name()] = vendor
+			}
 			nodeDirs, err := os.ReadDir(filepath.Join(deviceDir, "drm"))
 			if err != nil {
 				continue

@@ -45,22 +45,29 @@ func (s *Service) EncodeBackends(ctx context.Context) ([]EncodeBackendDTO, error
 	if err != nil {
 		return nil, fmt.Errorf("probe encoders: %w", err)
 	}
+	return buildEncodeBackends(caps), nil
+}
+
+func buildEncodeBackends(caps encode.Capabilities) []EncodeBackendDTO {
 	available := map[string]bool{}
 	for _, name := range caps.Encoders {
 		available[name] = true
 	}
-	backends := []EncodeBackendDTO{}
+	backends := make([]EncodeBackendDTO, 0, 4)
 	for _, name := range []string{"qsv", "amf", "nvenc", "x264"} {
 		b := EncodeBackendDTO{Name: name, Available: available[name]}
-		if !b.Available {
-			b.Reason = "not reported by this ffmpeg build"
-		}
 		if devs, ok := caps.Devices[name]; ok && len(devs) > 0 {
 			b.Devices = devs
 		}
+		switch {
+		case !b.Available:
+			b.Reason = "not reported by this ffmpeg build"
+		case len(b.Devices) == 0 && (name == "qsv" || name == "amf"):
+			b.Reason = "no /dev/dri render nodes detected (pass /dev/dri if running in Docker)"
+		}
 		backends = append(backends, b)
 	}
-	return backends, nil
+	return backends
 }
 
 // PlanEncode validates an encode request and resolves its opaque source id.
@@ -70,9 +77,19 @@ func (s *Service) PlanEncode(in EncodeJobInput) (EncodePlan, error) {
 	if source == "" || encoder == "" {
 		return EncodePlan{}, NewError("validation", "source and encoder are required")
 	}
-	path, _, ok := s.ResolveFilePath(source)
+	path, rootID, ok := s.ResolveFileOrRoot(source)
 	if !ok {
 		return EncodePlan{}, NewError("not_found", "unknown source")
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return EncodePlan{}, NewError("not_found", "unknown source")
+	}
+	if !s.withinRoot(rootID, path) {
+		return EncodePlan{}, NewError("validation", "source escapes its root")
+	}
+	if fi.IsDir() && isFilesystemRoot(path) {
+		return EncodePlan{}, NewError("validation", "cannot encode filesystem root directly; select a subdirectory or file")
 	}
 	opts := encode.Options{
 		Encoder:        in.Encoder,
@@ -92,7 +109,7 @@ func (s *Service) PlanEncode(in EncodeJobInput) (EncodePlan, error) {
 	} else {
 		opts.Quality = 24
 	}
-	if fi, err := os.Stat(path); err == nil && !fi.IsDir() {
+	if !fi.IsDir() {
 		opts.File = path
 	} else {
 		opts.Dir = path

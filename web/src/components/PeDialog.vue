@@ -70,20 +70,20 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 51;
-  width: min(460px, calc(100vw - 24px));
+  width: min(500px, calc(100vw - 24px));
   max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
   background: var(--bg-elevated);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
 
 .pe-dialog-head {
-  height: 40px;
-  padding: 0 12px 0 14px;
+  height: 48px;
+  padding: 0 14px 0 18px;
   border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
@@ -93,32 +93,32 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
 
 .pe-dialog-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-1);
 }
 
 .pe-dialog-close {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
 }
 
 .pe-dialog-body {
-  padding: 14px;
+  padding: 18px;
   overflow-y: auto;
   color: var(--text-2);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .pe-dialog-actions {
-  padding: 10px 14px;
+  padding: 12px 18px;
   border-top: 1px solid var(--hairline);
   background: var(--bg-chrome);
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px;
 }
 </style>

@@ -311,20 +311,20 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 .pe-cmd-panel {
-  width: min(500px, calc(100vw - 24px));
+  width: min(560px, calc(100vw - 24px));
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.54);
   overflow: hidden;
 }
 
 .pe-cmd-search {
-  padding: 9px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 
 .pe-cmd-search-icon {
@@ -334,12 +334,13 @@ function onKeyDown(e: KeyboardEvent): void {
 .pe-cmd-input {
   flex: 1;
   min-width: 0;
-  height: 26px;
+  height: 30px;
   padding: 0;
   border: none;
   background: transparent;
   outline: none;
   color: var(--text-1);
+  font-size: 14px;
 }
 
 .pe-cmd-input:focus-visible {
@@ -347,26 +348,27 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 .pe-cmd-list {
-  max-height: 310px;
+  max-height: 360px;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: 6px 0;
 }
 
 .pe-cmd-item {
   width: 100%;
-  height: 32px;
-  padding: 0 12px;
+  height: 38px;
+  padding: 0 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   background: transparent;
   border: none;
-  border-left: 2px solid transparent;
+  border-left: 3px solid transparent;
   border-radius: 0;
   cursor: pointer;
   text-align: left;
   color: var(--text-1);
+  font-size: 14px;
 }
 
 .pe-cmd-item--active {
@@ -377,7 +379,7 @@ function onKeyDown(e: KeyboardEvent): void {
 .pe-cmd-main {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -386,7 +388,7 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 .pe-cmd-item--active .pe-cmd-item-icon {
-  color: var(--text-1);
+  color: var(--accent-text);
 }
 
 .pe-cmd-label {
@@ -396,26 +398,26 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 .pe-cmd-cat {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-3);
   flex-shrink: 0;
 }
 
 .pe-cmd-empty {
-  padding: 16px 14px;
-  font-size: 12px;
+  padding: 20px 16px;
+  font-size: 13px;
   color: var(--text-3);
 }
 
 .pe-cmd-foot {
-  height: 28px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 16px;
   border-top: 1px solid var(--hairline);
   background: var(--bg-chrome);
   display: flex;
   align-items: center;
-  gap: 14px;
-  font-size: 11px;
+  gap: 16px;
+  font-size: 12px;
   color: var(--text-3);
 }
 

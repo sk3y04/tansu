@@ -31,6 +31,7 @@ const VIEW_COMPONENTS: Record<ViewId, Component> = {
 const {
   activeView,
   theme,
+  density,
   inspectorOpen,
   inspectorWidth,
   inspectorPortalCount,
@@ -46,6 +47,7 @@ const {
   setLibraryTab,
   setSettingsTab,
   toggleTheme,
+  toggleDensity,
   toggleInspector,
   refreshHealth,
   refreshShellData,
@@ -71,7 +73,7 @@ const shortVersion = computed(() => {
 // Resizable right inspector splitter
 const draggingInspector = ref(false);
 let dragStartX = 0;
-let dragStartW = 320;
+let dragStartW = 360;
 
 function onInspectorPointerDown(e: PointerEvent): void {
   if (e.button !== 0) return;
@@ -87,7 +89,7 @@ function onInspectorPointerDown(e: PointerEvent): void {
 function onInspectorPointerMove(e: PointerEvent): void {
   if (!draggingInspector.value) return;
   const delta = dragStartX - e.clientX;
-  inspectorWidth.value = Math.min(480, Math.max(260, Math.round(dragStartW + delta)));
+  inspectorWidth.value = Math.min(520, Math.max(300, Math.round(dragStartW + delta)));
 }
 
 function finishInspectorDrag(e?: PointerEvent): void {
@@ -104,7 +106,7 @@ function finishInspectorDrag(e?: PointerEvent): void {
 }
 
 function resetInspectorWidth(): void {
-  inspectorWidth.value = 320;
+  inspectorWidth.value = 360;
 }
 
 async function bootShell(): Promise<void> {
@@ -230,7 +232,7 @@ onBeforeUnmount(() => {
               <span class="pe-nav-item-main">
                 <PeIcon
                   :name="item.icon"
-                  :size="14"
+                  :size="16"
                 />
                 <span>{{ item.label }}</span>
               </span>
@@ -244,6 +246,39 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </nav>
+
+        <div class="pe-sidebar-foot">
+          <button
+            type="button"
+            class="pe-sidebar-util"
+            :title="`Switch table density to ${density === 'compact' ? 'Comfortable' : 'Compact'}`"
+            @click="toggleDensity"
+          >
+            <span class="pe-sidebar-util-main">
+              <PeIcon
+                :name="density === 'compact' ? 'rows-compact' : 'rows-comfortable'"
+                :size="15"
+              />
+              <span>Rows</span>
+            </span>
+            <span class="pe-sidebar-util-val">{{ density === "compact" ? "Compact" : "Comfortable" }}</span>
+          </button>
+          <button
+            type="button"
+            class="pe-sidebar-util"
+            :title="`Switch theme to ${theme === 'graphite' ? 'Light Desktop' : 'Matte Graphite'}`"
+            @click="toggleTheme"
+          >
+            <span class="pe-sidebar-util-main">
+              <PeIcon
+                :name="theme === 'graphite' ? 'moon' : 'sun'"
+                :size="15"
+              />
+              <span>Theme</span>
+            </span>
+            <span class="pe-sidebar-util-val">{{ theme === "graphite" ? "Graphite" : "Light" }}</span>
+          </button>
+        </div>
       </aside>
 
       <div class="pe-center-col">
@@ -264,7 +299,7 @@ onBeforeUnmount(() => {
             <div class="pe-toolbar-heading">
               <PeIcon
                 :name="currentNav.icon"
-                :size="15"
+                :size="17"
                 class="pe-toolbar-icon"
               />
               <h1 class="pe-toolbar-title">
@@ -362,7 +397,7 @@ onBeforeUnmount(() => {
             class="pe-status-sq"
             :style="{ background: serverConnected ? 'var(--ok)' : 'var(--err)' }"
           />
-          <span>{{ health?.listenAddr || "localhost:8791" }}</span>
+          <span class="pe-conn-addr">{{ health?.listenAddr || "localhost:8791" }}</span>
           <span :style="{ color: serverConnected ? 'var(--text-2)' : 'var(--err)' }">
             {{ serverConnected ? "Connected" : "Disconnected" }}
           </span>
@@ -476,39 +511,39 @@ onBeforeUnmount(() => {
 
 .pe-sidebar-head {
   height: var(--pe-toolbar-h);
-  padding: 0 14px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
 .pe-brand-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
 .pe-brand-mark {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   background: var(--accent);
   flex-shrink: 0;
 }
 
 .pe-brand {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-1);
   white-space: nowrap;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .pe-brand-ver {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -518,24 +553,90 @@ onBeforeUnmount(() => {
 .pe-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 0 10px;
+  padding: 8px 0 12px;
 }
 
 .pe-nav-group {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .pe-nav-item-main {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
   min-width: 0;
 }
 
 .pe-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
+}
+
+.pe-sidebar-foot {
+  flex-shrink: 0;
+  padding: 8px;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg-chrome);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pe-sidebar-util {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+
+.pe-sidebar-util:hover {
+  background: var(--bg-surface);
+  border-color: var(--hairline);
+  color: var(--text-1);
+}
+
+.pe-sidebar-util-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.pe-sidebar-util-main .pe-icon {
+  color: var(--text-3);
+}
+
+.pe-sidebar-util:hover .pe-sidebar-util-main .pe-icon {
+  color: var(--accent-text);
+}
+
+.pe-sidebar-util-val {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--hairline);
+  color: var(--text-2);
 }
 
 .pe-sidebar-scrim {
@@ -555,18 +656,18 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--hairline);
-  padding: 0 14px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   overflow: hidden;
 }
 
 .pe-toolbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
   flex: 1;
   height: 100%;
@@ -575,19 +676,19 @@ onBeforeUnmount(() => {
 .pe-toolbar-heading {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   flex-shrink: 0;
 }
 
 .pe-toolbar-icon {
-  color: var(--text-3);
+  color: var(--accent-text);
 }
 
 .pe-toolbar-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--text-1);
   white-space: nowrap;
 }
@@ -595,10 +696,10 @@ onBeforeUnmount(() => {
 .pe-toolbar-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   height: 100%;
-  padding-left: 10px;
+  padding-left: 14px;
   border-left: 1px solid var(--hairline);
   overflow-x: auto;
   scrollbar-width: none;
@@ -615,28 +716,29 @@ onBeforeUnmount(() => {
 .pe-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
 .pe-cmd-trigger {
-  height: 28px;
-  padding: 0 7px 0 9px;
+  height: 32px;
+  padding: 0 8px 0 11px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  background: var(--bg-chrome);
-  border: 1px solid var(--input-border);
+  gap: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--btn-border);
   border-radius: 4px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 100ms ease, color 100ms ease;
+  transition: border-color 100ms ease, color 100ms ease, background-color 100ms ease;
 }
 
 .pe-cmd-trigger:hover {
+  background: var(--bg-hover);
   border-color: var(--border-strong);
   color: var(--text-1);
 }
@@ -652,12 +754,12 @@ onBeforeUnmount(() => {
 
 .pe-insp-toggle--active {
   background: var(--bg-selected);
-  border-color: var(--btn-border);
+  border-color: var(--accent-border);
   color: var(--text-1);
 }
 
 .pe-insp-toggle--active .pe-icon {
-  color: var(--text-1);
+  color: var(--accent-text);
 }
 
 .pe-workspace {
@@ -682,7 +784,7 @@ onBeforeUnmount(() => {
   width: var(--pe-inspector-w);
   flex-shrink: 0;
   border-left: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -730,12 +832,12 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   background: var(--bg-chrome);
   border-top: 1px solid var(--hairline);
-  padding: 0 12px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  font-size: 11.5px;
+  gap: 14px;
+  font-size: 12.5px;
   color: var(--text-2);
   overflow: hidden;
 }
@@ -743,14 +845,14 @@ onBeforeUnmount(() => {
 .pe-statusbar-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   white-space: nowrap;
 }
 
 .pe-status-sep {
   width: 1px;
-  height: 12px;
+  height: 14px;
   background: var(--hairline);
   flex-shrink: 0;
 }
@@ -763,14 +865,14 @@ onBeforeUnmount(() => {
 .pe-conn-readout {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .pe-status-btn {
-  height: 20px;
-  font-size: 11.5px;
-  padding: 0 5px;
-  gap: 5px;
+  height: 24px;
+  font-size: 12.5px;
+  padding: 0 6px;
+  gap: 6px;
 }
 
 .pe-status-warn {
@@ -841,6 +943,12 @@ onBeforeUnmount(() => {
   }
 
   .pe-status-meta {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .pe-conn-addr {
     display: none;
   }
 }

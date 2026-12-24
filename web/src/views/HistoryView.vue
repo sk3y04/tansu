@@ -13,6 +13,7 @@ import {
   formatTimestamp,
   statusColorVar,
   statusLabel,
+  statusTagClass,
 } from "../composables/useFormat";
 
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
@@ -299,10 +300,7 @@ async function clearAll(): Promise<void> {
               {{ r.outputDir || "—" }}
             </td>
             <td>
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(r.status) }"
-              >
+              <span :class="statusTagClass(r.status)">
                 <span
                   class="pe-status-sq"
                   :style="{ background: statusColorVar(r.status) }"
@@ -365,10 +363,7 @@ async function clearAll(): Promise<void> {
           <span class="pe-kv-v">{{ selected.site || "—" }}</span>
           <span class="pe-kv-k">Status</span>
           <span class="pe-kv-v">
-            <span
-              class="pe-status-inline"
-              :style="{ color: statusColorVar(selected.status) }"
-            >
+            <span :class="statusTagClass(selected.status)">
               <span
                 class="pe-status-sq"
                 :style="{ background: statusColorVar(selected.status) }"
@@ -491,22 +486,22 @@ async function clearAll(): Promise<void> {
 }
 
 .hist-subbar {
-  padding: 8px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
 
 .hist-search {
-  width: 220px;
+  width: 260px;
 }
 
 .hist-filter {
-  width: 132px;
+  width: 148px;
 }
 
 .hist-bar-right {
@@ -517,27 +512,29 @@ async function clearAll(): Promise<void> {
 }
 
 .hist-alert {
-  padding: 6px 16px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--hairline);
-  border-left: 2px solid var(--err);
+  border-left: 3px solid var(--err);
   background: var(--bg-elevated);
   color: var(--err);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .hist-alert-msg {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .hist-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .hist-row {

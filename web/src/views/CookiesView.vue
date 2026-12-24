@@ -1005,19 +1005,19 @@ async function clearJar(): Promise<void> {
 }
 
 .ck-subbar {
-  padding: 8px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
 
 .ck-summary {
-  font-size: 12px;
-  color: var(--text-3);
+  font-size: 13px;
+  color: var(--text-2);
 }
 
 .ck-subbar-right {
@@ -1030,16 +1030,16 @@ async function clearJar(): Promise<void> {
 .ck-drawer {
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-elevated);
-  padding: 0 16px 14px;
+  padding: 0 20px 18px;
   flex-shrink: 0;
 }
 
 .ck-drawer-tabs {
-  height: 32px;
+  height: 38px;
   display: flex;
-  gap: 16px;
+  gap: 18px;
   border-bottom: 1px solid var(--hairline);
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .ck-drop {
@@ -1133,6 +1133,8 @@ async function clearJar(): Promise<void> {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .ck-row {

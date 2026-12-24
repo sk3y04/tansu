@@ -16,6 +16,12 @@ import {
 } from "../composables/useFormat";
 import type { IconName } from "./views";
 
+interface FileRoot {
+  id: string;
+  label: string;
+  default?: boolean;
+}
+
 interface FileEntry {
   id: string;
   name: string;
@@ -97,7 +103,9 @@ const { copiedKey, copy } = useCopy();
 
 const isActive = computed(() => activeView.value === "library");
 
-// --- Downloads tab state (/api/v1/files) ---
+// --- Files / Downloads tab state (/api/v1/files) ---
+const fileRoots = ref<FileRoot[]>([]);
+const currentRootId = ref("downloads");
 const dlStack = ref<FolderCrumb[]>([]);
 const dlEntries = ref<FileEntry[]>([]);
 const dlLoading = ref(true);
@@ -112,6 +120,9 @@ const creatingFolder = ref(false);
 const folderError = ref("");
 const downloadingFile = ref(false);
 
+const currentRootLabel = computed(
+  () => fileRoots.value.find((r) => r.id === currentRootId.value)?.label ?? "Downloads",
+);
 const currentDlDirId = computed(() => dlStack.value[dlStack.value.length - 1]?.id ?? "");
 
 const filteredDlEntries = computed(() => {
@@ -137,14 +148,31 @@ function resetDlPreview(): void {
   dlPreviewKind.value = null;
 }
 
-async function loadDownloads(dirId?: string): Promise<void> {
+async function loadFileRoots(): Promise<void> {
+  const { data, response } = await api.GET("/api/v1/files/roots");
+  if (!response.ok || !data) return;
+  const roots = (data as unknown as { roots?: FileRoot[] }).roots ?? [];
+  if (roots.length === 0) return;
+  fileRoots.value = roots;
+  if (!roots.some((r) => r.id === currentRootId.value)) {
+    const def = roots.find((r) => r.default) ?? roots[0];
+    currentRootId.value = def.id;
+  }
+}
+
+async function loadDownloads(rootId?: string, dirId?: string): Promise<void> {
   dlLoading.value = dlEntries.value.length === 0;
   dlError.value = "";
+  const activeRoot = rootId || currentRootId.value;
+  const query: { root?: string; dir?: string } = {};
+  if (activeRoot && activeRoot !== "downloads") query.root = activeRoot;
+  if (dirId) query.dir = dirId;
   const { data, error, response } = await api.GET("/api/v1/files", {
-    params: dirId ? { query: { dir: dirId } } : undefined,
+    params: query.root || query.dir ? { query } : undefined,
   });
   dlLoading.value = false;
   if (!response.ok || !data) {
+    dlEntries.value = [];
     dlError.value = apiErrorMessage(response.status, error, `Could not list files (${response.status})`);
     return;
   }
@@ -156,12 +184,22 @@ async function loadDownloads(dirId?: string): Promise<void> {
   }
 }
 
+function selectDlRoot(root: FileRoot): void {
+  if (root.id === currentRootId.value && dlStack.value.length === 0) return;
+  currentRootId.value = root.id;
+  dlStack.value = [];
+  dlSearch.value = "";
+  selectedFile.value = null;
+  resetDlPreview();
+  void loadDownloads(root.id);
+}
+
 function enterDlFolder(entry: FileEntry): void {
   if (!entry.isDir) return;
   dlStack.value = [...dlStack.value, { id: entry.id, name: entry.name }];
   selectedFile.value = null;
   resetDlPreview();
-  void loadDownloads(entry.id);
+  void loadDownloads(currentRootId.value, entry.id);
 }
 
 function dlGoUp(): void {
@@ -169,14 +207,14 @@ function dlGoUp(): void {
   dlStack.value = dlStack.value.slice(0, -1);
   selectedFile.value = null;
   resetDlPreview();
-  void loadDownloads(currentDlDirId.value || undefined);
+  void loadDownloads(currentRootId.value, currentDlDirId.value || undefined);
 }
 
 function dlGoTo(idx: number): void {
   dlStack.value = idx < 0 ? [] : dlStack.value.slice(0, idx + 1);
   selectedFile.value = null;
   resetDlPreview();
-  void loadDownloads(currentDlDirId.value || undefined);
+  void loadDownloads(currentRootId.value, currentDlDirId.value || undefined);
 }
 
 async function selectDlEntry(entry: FileEntry): Promise<void> {
@@ -223,7 +261,9 @@ async function createDlFolder(): Promise<void> {
   creatingFolder.value = true;
   folderError.value = "";
   const body: { parent?: string; name: string } = { name };
-  if (currentDlDirId.value) body.parent = currentDlDirId.value;
+  const parent = currentDlDirId.value || currentRootId.value;
+  if (parent && parent !== "downloads") body.parent = parent;
+  else if (currentDlDirId.value) body.parent = currentDlDirId.value;
   const { error, response } = await api.POST("/api/v1/files/folders", { body });
   creatingFolder.value = false;
   if (!response.ok) {
@@ -232,7 +272,7 @@ async function createDlFolder(): Promise<void> {
   }
   newFolderName.value = "";
   newFolderOpen.value = false;
-  await loadDownloads(currentDlDirId.value || undefined);
+  await loadDownloads(currentRootId.value, currentDlDirId.value || undefined);
 }
 
 // --- Vault & Backups state (/api/v1/vault) ---
@@ -508,12 +548,14 @@ watch(triggerVaultVerify, () => {
 });
 
 onMounted(() => {
+  void loadFileRoots();
   void loadDownloads();
   void loadVault();
 });
 
 onActivated(() => {
-  void loadDownloads(currentDlDirId.value || undefined);
+  void loadFileRoots();
+  void loadDownloads(currentRootId.value, currentDlDirId.value || undefined);
   void loadVault();
 });
 
@@ -626,8 +668,25 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <!-- TAB 1: Downloads File Browser -->
+    <!-- TAB 1: Files Browser -->
     <template v-if="libraryTab === 'downloads'">
+      <div
+        v-if="fileRoots.length > 1"
+        class="lib-roots-bar"
+        role="group"
+        aria-label="File locations"
+      >
+        <button
+          v-for="root in fileRoots"
+          :key="root.id"
+          type="button"
+          :class="['lib-root-tab', { 'lib-root-tab--active': root.id === currentRootId }]"
+          @click="selectDlRoot(root)"
+        >
+          {{ root.label }}
+        </button>
+      </div>
+
       <div class="lib-subbar">
         <div class="lib-crumbs">
           <button
@@ -635,7 +694,7 @@ onBeforeUnmount(() => {
             class="lib-crumb"
             @click="dlGoTo(-1)"
           >
-            Download root
+            {{ currentRootLabel }}
           </button>
           <template
             v-for="(crumb, idx) in dlStack"
@@ -650,6 +709,12 @@ onBeforeUnmount(() => {
               {{ crumb.name }}
             </button>
           </template>
+          <span
+            v-if="!dlLoading && !dlError"
+            class="lib-count pe-tabular"
+          >
+            {{ filteredDlEntries.length }} {{ filteredDlEntries.length === 1 ? "item" : "items" }}
+          </span>
         </div>
 
         <div class="lib-subbar-right">
@@ -705,7 +770,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="pe-btn-secondary pe-btn-sm"
-            @click="loadDownloads(currentDlDirId || undefined)"
+            @click="loadFileRoots(); loadDownloads(currentRootId, currentDlDirId || undefined)"
           >
             <PeIcon
               name="refresh"
@@ -721,7 +786,7 @@ onBeforeUnmount(() => {
           v-if="dlError"
           state="error"
           :message="dlError"
-          @retry="loadDownloads(currentDlDirId || undefined)"
+          @retry="loadDownloads(currentRootId, currentDlDirId || undefined)"
         />
         <PeState
           v-else-if="dlLoading"
@@ -789,14 +854,16 @@ onBeforeUnmount(() => {
                 <div class="lib-file-name">
                   <PeIcon
                     :name="fileIcon(e)"
-                    :size="14"
-                    class="lib-file-icon"
+                    :size="16"
+                    :class="['lib-file-icon', { 'lib-file-icon--dir': e.isDir }]"
                   />
                   <span class="pe-mono pe-truncate">{{ e.name }}</span>
                 </div>
               </td>
-              <td class="lib-muted">
-                {{ e.isDir ? "Folder" : (e.mediaKind || "file") }}
+              <td>
+                <span :class="['pe-tag', { 'pe-tag--accent': e.isDir }]">
+                  {{ e.isDir ? "Folder" : (e.mediaKind || "File") }}
+                </span>
               </td>
               <td class="pe-num-col lib-muted">
                 {{ e.isDir ? "—" : formatBytes(e.bytes) }}
@@ -851,6 +918,16 @@ onBeforeUnmount(() => {
             </tr>
           </tbody>
         </table>
+        <div
+          v-if="!dlError && !dlLoading && filteredDlEntries.length > 0"
+          class="lib-foot-bar pe-tabular"
+        >
+          <span>{{ filteredDlEntries.filter((e) => e.isDir).length }} folders</span>
+          <span class="lib-foot-sep" />
+          <span>{{ filteredDlEntries.filter((e) => !e.isDir).length }} files</span>
+          <span class="lib-foot-sep" />
+          <span class="lib-foot-hint">Double-click a folder to open or click any item to inspect</span>
+        </div>
       </div>
     </template>
 
@@ -914,23 +991,23 @@ onBeforeUnmount(() => {
             <button
               type="button"
               :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'compact' }]"
-              title="Compact rows (28px)"
+              title="Compact rows (34px)"
               @click="density = 'compact'"
             >
               <PeIcon
                 name="rows-compact"
-                :size="12"
+                :size="13"
               />
             </button>
             <button
               type="button"
               :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'comfortable' }]"
-              title="Comfortable rows (38px)"
+              title="Comfortable rows (44px)"
               @click="density = 'comfortable'"
             >
               <PeIcon
                 name="rows-comfortable"
-                :size="12"
+                :size="13"
               />
             </button>
           </div>
@@ -1216,6 +1293,16 @@ onBeforeUnmount(() => {
             </tr>
           </tbody>
         </table>
+        <div
+          v-if="!dlError && !dlLoading && filteredDlEntries.length > 0"
+          class="lib-foot-bar pe-tabular"
+        >
+          <span>{{ filteredDlEntries.filter((e) => e.isDir).length }} folders</span>
+          <span class="lib-foot-sep" />
+          <span>{{ filteredDlEntries.filter((e) => !e.isDir).length }} files</span>
+          <span class="lib-foot-sep" />
+          <span class="lib-foot-hint">Double-click a folder to open or click any item to inspect</span>
+        </div>
       </div>
     </template>
 
@@ -1269,23 +1356,35 @@ onBeforeUnmount(() => {
             <span class="pe-kv-v pe-tabular">{{ selectedFile.isDir ? "—" : formatBytes(selectedFile.bytes) }}</span>
             <span class="pe-kv-k">Location</span>
             <span class="pe-kv-v pe-mono">
-              {{ dlStack.length ? dlStack.map((c) => c.name).join(" / ") : "Download root" }}
+              {{ dlStack.length ? `${currentRootLabel} / ${dlStack.map((c) => c.name).join(" / ")}` : currentRootLabel }}
             </span>
           </div>
 
           <div class="lib-insp-actions">
-            <button
-              v-if="selectedFile.isDir"
-              type="button"
-              class="pe-btn-primary pe-btn-sm"
-              @click="enterDlFolder(selectedFile)"
-            >
-              <PeIcon
-                name="folder-open"
-                :size="13"
-              />
-              <span>Open folder</span>
-            </button>
+            <template v-if="selectedFile.isDir">
+              <button
+                type="button"
+                class="pe-btn-primary pe-btn-sm"
+                @click="enterDlFolder(selectedFile)"
+              >
+                <PeIcon
+                  name="folder-open"
+                  :size="13"
+                />
+                <span>Open folder</span>
+              </button>
+              <button
+                type="button"
+                class="pe-btn-secondary pe-btn-sm"
+                @click="openEncodeWithSource(selectedFile)"
+              >
+                <PeIcon
+                  name="encode"
+                  :size="13"
+                />
+                <span>Encode folder</span>
+              </button>
+            </template>
             <template v-else>
               <button
                 type="button"
@@ -1633,14 +1732,52 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.lib-subbar {
-  padding: 8px 16px;
+.lib-roots-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 12px;
+  overflow-x: auto;
+  background: var(--bg-chrome);
   border-bottom: 1px solid var(--hairline);
-  background: var(--bg-canvas);
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.lib-roots-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.lib-root-tab {
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lib-root-tab:hover {
+  color: var(--text-1);
+}
+
+.lib-root-tab--active {
+  color: var(--text-1);
+  border-bottom-color: var(--accent);
+}
+
+.lib-subbar {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
@@ -1656,7 +1793,7 @@ onBeforeUnmount(() => {
 .lib-crumbs {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   min-width: 0;
   overflow-x: auto;
   white-space: nowrap;
@@ -1666,45 +1803,79 @@ onBeforeUnmount(() => {
   padding: 0 2px;
   border: none;
   background: transparent;
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 500;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .lib-crumb:hover {
-  color: var(--text-1);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
 .lib-crumb-sep {
   color: var(--text-3);
+  font-size: 13px;
+}
+
+.lib-count {
+  margin-left: 6px;
   font-size: 12px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--hairline);
+  color: var(--text-2);
+}
+
+.lib-foot-bar {
+  margin-top: auto;
+  padding: 10px 20px;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  flex-wrap: wrap;
+}
+
+.lib-foot-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--hairline);
+}
+
+.lib-foot-hint {
+  color: var(--text-3);
 }
 
 .lib-search-form {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .lib-search-input {
-  width: 190px;
+  width: 230px;
 }
 
 .lib-site-filter {
-  width: 160px;
+  width: 176px;
 }
 
 .lib-strip {
-  padding: 6px 16px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-elevated);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
@@ -1725,6 +1896,8 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .lib-row {
@@ -1734,18 +1907,23 @@ onBeforeUnmount(() => {
 .lib-file-name {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   max-width: 100%;
 }
 
 .lib-file-icon {
   color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.lib-file-icon--dir {
+  color: var(--accent-text);
 }
 
 .lib-row-actions {
   display: inline-flex;
-  gap: 4px;
+  gap: 6px;
   justify-content: flex-end;
 }
 
@@ -1760,11 +1938,11 @@ onBeforeUnmount(() => {
 
 .lib-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
 .lib-tile {
-  padding: 14px;
+  padding: 18px 20px;
   border: none;
   border-right: 1px solid var(--hairline);
   border-bottom: 1px solid var(--hairline);
@@ -1774,11 +1952,11 @@ onBeforeUnmount(() => {
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .lib-tile:hover {
-  background: var(--bg-elevated);
+  background: var(--bg-surface);
 }
 
 .lib-tile--selected {
@@ -1786,7 +1964,8 @@ onBeforeUnmount(() => {
 }
 
 .lib-tile-title {
-  font-weight: 500;
+  font-size: 14.5px;
+  font-weight: 600;
   color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1794,14 +1973,14 @@ onBeforeUnmount(() => {
 }
 
 .lib-tile-site {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
 }
 
 .lib-tile-foot {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
   margin-top: 4px;
 }

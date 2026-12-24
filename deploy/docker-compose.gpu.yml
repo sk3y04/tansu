@@ -1,0 +1,24 @@
+# Linux GPU passthrough overlay for hardware-accelerated AV1 encoding
+# (Intel QSV / AMD VA-API).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#
+# Or set in .env so plain `docker compose up -d --build` applies it:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml
+#
+# Permissions: if /dev/dri/renderD* is group-restricted on your host (e.g.
+# 0660 root:render), set RENDER_GID in .env to that group's numeric ID:
+#   stat -c '%g' /dev/dri/renderD128
+# When unset, RENDER_GID falls back to the default container GID (10001).
+
+services:
+  tansu:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-10001}"
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 4g

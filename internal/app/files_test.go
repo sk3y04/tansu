@@ -165,3 +165,85 @@ func TestCreateDownloadFolderValidation(t *testing.T) {
 		t.Fatal("garbage folder id accepted")
 	}
 }
+
+func TestIsWithinRootHandlesFilesystemRoot(t *testing.T) {
+	sep := string(os.PathSeparator)
+	if !isWithinRoot(sep, filepath.Join(sep, "mnt", "media")) {
+		t.Fatal("subdirectory under filesystem root was rejected")
+	}
+	if !isWithinRoot(sep, sep) {
+		t.Fatal("filesystem root itself was rejected")
+	}
+	if isWithinRoot("/data/downloads", "/data/downloads2/file.mp4") {
+		t.Fatal("sibling prefix escaped root check")
+	}
+}
+
+func TestListFileRootsOrdersHostRoots(t *testing.T) {
+	base := t.TempDir()
+	downloads := filepath.Join(base, "downloads")
+	movies := filepath.Join(base, "movies")
+	home := filepath.Join(base, "home")
+	host := filepath.Join(base, "host")
+	s := NewService(ServiceConfig{
+		SessionConfig: config.Config{OutputDir: downloads},
+		DownloadRoots: map[string]string{
+			"movies":     movies,
+			FileRootHome: home,
+			FileRootHost: host,
+		},
+		VaultRoot: filepath.Join(base, "vault"),
+	})
+
+	roots := s.ListFileRoots().Roots
+	wantIDs := []string{FileRootDownloads, "movies", FileRootHome, FileRootHost}
+	wantLabels := []string{"Downloads", "movies", "Home", "Host"}
+	if len(roots) != len(wantIDs) {
+		t.Fatalf("roots = %+v", roots)
+	}
+	for i := range wantIDs {
+		if roots[i].ID != wantIDs[i] || roots[i].Label != wantLabels[i] {
+			t.Fatalf("root[%d] = %+v, want %s/%s", i, roots[i], wantIDs[i], wantLabels[i])
+		}
+	}
+}
+
+func TestListFilesFollowsInRootDirSymlinkAndConfinesEscape(t *testing.T) {
+	s, root := newFilesService(t)
+	realSub := filepath.Join(root, "real")
+	if err := os.MkdirAll(realSub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(realSub, "clip.mp4"), []byte("v"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(realSub, filepath.Join(root, "linked-in")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "linked-out")); err != nil {
+		t.Fatal(err)
+	}
+
+	listing, err := s.ListFiles("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]FileEntryDTO{}
+	for _, e := range listing.Entries {
+		byName[e.Name] = e
+	}
+	if !byName["linked-in"].IsDir {
+		t.Fatalf("in-root directory symlink should be browsable: %+v", byName["linked-in"])
+	}
+	if byName["linked-out"].IsDir {
+		t.Fatalf("escaping directory symlink must not be browsable: %+v", byName["linked-out"])
+	}
+	subListing, err := s.ListFiles(byName["linked-in"].ID)
+	if err != nil || len(subListing.Entries) != 1 || subListing.Entries[0].Name != "clip.mp4" {
+		t.Fatalf("in-root symlink listing = %+v, %v", subListing, err)
+	}
+	if _, err := s.ListFiles(byName["linked-out"].ID); err == nil {
+		t.Fatal("escaping symlink directory listing accepted")
+	}
+}

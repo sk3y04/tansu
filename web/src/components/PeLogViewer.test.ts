@@ -91,7 +91,7 @@ describe("PeDock", () => {
     expect(shell.attributes("style")).toContain("height: 240px");
 
     await wrapper.get('button[aria-label="Collapse panel"]').trigger("click");
-    expect(shell.attributes("style")).toContain("height: 33px");
+    expect(shell.attributes("style")).toContain("height: 39px");
 
     await wrapper.get('button[aria-label="Expand panel"]').trigger("click");
     expect(shell.attributes("style")).toContain("height: 240px");

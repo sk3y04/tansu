@@ -609,6 +609,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/roots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List configured download roots selectable as destinations */
+        get: operations["listFileRoots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/folders": {
         parameters: {
             query?: never;
@@ -1231,7 +1248,7 @@ export interface components {
             extractor?: components["schemas"]["ExtractorId"];
             /** @description Write post text and metadata as markdown (X, Reddit, Instagram). */
             includePosts?: boolean;
-            /** @description Opaque folder ID from /api/v1/files selecting the destination under the configured download root; omitted uses the root. */
+            /** @description Opaque folder ID or root ID from /api/v1/files/roots selecting the destination under a configured download root; omitted uses the default root. */
             folderId?: string;
         };
         JobRef: {
@@ -1482,6 +1499,17 @@ export interface components {
         VaultBackupList: {
             backups: components["schemas"]["VaultBackup"][];
         };
+        FileRoot: {
+            /** @description Opaque root ID (never a filesystem path). */
+            id: string;
+            /** @description Operator-facing location name shown in the folder picker. */
+            label: string;
+            /** @description Whether this is the default download root. */
+            default?: boolean;
+        };
+        FileRootList: {
+            roots: components["schemas"]["FileRoot"][];
+        };
         FileEntry: {
             /** @description Opaque — resolves server-side to a path that never leaves the process. */
             id: string;
@@ -1502,7 +1530,7 @@ export interface components {
             entries: components["schemas"]["FileEntry"][];
         };
         CreateFolderRequest: {
-            /** @description Opaque parent directory ID; omitted creates directly under the download root. */
+            /** @description Opaque parent directory or root ID; omitted creates directly under the default download root. */
             parent?: string;
             /** @description Direct child folder name (no path separators or leading dot). */
             name: string;
@@ -2767,6 +2795,8 @@ export interface operations {
     listFiles: {
         parameters: {
             query?: {
+                /** @description Opaque root ID from /api/v1/files/roots (absent = default root). */
+                root?: string;
                 /** @description Opaque directory ID within a root (absent = root listing). */
                 dir?: string;
             };
@@ -2786,6 +2816,26 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    listFileRoots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download roots, default root first. No absolute server paths appear anywhere. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileRootList"];
+                };
+            };
         };
     };
     createFileFolder: {

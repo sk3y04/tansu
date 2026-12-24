@@ -3,6 +3,7 @@ package webapi
 import (
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/sk3y04/tansu/internal/app"
 )
@@ -14,6 +15,7 @@ const fileRootDownloads = app.FileRootDownloads
 
 type fileEntryDTO = app.FileEntryDTO
 type fileListingDTO = app.FileListingDTO
+type fileRootListDTO = app.FileRootListDTO
 
 type createFolderRequest struct {
 	Parent string `json:"parent,omitempty"`
@@ -21,12 +23,16 @@ type createFolderRequest struct {
 }
 
 func (s *Server) handleListFiles(w http.ResponseWriter, r *http.Request) {
-	out, err := s.app.ListFiles(r.URL.Query().Get("dir"))
+	out, err := s.app.ListFilesInRoot(strings.TrimSpace(r.URL.Query().Get("root")), r.URL.Query().Get("dir"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleListFileRoots(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.app.ListFileRoots())
 }
 
 func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {

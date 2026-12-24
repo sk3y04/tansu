@@ -26,9 +26,12 @@ type Engine interface {
 // ServiceConfig wires the transport-neutral application service. Paths are
 // resolved to absolute paths once so every operation agrees on the roots.
 type ServiceConfig struct {
-	Engine               Engine
-	NewEngine            func(cfg engine.Config) (Engine, error)
-	SessionConfig        config.Config
+	Engine        Engine
+	NewEngine     func(cfg engine.Config) (Engine, error)
+	SessionConfig config.Config
+	// DownloadRoots maps additional named roots to directories selectable as
+	// download destinations (for example host folders bind-mounted in Docker).
+	DownloadRoots        map[string]string
 	VaultRoot            string
 	Collection           string
 	StateDir             string
@@ -124,9 +127,27 @@ func NewService(cfg ServiceConfig) *Service {
 		captureRoot = abs
 	}
 
+	fileRoots := map[string]string{FileRootDownloads: captureRoot}
+	for id, dir := range cfg.DownloadRoots {
+		id, dir = strings.TrimSpace(id), strings.TrimSpace(dir)
+		if !ValidFileRootID(id) || id == FileRootDownloads || dir == "" {
+			cfg.Logger.Warn("skipping invalid download root", "id", id)
+			continue
+		}
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		fileRoots[id] = dir
+	}
+	dirs := make([]string, 0, len(fileRoots)+1)
+	dirs = append(dirs, vaultRoot)
+	for _, dir := range fileRoots {
+		dirs = append(dirs, dir)
+	}
+
 	// Materialise the data roots up front so the torrent queue store and file
 	// browser work on a fresh --data-dir or container volume.
-	if err := ensureDataDirs(captureRoot, vaultRoot); err != nil {
+	if err := ensureDataDirs(dirs...); err != nil {
 		cfg.Logger.Warn("could not create data directories", "err", err)
 	}
 
@@ -137,7 +158,7 @@ func NewService(cfg ServiceConfig) *Service {
 		captureRoot: captureRoot,
 		vaultRoot:   vaultRoot,
 		collection:  collection,
-		fileRoots:   map[string]string{FileRootDownloads: captureRoot},
+		fileRoots:   fileRoots,
 		logger:      cfg.Logger,
 	}
 

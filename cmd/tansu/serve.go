@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sk3y04/tansu/engine"
+	"github.com/sk3y04/tansu/internal/app"
 	"github.com/sk3y04/tansu/internal/catalog"
 	"github.com/sk3y04/tansu/web"
 	"github.com/sk3y04/tansu/web/webapi"
@@ -33,6 +34,7 @@ const (
 	webPortEnv       = "TANSU_PORT"
 	dataDirEnv       = "TANSU_DATA_DIR"
 	stateDirEnv      = "TANSU_STATE_DIR"
+	downloadRootsEnv = "TANSU_DOWNLOAD_ROOTS"
 	// webTokenFile lives next to the flag-defaults config so operators have
 	// one place to look: $XDG_CONFIG_HOME/tansu/web-token.
 	webTokenFile = "web-token"
@@ -56,6 +58,7 @@ var (
 	flagWebPort       int
 	flagDataDir       string
 	flagStateDir      string
+	flagDownloadRoots []string
 )
 
 func serveCmd() *cobra.Command {
@@ -92,6 +95,7 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagDataDir, "data-dir", "", "Base directory for downloads, vault, config and state (env "+dataDirEnv+")")
 	cmd.Flags().StringVar(&flagStateDir, "state-dir", "", "Directory for server-owned state (sessions, history, watches, collections, runner lock; env "+stateDirEnv+")")
 	cmd.Flags().StringVar(&flagOutput, "output", "./downloads", "Output directory for downloads")
+	cmd.Flags().StringArrayVar(&flagDownloadRoots, "download-root", nil, "Additional named download root NAME=PATH selectable in the web UI (repeatable; env "+downloadRootsEnv+")")
 	cmd.Flags().StringVar(&flagVaultRoot, "vault", "./tansu-vault", "Vault root directory for archive, verify and backup")
 	cmd.Flags().StringVar(&flagArchiveCollection, "collection", "", "Vault collection name archive tasks write into (default 'default')")
 	cmd.Flags().StringVar(&flagCookies, "cookies", "", "Path to a Netscape cookie file or cookie directory backing the cookie-jar endpoints (default <data-dir>/cookies)")
@@ -131,6 +135,11 @@ func runServe(cmd *cobra.Command) error {
 			return fmt.Errorf("create state dir: %w", err)
 		}
 		applyStateDirEnv(stateDir)
+	}
+
+	downloadRoots, err := resolveDownloadRoots(flagDownloadRoots, os.Getenv(downloadRootsEnv))
+	if err != nil {
+		return err
 	}
 
 	if flagWebPublicPort != 0 && (flagWebPublicPort < 1 || flagWebPublicPort > 65535) {
@@ -177,6 +186,7 @@ func runServe(cmd *cobra.Command) error {
 	srv := webapi.New(webapi.Config{
 		Engine:        eng,
 		SessionConfig: opts.Config,
+		DownloadRoots: downloadRoots,
 		VaultRoot:     flagVaultRoot,
 		Collection:    flagArchiveCollection,
 		StateDir:      stateDir,
@@ -199,6 +209,46 @@ func runServe(cmd *cobra.Command) error {
 		return fmt.Errorf("serve: %w", err)
 	}
 	return nil
+}
+
+// resolveDownloadRoots parses additional named download roots from repeated
+// --download-root NAME=PATH flags and the comma/newline-separated
+// TANSU_DOWNLOAD_ROOTS environment value. The default root is configured
+// separately by --output and always exists as "downloads".
+func resolveDownloadRoots(flagValues []string, envRaw string) (map[string]string, error) {
+	specs := append([]string(nil), flagValues...)
+	if strings.TrimSpace(envRaw) != "" {
+		for _, part := range strings.FieldsFunc(envRaw, func(r rune) bool {
+			return r == ',' || r == '\n' || r == '\r'
+		}) {
+			if spec := strings.TrimSpace(part); spec != "" {
+				specs = append(specs, spec)
+			}
+		}
+	}
+	roots := make(map[string]string, len(specs))
+	for _, spec := range specs {
+		name, dir, ok := strings.Cut(spec, "=")
+		name, dir = strings.TrimSpace(name), strings.TrimSpace(dir)
+		if !ok || name == "" || dir == "" {
+			return nil, fmt.Errorf("invalid download root %q: want NAME=PATH", spec)
+		}
+		if !app.ValidFileRootID(name) {
+			return nil, fmt.Errorf("invalid download root name %q: use letters, digits, '-' and '_'", name)
+		}
+		if name == app.FileRootDownloads {
+			return nil, fmt.Errorf("download root name %q is reserved for --output", name)
+		}
+		if _, dup := roots[name]; dup {
+			return nil, fmt.Errorf("duplicate download root name %q", name)
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, fmt.Errorf("resolve download root %q: %w", name, err)
+		}
+		roots[name] = abs
+	}
+	return roots, nil
 }
 
 // resolveServeListen resolves the bind address. An explicit --web-listen wins;

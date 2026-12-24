@@ -137,6 +137,52 @@ func TestResolveWebAuth(t *testing.T) {
 	})
 }
 
+func TestResolveDownloadRoots(t *testing.T) {
+	roots, err := resolveDownloadRoots(
+		[]string{"movies=/mnt/movies"},
+		"photos=/mnt/photos,games=/mnt/games",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"movies": "/mnt/movies",
+		"photos": "/mnt/photos",
+		"games":  "/mnt/games",
+	}
+	if len(roots) != len(want) {
+		t.Fatalf("roots = %+v", roots)
+	}
+	for name, dir := range want {
+		if roots[name] != dir {
+			t.Errorf("root %q = %q, want %q", name, roots[name], dir)
+		}
+	}
+
+	empty, err := resolveDownloadRoots(nil, "  ")
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty roots = %+v, %v", empty, err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		flag []string
+		env  string
+	}{
+		{"missing equals", []string{"movies"}, ""},
+		{"missing path", []string{"movies="}, ""},
+		{"missing name", []string{"=/mnt/movies"}, ""},
+		{"bad name", []string{"my movies=/mnt/movies"}, ""},
+		{"reserved name", []string{"downloads=/mnt/downloads"}, ""},
+		{"duplicate flag", []string{"movies=/mnt/a", "movies=/mnt/b"}, ""},
+		{"duplicate env", nil, "movies=/mnt/a,movies=/mnt/b"},
+	} {
+		if _, err := resolveDownloadRoots(tc.flag, tc.env); err == nil {
+			t.Errorf("%s: accepted", tc.name)
+		}
+	}
+}
+
 func TestDefaultCookieStorePath(t *testing.T) {
 	dataDir := t.TempDir()
 	got := defaultCookieStorePath(dataDir)

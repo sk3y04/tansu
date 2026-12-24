@@ -733,6 +733,10 @@ paths:
       operationId: listFiles
       summary: Media browser over configured download roots (opaque IDs only)
       parameters:
+        - name: root
+          in: query
+          description: Opaque root ID from /api/v1/files/roots (absent = default root).
+          schema: {type: string}
         - name: dir
           in: query
           description: Opaque directory ID within a root (absent = root listing).
@@ -746,6 +750,19 @@ paths:
                 $ref: "#/components/schemas/FileListing"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /api/v1/files/roots:
+    get:
+      tags: [library]
+      operationId: listFileRoots
+      summary: List configured download roots selectable as destinations
+      responses:
+        "200":
+          description: Download roots, default root first. No absolute server paths appear anywhere.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileRootList"
 
   /api/v1/files/folders:
     post:
@@ -1749,7 +1766,7 @@ components:
           description: Write post text and metadata as markdown (X, Reddit, Instagram).
         folderId:
           type: string
-          description: Opaque folder ID from /api/v1/files selecting the destination under the configured download root; omitted uses the root.
+          description: Opaque folder ID or root ID from /api/v1/files/roots selecting the destination under a configured download root; omitted uses the default root.
 
     JobRef:
       type: object
@@ -2139,6 +2156,31 @@ components:
           items:
             $ref: "#/components/schemas/VaultBackup"
 
+    FileRoot:
+      type: object
+      required: [id, label]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: Opaque root ID (never a filesystem path).
+        label:
+          type: string
+          description: Operator-facing location name shown in the folder picker.
+        default:
+          type: boolean
+          description: Whether this is the default download root.
+
+    FileRootList:
+      type: object
+      required: [roots]
+      additionalProperties: false
+      properties:
+        roots:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileRoot"
+
     FileEntry:
       type: object
       required: [id, name, isDir]
@@ -2174,7 +2216,7 @@ components:
       properties:
         parent:
           type: string
-          description: Opaque parent directory ID; omitted creates directly under the download root.
+          description: Opaque parent directory or root ID; omitted creates directly under the default download root.
         name:
           type: string
           minLength: 1

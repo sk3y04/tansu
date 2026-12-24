@@ -63,6 +63,61 @@ func TestCreateAndResolveDownloadFolder(t *testing.T) {
 	}
 }
 
+func TestNamedDownloadRoots(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "downloads")
+	media := filepath.Join(t.TempDir(), "media")
+	s := NewService(ServiceConfig{
+		SessionConfig: config.Config{OutputDir: root},
+		DownloadRoots: map[string]string{"media": media, "bad name": filepath.Join(t.TempDir(), "bad")},
+		VaultRoot:     filepath.Join(t.TempDir(), "vault"),
+	})
+	if info, err := os.Stat(media); err != nil || !info.IsDir() {
+		t.Fatalf("named root not created: %v", err)
+	}
+
+	roots := s.ListFileRoots().Roots
+	if len(roots) != 2 || roots[0].ID != FileRootDownloads || !roots[0].Default || roots[1].ID != "media" || roots[1].Label != "media" {
+		t.Fatalf("roots = %+v", roots)
+	}
+
+	resolved, err := s.ResolveDownloadFolder("media")
+	if err != nil || resolved != media {
+		t.Fatalf("resolve named root = %q, %v; want %q", resolved, err, media)
+	}
+	listing, err := s.ListFilesInRoot("media", "")
+	if err != nil || listing.Root != "media" || len(listing.Entries) != 0 {
+		t.Fatalf("named root listing = %+v, %v", listing, err)
+	}
+	clips, err := s.CreateDownloadFolder("media", "clips")
+	if err != nil {
+		t.Fatalf("create in named root: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(media, "clips")); err != nil {
+		t.Fatalf("named root folder not created: %v", err)
+	}
+	resolved, err = s.ResolveDownloadFolder(clips.ID)
+	if err != nil || resolved != filepath.Join(media, "clips") {
+		t.Fatalf("resolve named folder = %q, %v", resolved, err)
+	}
+	listing, err = s.ListFilesInRoot("media", clips.ID)
+	if err != nil || listing.Root != "media" || listing.Dir != clips.ID || len(listing.Entries) != 0 {
+		t.Fatalf("named folder listing = %+v, %v", listing, err)
+	}
+	listing, err = s.ListFiles(clips.ID)
+	if err != nil || listing.Root != "media" {
+		t.Fatalf("root inferred from dir id = %+v, %v", listing, err)
+	}
+	if _, err := s.ListFilesInRoot("media", EncodeFileID(FileRootDownloads, "clips")); err == nil {
+		t.Fatal("directory from another root accepted")
+	}
+	if _, err := s.ListFilesInRoot("missing", ""); err == nil {
+		t.Fatal("unknown root listing accepted")
+	}
+	if _, err := s.ResolveDownloadFolder("missing"); err == nil {
+		t.Fatal("unknown root accepted")
+	}
+}
+
 func TestCreateDownloadFolderValidation(t *testing.T) {
 	s, root := newFilesService(t)
 	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("x"), 0o644); err != nil {

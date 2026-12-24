@@ -10,10 +10,56 @@ import (
 	"strings"
 )
 
-// FileRootDownloads is the opaque id of the configured download root. File
-// and directory ids never expose the absolute server path: they are base64url
-// of "<rootID>:<relPath>", resolved server-side.
+// FileRootDownloads is the opaque id of the default configured download root.
+// File and directory ids never expose the absolute server path: they are
+// base64url of "<rootID>:<relPath>", resolved server-side.
 const FileRootDownloads = "downloads"
+
+// ValidFileRootID reports whether id is a safe named download root identifier.
+func ValidFileRootID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// FileRootDTO is one selectable download root in the file browser.
+type FileRootDTO struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Default bool   `json:"default,omitempty"`
+}
+
+// FileRootListDTO is the configured download roots listing.
+type FileRootListDTO struct {
+	Roots []FileRootDTO `json:"roots"`
+}
+
+// ListFileRoots lists the configured download roots, default root first.
+func (s *Service) ListFileRoots() FileRootListDTO {
+	ids := make([]string, 0, len(s.fileRoots))
+	for id := range s.fileRoots {
+		if id != FileRootDownloads {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	roots := make([]FileRootDTO, 0, len(s.fileRoots))
+	if _, ok := s.fileRoots[FileRootDownloads]; ok {
+		roots = append(roots, FileRootDTO{ID: FileRootDownloads, Label: "Downloads", Default: true})
+	}
+	for _, id := range ids {
+		roots = append(roots, FileRootDTO{ID: id, Label: id})
+	}
+	return FileRootListDTO{Roots: roots}
+}
 
 // EncodeFileID builds an opaque file/directory id.
 func EncodeFileID(rootID, relPath string) string {
@@ -72,9 +118,9 @@ type FileListingDTO struct {
 	Entries []FileEntryDTO `json:"entries"`
 }
 
-// ResolveDownloadFolder maps an opaque folder ID onto its directory under the
-// configured download root. An empty ID (or the root name) selects the root
-// itself. Only existing directories contained in the root are accepted.
+// ResolveDownloadFolder maps an opaque folder ID or root ID onto its directory
+// under one of the configured download roots. An empty ID selects the default
+// root. Only existing directories contained in a configured root are accepted.
 func (s *Service) ResolveDownloadFolder(folderID string) (string, error) {
 	path, _, err := s.resolveDownloadDir(folderID)
 	if err != nil {
@@ -83,8 +129,9 @@ func (s *Service) ResolveDownloadFolder(folderID string) (string, error) {
 	return path, nil
 }
 
-// CreateDownloadFolder creates a direct subdirectory name under parentID (or
-// the download root when parentID is empty) and returns its opaque entry.
+// CreateDownloadFolder creates a direct subdirectory name under parentID (a
+// folder ID or root ID; the default root when empty) and returns its opaque
+// entry.
 func (s *Service) CreateDownloadFolder(parentID, name string) (FileEntryDTO, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -96,7 +143,7 @@ func (s *Service) CreateDownloadFolder(parentID, name string) (FileEntryDTO, err
 	if strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
 		return FileEntryDTO{}, NewError("validation", "folder name must not contain path separators")
 	}
-	parent, _, err := s.resolveDownloadDir(parentID)
+	parent, rootID, err := s.resolveDownloadDir(parentID)
 	if err != nil {
 		return FileEntryDTO{}, err
 	}
@@ -113,13 +160,13 @@ func (s *Service) CreateDownloadFolder(parentID, name string) (FileEntryDTO, err
 		}
 		return FileEntryDTO{}, fmt.Errorf("create folder: %w", err)
 	}
-	root := s.fileRoots[FileRootDownloads]
+	root := s.fileRoots[rootID]
 	rel, err := filepath.Rel(root, target)
 	if err != nil {
 		return FileEntryDTO{}, fmt.Errorf("folder id: %w", err)
 	}
 	return FileEntryDTO{
-		ID:    EncodeFileID(FileRootDownloads, filepath.ToSlash(rel)),
+		ID:    EncodeFileID(rootID, filepath.ToSlash(rel)),
 		Name:  name,
 		IsDir: true,
 	}, nil
@@ -127,32 +174,31 @@ func (s *Service) CreateDownloadFolder(parentID, name string) (FileEntryDTO, err
 
 func (s *Service) resolveDownloadDir(folderID string) (string, string, error) {
 	folderID = strings.TrimSpace(folderID)
-	root, known := s.fileRoots[FileRootDownloads]
-	if !known {
-		return "", "", NewError("validation", "no download root configured")
+	if folderID == "" {
+		folderID = FileRootDownloads
 	}
-	if folderID == "" || folderID == FileRootDownloads {
+	if root, known := s.fileRoots[folderID]; known {
 		if info, err := os.Stat(root); err != nil || !info.IsDir() {
 			return "", "", NewError("validation", "download root is not an existing directory")
 		}
-		return root, FileRootDownloads, nil
+		return root, folderID, nil
 	}
 	path, rootID, ok := s.ResolveFilePath(folderID)
-	if !ok || rootID != FileRootDownloads {
+	if !ok {
 		return "", "", NewError("validation", "unknown download folder")
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
 		return "", "", NewError("validation", "download folder is not an existing directory")
 	}
-	if !s.withinDownloadRoot(path) {
-		return "", "", NewError("validation", "download folder escapes the download root")
+	if !s.withinRoot(rootID, path) {
+		return "", "", NewError("validation", "download folder escapes its root")
 	}
 	return path, rootID, nil
 }
 
-func (s *Service) withinDownloadRoot(path string) bool {
-	root, known := s.fileRoots[FileRootDownloads]
+func (s *Service) withinRoot(rootID, path string) bool {
+	root, known := s.fileRoots[rootID]
 	if !known {
 		return false
 	}
@@ -167,28 +213,43 @@ func (s *Service) withinDownloadRoot(path string) bool {
 	return realPath == realRoot || strings.HasPrefix(realPath, realRoot+string(os.PathSeparator))
 }
 
-// ListFiles lists a directory under the configured download roots. Only
-// opaque ids appear in the response; dotfiles are skipped.
+// ListFiles lists a directory under the default download root. Only opaque
+// ids appear in the response; dotfiles are skipped.
 func (s *Service) ListFiles(dirParam string) (FileListingDTO, error) {
+	return s.ListFilesInRoot("", dirParam)
+}
+
+// ListFilesInRoot lists a directory under rootID (the default root when empty
+// and no directory id is given). A directory id carries its own root id when
+// rootID is omitted, preserving the original single-root API.
+func (s *Service) ListFilesInRoot(rootID, dirParam string) (FileListingDTO, error) {
 	dirParam = strings.TrimSpace(dirParam)
-	rootID := FileRootDownloads
-	absDir := s.fileRoots[FileRootDownloads]
+	rootID = strings.TrimSpace(rootID)
+	if rootID == "" && dirParam != "" {
+		if rel, rid, ok := DecodeFileID(dirParam); ok && rel != "" {
+			rootID = rid
+		}
+	}
+	if rootID == "" {
+		rootID = FileRootDownloads
+	}
+	rootPath, known := s.fileRoots[rootID]
+	if !known {
+		return FileListingDTO{}, NewError("not_found", "no download root configured")
+	}
+	absDir := rootPath
 	if dirParam != "" {
 		path, rid, ok := s.ResolveFilePath(dirParam)
-		if !ok {
+		if !ok || rid != rootID {
 			return FileListingDTO{}, NewError("not_found", "no such directory")
 		}
 		info, err := os.Stat(path)
 		if err != nil || !info.IsDir() {
 			return FileListingDTO{}, NewError("not_found", "no such directory")
 		}
-		rootID = rid
 		absDir = path
-	} else if _, known := s.fileRoots[FileRootDownloads]; !known {
-		return FileListingDTO{}, NewError("not_found", "no download root configured")
 	}
 
-	rootPath := s.fileRoots[rootID]
 	entries, err := os.ReadDir(absDir)
 	if err != nil {
 		if os.IsNotExist(err) && dirParam == "" {

@@ -43,7 +43,7 @@ docker compose up -d --build
 # open http://localhost:8791 (local single-user mode: no token needed)
 ```
 
-The compose file persists downloads, vault, generated config/token, and runner state in named volumes under `/data`. It publishes the port on host `127.0.0.1` only and runs local auth, so the UI opens with no token or env var. To reach it from another machine, change the published address beyond loopback and set `TANSU_WEB_TOKEN` (which switches Compose to token mode). To align file ownership with your host user, set `PUID`/`PGID` in `.env` before the first build (default `10001:10001`), or `chown -R <uid>:<gid>` any bind-mounted directories and run with a matching `user:`.
+The compose file bind-mounts downloads to `./downloads` on the host (set `TANSU_HOST_DOWNLOAD_DIR` to change it) and persists the vault, generated config/token, and runner state in named volumes under `/data`. It publishes the port on host `127.0.0.1` only and runs local auth, so the UI opens with no token or env var. To reach it from another machine, change the published address beyond loopback and set `TANSU_WEB_TOKEN` (which switches Compose to token mode). To align file ownership with your host user, set `PUID`/`PGID` in `.env` before the first build (default `10001:10001`), or `chown -R <uid>:<gid>` any bind-mounted directories and run with a matching `user:`.
 
 Inspect or debug the running container with the same binary:
 
@@ -184,7 +184,8 @@ docker compose up -d --build
 | `--web-auth` | | `auto` | Auth mode: `auto` (loopback local trust, non-loopback token), `local` (trust loopback Host/Origin; publish on loopback only), `token` (always bearer token) |
 | `--web-public-port` | | listen port | Browser-facing host port for `--web-auth=local` behind port mapping |
 | `--web-token` | `TANSU_WEB_TOKEN` | loopback/local: not needed; token mode: generated + persisted | Shared bearer token; explicit flag/env always enables token mode |
-| `--output` | | `<data-dir>/downloads` or `./downloads` | Download output directory |
+| `--output` | | `<data-dir>/downloads` or `./downloads` | Default download root (shown as **Downloads** in the folder picker) |
+| `--download-root` | `TANSU_DOWNLOAD_ROOTS` | | Additional named download roots `NAME=PATH` (repeatable flag; comma/newline-separated env), selectable in the folder picker |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | Vault root for archive, verify, backup |
 | `--collection` | | `default` | Vault collection archive tasks write into |
 | `--cookies` | | `<data-dir>/cookies/` | Cookie file or directory of per-site cookie files backing the cookie-jar endpoints |
@@ -192,11 +193,37 @@ docker compose up -d --build
 Capture settings (quality, concurrency, subtitle handling, output layout) are
 surfaced and editable from the UI's Settings view; per-job overrides are
 available at capture time. Download jobs can also choose a destination folder
-under the configured download root from the Capture view's folder browser,
-creating subfolders as needed. The Capture view can also pick a specific
-extractor (X/Twitter, Reddit, Instagram, Album) to expose its options, while
-General keeps URL-routed yt-dlp/native capture. `serve` drains HTTP, cancels background
-jobs and stops runners/locks cleanly on `SIGINT`/`SIGTERM`.
+from the Capture view's folder browser, creating subfolders as needed. The
+Capture view can also pick a specific extractor (X/Twitter, Reddit, Instagram,
+Album) to expose its options, while General keeps URL-routed yt-dlp/native
+capture. `serve` drains HTTP, cancels background jobs and stops runners/locks
+cleanly on `SIGINT`/`SIGTERM`.
+
+### Choosing host folders from Docker
+
+A container can only write to directories mounted into it. Tansu maps each
+mounted directory to an opaque named root; the web UI lists those roots in the
+folder picker and writes the selected subfolder through the mount to the host.
+
+- The default root is the `--output` directory (`/data/downloads` in
+  Compose), bind-mounted to `${TANSU_HOST_DOWNLOAD_DIR:-./downloads}` on the
+  host. Any subfolder chosen in the UI lands under that host folder.
+- To make another host directory selectable, bind-mount it and register a name:
+
+```yaml
+services:
+  tansu:
+    volumes:
+      - ./downloads:/data/downloads
+      - /home/me/Videos:/data/roots/videos
+    environment:
+      TANSU_DOWNLOAD_ROOTS: videos=/data/roots/videos
+```
+
+Then pick **videos** (or create a subfolder under it) in Capture → folder
+picker. The same works natively with
+`tansu serve --download-root movies=/mnt/movies` (repeat the flag for more
+roots). Ensure the container's `PUID`/`PGID` can write to each host directory.
 
 ### Reverse proxy
 

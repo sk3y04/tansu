@@ -46,6 +46,9 @@ type Config struct {
 	// SessionConfig is the download configuration new sessions are created
 	// with (output dir, quality, concurrency, ...).
 	SessionConfig config.Config
+	// DownloadRoots maps additional named download roots to directories that
+	// the folder picker can select as destinations.
+	DownloadRoots map[string]string
 	// VaultRoot is the durable vault (revisions, blobs, collections.json) that
 	// archive-url/archive-import ingest into and that verify/backup/collections
 	// read. Empty defaults to ./tansu-vault, matching the CLI.
@@ -151,6 +154,7 @@ func New(cfg Config) *Server {
 		Engine:               cfg.Engine,
 		NewEngine:            cfg.NewEngine,
 		SessionConfig:        cfg.SessionConfig,
+		DownloadRoots:        cfg.DownloadRoots,
 		VaultRoot:            cfg.VaultRoot,
 		Collection:           cfg.Collection,
 		StateDir:             cfg.StateDir,
@@ -415,6 +419,7 @@ func (s *Server) mountAPIRoutes(r chi.Router) {
 		r.Post("/vault/backup", s.handleBackupVault)
 		r.Get("/vault/captures/{id}/manifest", s.handleGetCaptureManifest)
 		r.Get("/files", s.handleListFiles)
+		r.Get("/files/roots", s.handleListFileRoots)
 		r.Post("/files/folders", s.handleCreateFolder)
 		r.Get("/files/{id}/raw", s.handleGetFileRaw)
 

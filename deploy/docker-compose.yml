@@ -36,10 +36,18 @@ services:
       TANSU_DATA_DIR: /data
       TANSU_WEB_TOKEN: ${TANSU_WEB_TOKEN:-}
       TANSU_DATABASE_URL: ${TANSU_DATABASE_URL:-}
+      # Optional extra named roots (NAME=/data/roots/NAME) for bind-mounted host
+      # folders; each mount below must be uncommented to match.
+      TANSU_DOWNLOAD_ROOTS: ${TANSU_DOWNLOAD_ROOTS:-}
       TZ: ${TZ:-UTC}
     volumes:
-      # Downloads and capture manifests.
-      - tansu-downloads:/data/downloads
+      # Default host downloads folder + capture manifests (default destination
+      # in the web UI). Change the host side via TANSU_HOST_DOWNLOAD_DIR.
+      - ${TANSU_HOST_DOWNLOAD_DIR:-./downloads}:/data/downloads
+      # Optional extra host folders: uncomment a mount and add the matching
+      # NAME=/data/roots/NAME entry to TANSU_DOWNLOAD_ROOTS in .env.
+      # - ${TANSU_HOST_MOVIES_DIR:-./movies}:/data/roots/movies
+      # - ${TANSU_HOST_PHOTOS_DIR:-./photos}:/data/roots/photos
       # Content-addressed vault + revisions.
       - tansu-vault:/data/vault
       # generated web-token, config.json, slskd settings.
@@ -105,7 +113,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  tansu-downloads:
   tansu-vault:
   tansu-config:
   tansu-state:

@@ -407,13 +407,28 @@ and adds:
 | `--web-auth` | | `auto` | `auto` trusts loopback binds locally and uses tokens elsewhere; `local` trusts loopback `Host`/same-origin requests regardless of bind (publish on loopback only); `token` always requires a bearer token |
 | `--web-public-port` | | listen port | Browser-facing host port for `--web-auth=local` behind port mapping (e.g. Compose `${TANSU_PORT}`); the listen port remains accepted for health probes |
 | `--web-token` | `TANSU_WEB_TOKEN` | local modes: not needed; token mode: generated + persisted | Shared bearer token; an explicit flag/env always enables token mode. `/healthz` and `/api/v1/health` are public |
-| `--output` | | `<data-dir>/downloads` or `./downloads` | |
+| `--output` | | `<data-dir>/downloads` or `./downloads` | Default download root, shown as **Downloads** in the web folder picker |
+| `--download-root` | `TANSU_DOWNLOAD_ROOTS` | | Additional named download roots `NAME=PATH` (repeatable flag; comma/newline-separated env), selectable in the web folder picker |
 | `--vault` | | `<data-dir>/vault` or `./tansu-vault` | |
 | `--collection` | | `default` | Vault collection for archive tasks |
 | `--cookies` | | `<data-dir>/cookies/` (legacy `cookies.txt` migrated) | Cookie file or managed cookie directory backing the cookie-jar endpoints |
 | `TANSU_DATABASE_URL` | | | Optional PostgreSQL for FTS/search |
 
-The Docker image sets `TANSU_DATA_DIR=/data`; compose mounts separate
-volumes for downloads, vault, config, state, and tool cache. `serve` handles
+The Docker image sets `TANSU_DATA_DIR=/data`; compose bind-mounts downloads to
+`${TANSU_HOST_DOWNLOAD_DIR:-./downloads}` and mounts separate volumes for vault,
+config, state, and tool cache. Host folders are only writable by the container
+once bind-mounted; add a mount and a matching named root in
+`TANSU_DOWNLOAD_ROOTS` to expose a host directory in the web UI's folder picker:
+
+```yaml
+volumes:
+  - ./downloads:/data/downloads
+  - /home/me/Videos:/data/roots/videos
+environment:
+  TANSU_DOWNLOAD_ROOTS: videos=/data/roots/videos
+```
+
+The equivalent native flags are `--output DIR` for the default root and
+`--download-root NAME=DIR` for each extra root. `serve` handles
 `SIGINT`/`SIGTERM` by draining HTTP, cancelling in-flight jobs, stopping the
 torrent queue runner, and releasing the runner lock.

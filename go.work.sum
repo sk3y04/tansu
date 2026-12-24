@@ -65,8 +65,8 @@ github.com/sclevine/agouti v3.0.0+incompatible/go.mod h1:b4WX9W9L1sfQKXeJf1mUTLZ
 github.com/sethvargo/go-envconfig v1.3.0/go.mod h1:JLd0KFWQYzyENqnEPWWZ49i4vzZo/6nRidxI8YvGiHw=
 github.com/shirou/gopsutil/v3 v3.22.9/go.mod h1:bBYl1kjgEJpWpxeHmLI+dVHWtyAwfcmSBLDsp2TNT8A=
 github.com/shirou/gopsutil/v4 v4.25.10/go.mod h1:+kSwyC8DRUD9XXEHCAFjK+0nuArFJM0lva+StQAcskM=
-github.com/sk3y04/tansu v0.13.2/go.mod h1:Xm2oqUESje/AdADWd8tHM1+7LV2ydZ3jNTYzXv98WGc=
-github.com/sk3y04/tansu/web v0.13.2/go.mod h1:P7n7rDjc+IhD4/cYTYaIkGNsWkKVjSCkhofKvl+5kyQ=
+github.com/sk3y04/tansu v0.14.0/go.mod h1:Xm2oqUESje/AdADWd8tHM1+7LV2ydZ3jNTYzXv98WGc=
+github.com/sk3y04/tansu/web v0.14.0/go.mod h1:zE99Qi9+st3ZsG0VcUFbuGiaL4b3K5Pa1MK2SKr3o4c=
 github.com/stretchr/objx v0.5.0 h1:1zr/of2m5FGMsad5YfcqgdqdWrIhu+EBEJRhR1U7z/c=
 github.com/stretchr/objx v0.5.3 h1:jmXUvGomnU1o3W/V5h2VEradbpJDwGrzugQQvL0POH4=
 github.com/stretchr/objx v0.5.3/go.mod h1:rDQraq+vQZU7Fde9LOZLr8Tax6zZvy4kuNKF+QYS+U0=

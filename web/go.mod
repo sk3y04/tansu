@@ -9,7 +9,7 @@ go 1.27.5
 require (
 	github.com/anacrolix/torrent v1.66.2
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/sk3y04/tansu v0.13.2
+	github.com/sk3y04/tansu v0.14.0
 )
 
 require (

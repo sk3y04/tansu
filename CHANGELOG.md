@@ -1,18 +1,23 @@
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-24
+
 ### Added
 
-- **Web download destination folder and named host roots.** Capture jobs can
-  choose a destination folder under the configured download root. The Capture
-  view shows the current destination with a folder browser (nested navigation
-  plus new-folder creation) backed by opaque folder/root IDs
-  (`GET /api/v1/files`, `GET /api/v1/files/roots`,
-  `POST /api/v1/files/folders`); `POST /api/v1/jobs` accepts `folderId`,
-  validates containment, and runs the job with that folder as its output root.
-  Docker Compose now bind-mounts downloads to
-  `${TANSU_HOST_DOWNLOAD_DIR:-./downloads}` on the host, and
-  `--download-root NAME=PATH` / `TANSU_DOWNLOAD_ROOTS` exposes additional
-  bind-mounted host folders as selectable locations in the picker.
+- **Zero-touch local authentication for `tansu serve`.** Loopback binds and
+  loopback-published Docker Compose ports now accept Host/Origin-checked
+  requests without a bearer token or unlock screen, while non-loopback binds
+  and explicit `--web-token`/`TANSU_WEB_TOKEN` still require the shared token.
+  `--web-auth auto|local|token` and `--web-public-port` configure the behavior,
+  DNS-rebinding Hosts and cross-site browser writes are rejected, and
+  `/api/v1/health` reports `authRequired` so the SPA auto-unlocks.
+- **Per-site cookie directories and Web UI cookie import.** `--cookies` accepts
+  a directory of arbitrary-named files; filename hints or a
+  `# tansu-site: <site>` header scope each jar, matching jars are merged into a
+  short-lived `0600` file per request, and legacy `<data-dir>/cookies.txt` is
+  migrated into the managed `<data-dir>/cookies/` directory. The Cookies view
+  can import files or pasted exports, set scopes, and remove individual jars
+  over the cookie-jar API.
 - **Web capture extractor picker and per-extractor options.** The Capture view
   can select General (existing URL-routed yt-dlp/native capture) or a specific
   native extractor (X/Twitter, Reddit, Instagram, Album). Selecting one shows
@@ -21,6 +26,52 @@
   `GET /api/v1/extractors` exposes the catalog. Resolve, job creation and
   archive-url accept the extractor and its options, validating mismatches
   synchronously, and sessions preserve the options for resume/retry.
+- **Web download destination folder, named roots, and host filesystem access.**
+  Capture jobs can choose a destination folder under any configured root. The
+  Capture view shows the current destination with a folder browser (nested
+  navigation plus new-folder creation) backed by opaque folder/root IDs
+  (`GET /api/v1/files`, `GET /api/v1/files/roots`,
+  `POST /api/v1/files/folders`); `POST /api/v1/jobs` accepts `folderId`,
+  validates containment, and runs the job with that folder as its output root.
+  `--download-root NAME=PATH` / `TANSU_DOWNLOAD_ROOTS` exposes named roots,
+  `--roots-dir` / `TANSU_ROOTS_DIR` auto-registers immediate subdirectories,
+  and `--host-fs` / `--host-fs-root` (`TANSU_HOST_FS`, `TANSU_HOST_FS_ROOT`)
+  expose **Home** and **Host** roots in local mode. Roots are selectable across
+  Capture, Library, and Encode; Docker Compose adds host-mount and GPU overlays
+  (`docker-compose.host.yml`, `docker-compose.gpu.yml`) and bind-mounts
+  downloads to `${TANSU_HOST_DOWNLOAD_DIR:-./downloads}`.
+- **Hardware AV1 encoding in Docker.** The `linux/amd64` image bundles Intel
+  VA-API/oneVPL QSV runtime drivers alongside ffmpeg; `docker-compose.gpu.yml`
+  passes through `/dev/dri` with optional `RENDER_GID`, and encode backend
+  diagnostics now explain missing render nodes instead of only reporting
+  ffmpeg encoder availability.
+- **Instagram profile pagination via web GraphQL.** Profile scans read the
+  first page from the server-rendered timeline payload and paginate older posts
+  through Instagram's web GraphQL endpoint with the session cookies and tokens,
+  deduplicating by post code and keeping already-fetched posts with a warning
+  on partial failures. `INSTAGRAM_PROFILE_POSTS_DOC_ID` overrides the persisted
+  query id when Instagram rotates it.
+- **Redesigned workstation Web UI.** Sidebar navigation is consolidated into 8
+  workspaces with in-view sub-tabs (Capture, Activity, Subscriptions, Library,
+  Torrent, Soulseek, Encode, Settings). Adds a drag-resizable bottom dock and
+  streaming log viewer with auto-follow, upward-scroll pause, jump-to-latest,
+  and severity/text filters, plus a quick cookies dialog, compact/comfortable
+  row density, sidebar theme/rows controls, and refreshed design tokens, view
+  layouts, and e2e screenshots.
+
+### Fixed
+
+- **Release notes preserve the changelog.** Remove `changelog.disable` from
+  `.goreleaser.yaml` so the `--release-notes` argument passed by the release
+  workflow is no longer discarded and the GitHub Release body contains the
+  matching CHANGELOG section.
+- **Root containment and encode validation.** Encode planning and import-source
+  resolution now work across every configured root, enforce root containment,
+  and reject encoding a filesystem root directly. Root-prefix checks handle `/`
+  correctly, and existing data directories are skipped during directory setup
+  so read-only host mounts do not emit spurious warnings.
+- **Module requirements and checksums.** Point the CLI and web modules at
+  `v0.14.0` and refresh their module sums.
 
 ## [0.13.2] - 2026-12-23
 

@@ -59,6 +59,7 @@ tansu
 ├── search <QUERY>                      Full-text search across archived content
 ├── install                           Pre-install yt-dlp + ffmpeg
 ├── tui                              Launch interactive terminal UI
+├── serve                            Always-on Web UI + API server
 ├── encode [flags]                   Transcode local videos to AV1 (hardware-accelerated)
 ├── torrent                          Selective BitTorrent fetch into staging
 │   ├── inspect <SOURCE>             List files without downloading payload
@@ -848,6 +849,19 @@ Note: ffmpeg is downloaded by go-ytdlp into the cache but may not be on PATH. Th
 ## `tansu tui`
 
 Launch the interactive terminal UI. No flags. Full reference in [`docs/TUI.md`](TUI.md).
+
+---
+
+## `tansu serve`
+
+Run the always-on Web UI, REST/SSE API, and background runner from one process. Loopback binds use zero-touch local auth (no token) with Host/Origin checks; non-loopback binds and token mode require the shared bearer token. See [`README.md`](../README.md#web-ui) for authentication and Docker usage, [`docs/CONFIGURATION.md`](CONFIGURATION.md#server-tansu-serve-configuration) for the full flag and environment table, and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) for package boundaries.
+
+```bash
+tansu serve                                      # loopback local mode, no token needed
+tansu serve --web-auth token                     # always require a bearer token
+tansu serve --output ~/Downloads --download-root movies=/mnt/movies
+tansu serve --roots-dir /data/roots --host-fs auto
+```
 
 ---
 

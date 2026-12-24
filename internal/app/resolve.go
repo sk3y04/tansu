@@ -9,8 +9,10 @@ import (
 
 // ResolveRequestDTO is the resolve preview payload.
 type ResolveRequestDTO struct {
-	URL   string `json:"url"`
-	Limit int    `json:"limit,omitempty"`
+	URL          string `json:"url"`
+	Limit        int    `json:"limit,omitempty"`
+	Extractor    string `json:"extractor,omitempty"`
+	IncludePosts bool   `json:"includePosts,omitempty"`
 }
 
 // ResolvedSourceDTO is the resolve preview response.
@@ -24,17 +26,30 @@ type ResolvedSourceDTO struct {
 }
 
 // ResolveSource runs a scan preview without downloading.
-func (s *Service) ResolveSource(ctx context.Context, rawURL string, limit int) (ResolvedSourceDTO, error) {
+func (s *Service) ResolveSource(ctx context.Context, req ResolveRequestDTO) (ResolvedSourceDTO, error) {
 	if s.engine == nil {
 		return ResolvedSourceDTO{}, NewErrorStatus("internal", "no engine configured", 503)
 	}
-	if strings.TrimSpace(rawURL) == "" {
+	rawURL := strings.TrimSpace(req.URL)
+	if rawURL == "" {
 		return ResolvedSourceDTO{}, NewError("validation", "url is required")
 	}
+	extractorID, err := NormalizeExtractor(req.Extractor)
+	if err != nil {
+		return ResolvedSourceDTO{}, err
+	}
+	if err := ValidateExtractorURL(extractorID, rawURL); err != nil {
+		return ResolvedSourceDTO{}, err
+	}
+	limit := req.Limit
 	if limit <= 0 {
 		limit = engine.DefaultMaxItems
 	}
-	src, err := s.engine.Resolve(ctx, engine.ResolveRequest{URL: rawURL, Limit: limit}, engine.NopSink())
+	src, err := s.engine.Resolve(ctx, engine.ResolveRequest{
+		URL:          rawURL,
+		Limit:        limit,
+		IncludePosts: req.IncludePosts,
+	}, engine.NopSink())
 	if err != nil {
 		return ResolvedSourceDTO{}, err
 	}

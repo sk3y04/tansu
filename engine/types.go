@@ -228,9 +228,12 @@ type Result struct {
 
 // ResolveRequest describes a Resolve operation.
 type ResolveRequest struct {
-	URL    string
-	Limit  int
-	Filter FilterOptions
+	URL             string
+	Limit           int
+	Filter          FilterOptions
+	IncludePosts    bool
+	IncludeComments bool
+	CommentLimit    int
 }
 
 // DownloadRequest describes a Download operation.

@@ -29,6 +29,7 @@ import {
   Globe,
   HardDrive,
   History,
+  Info,
   KeyRound,
   Layers,
   LayoutGrid,
@@ -107,6 +108,7 @@ const ICON_MAP: Record<IconName, Component> = {
   eye: Eye,
   "eye-off": EyeOff,
   alert: AlertTriangle,
+  info: Info,
 
   copy: Copy,
   check: Check,

@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extractors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List selectable capture extractors and their options */
+        get: operations["listExtractors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resolve": {
         parameters: {
             query?: never;
@@ -1126,10 +1143,52 @@ export interface components {
             };
             subsystems?: components["schemas"]["SubsystemState"][];
         };
+        /**
+         * @description Capture extractor. "general" keeps URL-routed capture (native extractors where supported, yt-dlp otherwise); the others select a specific native extractor.
+         * @enum {string}
+         */
+        ExtractorId: "general" | "twitter" | "reddit" | "instagram" | "album";
+        ExtractorOptionChoice: {
+            value: string;
+            label: string;
+        };
+        ExtractorOption: {
+            /** @description Request field name accepted for this extractor. */
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "select" | "boolean" | "number" | "text";
+            help?: string;
+            placeholder?: string;
+            min?: number;
+            max?: number;
+            choices?: components["schemas"]["ExtractorOptionChoice"][];
+        };
+        Extractor: {
+            id: components["schemas"]["ExtractorId"];
+            label: string;
+            summary: string;
+            description: string;
+            urlPlaceholder: string;
+            urlHelp?: string;
+            urlExamples?: string[];
+            /** @enum {string} */
+            cookieRequirement: "none" | "optional" | "required";
+            cookieDomains?: string[];
+            cookieNames?: string[];
+            cookieHint?: string;
+            requiredTools?: string[];
+            options: components["schemas"]["ExtractorOption"][];
+        };
+        ExtractorList: {
+            extractors: components["schemas"]["Extractor"][];
+        };
         ResolveRequest: {
             /** Format: uri */
             url: string;
             limit?: number;
+            extractor?: components["schemas"]["ExtractorId"];
+            includePosts?: boolean;
         };
         ResolvedSource: {
             url: string;
@@ -1152,6 +1211,9 @@ export interface components {
             /** @description Archive the result into the vault after completion. */
             archive?: boolean;
             maxItems?: number;
+            extractor?: components["schemas"]["ExtractorId"];
+            /** @description Write post text and metadata as markdown (X, Reddit, Instagram). */
+            includePosts?: boolean;
         };
         JobRef: {
             jobId: string;
@@ -1323,6 +1385,9 @@ export interface components {
             /** @enum {string} */
             quality?: "best" | "1080" | "720" | "480";
             audioOnly?: boolean;
+            extractor?: components["schemas"]["ExtractorId"];
+            maxItems?: number;
+            includePosts?: boolean;
         };
         ArchiveImportRequest: {
             /** @description Opaque file ID (from /api/v1/files) of a captured output directory, or a registered capture root name. */
@@ -1910,6 +1975,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Diagnostics"];
+                };
+            };
+        };
+    };
+    listExtractors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Extractor catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorList"];
                 };
             };
         };

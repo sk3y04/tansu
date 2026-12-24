@@ -373,6 +373,7 @@ func (s *Server) mountAPIRoutes(r chi.Router) {
 		r.Get("/diagnostics", s.handleDiagnostics)
 		r.Get("/events", s.handleGlobalEvents)
 
+		r.Get("/extractors", s.handleListExtractors)
 		r.Post("/resolve", s.handleResolve)
 		r.Post("/jobs", s.handleCreateJob)
 		r.Get("/jobs", s.handleListJobs)

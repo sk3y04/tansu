@@ -92,6 +92,10 @@ attempts for transient failures), one disables retrying. Setting `OnSuccess`
 runs a shell command after a successful operation with `TANSU_URL`,
 `TANSU_OUTPUT_DIR`, and `TANSU_SITE` in the environment.
 
+`ResolveRequest` and `DownloadRequest` accept `Limit`, `Filter`, and the
+post-capture switches `IncludePosts`, `IncludeComments`, and `CommentLimit`
+(comments apply to native extractors that support them).
+
 The facade deliberately does **not** expose raw yt-dlp arguments, output
 templates, or arbitrary headers.
 

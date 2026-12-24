@@ -109,11 +109,13 @@ func (s *Service) PrepareJobSession(sessName string, urls []string, cfg config.C
 	return EngineConfigFromSession(cfg), nil
 }
 
-// SessionRunPlan returns the URLs and engine config for resuming a session.
+// SessionRunPlan returns the URLs, engine config and persisted capture
+// options for resuming a session.
 type SessionRunPlan struct {
 	Session string
 	URLs    []string
 	Engine  engine.Config
+	Options config.Config
 }
 
 // JobSession wraps a durable session for the background job runner so the
@@ -159,7 +161,7 @@ func (s *Service) PlanSessionRun(name string, failedOnly bool) (SessionRunPlan, 
 		}
 		return SessionRunPlan{}, NewError("conflict", "session has no "+what+" to run")
 	}
-	return SessionRunPlan{Session: sess.Name, URLs: urls, Engine: EngineConfigFromSession(sess.Options)}, nil
+	return SessionRunPlan{Session: sess.Name, URLs: urls, Engine: EngineConfigFromSession(sess.Options), Options: sess.Options}, nil
 }
 
 // EngineConfigFromSession maps a persisted session config onto the engine

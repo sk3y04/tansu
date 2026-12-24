@@ -38,3 +38,20 @@ test("capture -> jobs -> library workstation flow", async ({ page }) => {
   await openView(page, "Library");
   await expect(page.locator("header h1")).toHaveText("Library");
 });
+
+test("capture selector exposes only the chosen extractor's options", async ({ page }) => {
+  await unlock(page);
+  await openView(page, "Capture");
+
+  const extractorGroup = page.getByRole("group", { name: "Capture extractor" });
+  await expect(extractorGroup.getByRole("button", { name: "X / Twitter" })).toBeVisible();
+  await extractorGroup.getByRole("button", { name: "X / Twitter" }).click();
+
+  await expect(page.getByLabel("Post limit")).toBeVisible();
+  await expect(page.getByLabel("Save post text")).toBeVisible();
+  await expect(page.getByLabel("Quality")).toHaveCount(0);
+
+  await extractorGroup.getByRole("button", { name: "Reddit" }).click();
+  await expect(page.getByLabel("Post limit")).toBeVisible();
+  await expect(page.getByLabel("Save post text")).toBeVisible();
+});

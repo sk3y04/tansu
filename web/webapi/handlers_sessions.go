@@ -62,7 +62,11 @@ func (s *Server) startSessionJob(w http.ResponseWriter, r *http.Request, failedO
 		writeError(w, err)
 		return
 	}
-	j := newJob(newJobID(), plan.Session, plan.URLs, plan.Engine)
+	j := newJob(newJobID(), plan.Session, plan.URLs, plan.Engine, jobCaptureOptions{
+		IncludePosts:    plan.Options.IncludePosts,
+		IncludeComments: plan.Options.IncludeComments,
+		CommentLimit:    plan.Options.CommentLimit,
+	})
 	s.jobs.put(j)
 	s.goTask(func() { s.runJob(j) })
 	writeJSON(w, http.StatusAccepted, jobRefDTO{JobID: j.ID, Status: j.currentStatus()})

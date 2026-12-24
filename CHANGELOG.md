@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Added
+
+- **Web capture extractor picker and per-extractor options.** The Capture view
+  can select General (existing URL-routed yt-dlp/native capture) or a specific
+  native extractor (X/Twitter, Reddit, Instagram, Album). Selecting one shows
+  only its available options (post/file limits, post-text markdown, quality,
+  audio-only) with cookie/tool readiness hints and URL mismatch warnings;
+  `GET /api/v1/extractors` exposes the catalog. Resolve, job creation and
+  archive-url accept the extractor and its options, validating mismatches
+  synchronously, and sessions preserve the options for resume/retry.
+
 ## [0.13.2] - 2026-12-23
 
 ### Fixed

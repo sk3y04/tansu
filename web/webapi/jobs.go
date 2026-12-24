@@ -95,6 +95,14 @@ type jobErrorDTO struct {
 	Message string `json:"message"`
 }
 
+// jobCaptureOptions carries the per-job extractor options passed into each
+// engine Download call. The durable copy lives in the session config.
+type jobCaptureOptions struct {
+	IncludePosts    bool
+	IncludeComments bool
+	CommentLimit    int
+}
+
 // Job is a server-owned download job. It is the in-process runner's handle;
 // the durable per-URL state lives in the session store. Terminal-status
 // transitions are CAS-protected so a cancelled job can never be overwritten
@@ -103,6 +111,7 @@ type Job struct {
 	ID      string
 	Session string
 	URLs    []string
+	options jobCaptureOptions
 
 	mu         sync.Mutex
 	status     JobStatus
@@ -135,11 +144,12 @@ type Job struct {
 	engineCfg engine.Config
 }
 
-func newJob(id, sessName string, urls []string, cfg engine.Config) *Job {
+func newJob(id, sessName string, urls []string, cfg engine.Config, options jobCaptureOptions) *Job {
 	return &Job{
 		ID:        id,
 		Session:   sessName,
 		URLs:      urls,
+		options:   options,
 		status:    JobQueued,
 		createdAt: time.Now(),
 		consentCh: make(chan struct{}),
@@ -340,7 +350,13 @@ func (j *Job) finishFailed(code, message string) {
 func (s *Server) runJobURL(ctx context.Context, j *Job, sess *app.JobSession, url string) {
 	sess.Start(url)
 
-	req := engine.DownloadRequest{URL: url, Limit: j.engineCfg.MaxItems}
+	req := engine.DownloadRequest{
+		URL:             url,
+		Limit:           j.engineCfg.MaxItems,
+		IncludePosts:    j.options.IncludePosts,
+		IncludeComments: j.options.IncludeComments,
+		CommentLimit:    j.options.CommentLimit,
+	}
 	sink := &jobSink{job: j, hub: s.hub}
 
 	res, err := s.engineForRequest(j).Download(ctx, req, sink)

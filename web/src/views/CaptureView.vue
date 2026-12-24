@@ -15,6 +15,48 @@ import { useJobEvents } from "../composables/useJobEvents";
 
 useViewInspector();
 
+type ExtractorId = "general" | "twitter" | "reddit" | "instagram" | "album";
+type ExtractorOptionValue = string | boolean;
+
+interface ExtractorOptionChoice {
+  value: string;
+  label: string;
+}
+
+interface ExtractorOption {
+  key: string;
+  label: string;
+  type: "select" | "boolean" | "number" | "text";
+  help?: string;
+  placeholder?: string;
+  min?: number;
+  max?: number;
+  choices?: ExtractorOptionChoice[];
+}
+
+interface ExtractorInfo {
+  id: ExtractorId;
+  label: string;
+  summary: string;
+  description: string;
+  urlPlaceholder: string;
+  urlHelp?: string;
+  urlExamples?: string[];
+  cookieRequirement: "none" | "optional" | "required";
+  cookieDomains?: string[];
+  cookieNames?: string[];
+  cookieHint?: string;
+  requiredTools?: string[];
+  options: ExtractorOption[];
+}
+
+interface StatusLine {
+  tone: "ok" | "warn" | "muted";
+  text: string;
+  action?: "cookies";
+  actionLabel?: string;
+}
+
 interface ResolvedItem {
   id: string;
   url?: string;
@@ -44,11 +86,13 @@ interface ServerDefaults {
 
 interface CookieSummary {
   total: number;
-  domains: { domain: string; count: number }[];
+  domains: { domain: string; count: number; names?: string[] }[];
 }
 
 const {
   jobs,
+  tools,
+  inspectorOpen,
   prefillCaptureUrl,
   refreshJobs,
   refreshVaultSummary,
@@ -63,25 +107,162 @@ const batchMode = ref(false);
 const dragActive = ref(false);
 const torrentInputRef = ref<HTMLInputElement | null>(null);
 
+// Extractor catalog and per-extractor options
+const extractors = ref<ExtractorInfo[]>([]);
+const extractorsError = ref("");
+const extractorId = ref<ExtractorId>("general");
+const optionValues = ref<Record<string, ExtractorOptionValue>>({
+  quality: "",
+  maxItems: "",
+  audioOnly: false,
+  includePosts: false,
+});
+
+// Active server defaults (read-only summary in Capture rules inspector)
+const serverDefaults = ref<ServerDefaults | null>(null);
+const cookieSummary = ref<CookieSummary | null>(null);
+
 // Capture rules (real API fields only)
 const captureMode = ref<"job" | "archive">("job");
-const quality = ref<"" | "best" | "1080" | "720" | "480">("");
 const sessionName = ref("");
-const maxItems = ref<string>("");
-const audioOnly = ref(false);
 
 const captureModeOptions: { value: "job" | "archive"; label: string }[] = [
   { value: "job", label: "Download job" },
   { value: "archive", label: "Archive to vault" },
 ];
 
-const qualityOptions = computed<{ value: "" | "best" | "1080" | "720" | "480"; label: string }[]>(() => [
-  { value: "", label: `Default (${serverDefaults.value?.quality || "best"})` },
-  { value: "best", label: "Best" },
-  { value: "1080", label: "1080p" },
-  { value: "720", label: "720p" },
-  { value: "480", label: "480p" },
-]);
+const selectedExtractor = computed(
+  () => extractors.value.find((e) => e.id === extractorId.value) ?? null,
+);
+
+const extractorSelectOptions = computed<{ value: ExtractorId; label: string }[]>(() =>
+  extractors.value.map((e) => ({ value: e.id, label: e.label })),
+);
+
+const extractorSelectValue = computed<ExtractorId>({
+  get: () => extractorId.value,
+  set: (id) => selectExtractor(id),
+});
+
+const activeOptionKeys = computed(
+  () => new Set(selectedExtractor.value?.options.map((o) => o.key) ?? []),
+);
+
+function optionValue(key: string): string {
+  const value = optionValues.value[key];
+  return typeof value === "string" ? value : "";
+}
+
+function boolOption(key: string): boolean {
+  return Boolean(optionValues.value[key]);
+}
+
+function setOption(key: string, value: ExtractorOptionValue): void {
+  optionValues.value[key] = value;
+}
+
+function onOptionInput(key: string, event: Event): void {
+  setOption(key, (event.target as HTMLInputElement).value);
+}
+
+function onOptionCheck(key: string, event: Event): void {
+  setOption(key, (event.target as HTMLInputElement).checked);
+}
+
+function choicesFor(opt: ExtractorOption): ExtractorOptionChoice[] {
+  return (opt.choices ?? []).map((choice) => {
+    if (opt.key === "quality" && choice.value === "") {
+      return { ...choice, label: `Default (${serverDefaults.value?.quality || "best"})` };
+    }
+    return choice;
+  });
+}
+
+function selectExtractor(id: ExtractorId): void {
+  if (extractorId.value === id) return;
+  extractorId.value = id;
+  resolved.value = null;
+  resolveError.value = "";
+  submitError.value = "";
+}
+
+function hostMatches(host: string, domain: string): boolean {
+  return host === domain || host.endsWith("." + domain);
+}
+
+function classifyUrlForUi(raw: string): ExtractorId | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^x:#/i.test(trimmed) || trimmed.startsWith("#")) return "twitter";
+  let host = "";
+  try {
+    host = new URL(trimmed).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (hostMatches(host, "x.com") || hostMatches(host, "twitter.com")) return "twitter";
+  if (hostMatches(host, "reddit.com")) return "reddit";
+  if (hostMatches(host, "instagram.com")) return "instagram";
+  return null;
+}
+
+function cookieDomainMatches(cookieDomain: string, scope: string): boolean {
+  const cookie = cookieDomain.toLowerCase().replace(/^\./, "");
+  const target = scope.toLowerCase().replace(/^\./, "");
+  return cookie === target || cookie.endsWith("." + target) || target.endsWith("." + cookie);
+}
+
+const cookieStatus = computed<StatusLine | null>(() => {
+  const ext = selectedExtractor.value;
+  if (!ext || ext.cookieRequirement === "none") return null;
+  const domains = ext.cookieDomains ?? [];
+  const matching = (cookieSummary.value?.domains ?? []).filter((entry) =>
+    domains.some((scope) => cookieDomainMatches(entry.domain, scope)),
+  );
+  if (!ext.cookieNames?.length) {
+    if (matching.length > 0) {
+      return { tone: "ok", text: `${ext.label} cookies available` };
+    }
+    return { tone: "muted", text: ext.cookieHint || `${ext.label} cookies are optional` };
+  }
+  const present = new Set<string>();
+  for (const entry of matching) {
+    for (const name of entry.names ?? []) {
+      present.add(name.toLowerCase());
+    }
+  }
+  const missing = ext.cookieNames.filter((name) => !present.has(name.toLowerCase()));
+  if (missing.length === 0) {
+    return { tone: "ok", text: `Cookies ready (${ext.cookieNames.join(", ")})` };
+  }
+  if (ext.cookieRequirement === "required") {
+    return {
+      tone: "warn",
+      text: `Missing cookie${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}`,
+      action: "cookies",
+      actionLabel: "Add cookies",
+    };
+  }
+  return {
+    tone: "muted",
+    text: ext.cookieHint || "Cookies optional",
+    action: "cookies",
+    actionLabel: "Cookies",
+  };
+});
+
+const missingTools = computed<string[]>(() => {
+  const required = selectedExtractor.value?.requiredTools ?? [];
+  if (required.length === 0 || tools.value.length === 0) return [];
+  const available = new Map(tools.value.map((tool) => [tool.name, tool.available]));
+  return required.filter((name) => available.get(name) === false);
+});
+
+function statusToneColor(tone: StatusLine["tone"]): string {
+  if (tone === "ok") return "var(--ok)";
+  if (tone === "warn") return "var(--warn)";
+  return "var(--text-3)";
+}
 
 // Resolve state
 const resolving = ref(false);
@@ -122,14 +303,29 @@ watch(archiveEnded, (done) => {
   }
 });
 
-// Active server defaults (read-only summary in Capture rules inspector)
-const serverDefaults = ref<ServerDefaults | null>(null);
-const cookieSummary = ref<CookieSummary | null>(null);
+async function loadExtractors(): Promise<void> {
+  extractorsError.value = "";
+  const { data, error, response } = await api.GET("/api/v1/extractors");
+  if (!response.ok || !data) {
+    extractorsError.value = apiErrorMessage(
+      response.status,
+      error,
+      `Could not load extractors (${response.status})`,
+    );
+    return;
+  }
+  const list = (data as unknown as { extractors?: ExtractorInfo[] }).extractors ?? [];
+  extractors.value = list;
+  if (!list.some((ext) => ext.id === extractorId.value) && list.length > 0) {
+    extractorId.value = list[0].id;
+  }
+}
 
 async function loadInspectorDefaults(): Promise<void> {
   const [settingsRes, cookiesRes] = await Promise.all([
     api.GET("/api/v1/settings"),
     api.GET("/api/v1/cookies"),
+    loadExtractors(),
   ]);
   if (settingsRes.response.ok && settingsRes.data) {
     serverDefaults.value = settingsRes.data as unknown as ServerDefaults;
@@ -167,16 +363,42 @@ const isMagnet = computed(
   () => parsedUrls.value.length === 1 && parsedUrls.value[0].toLowerCase().startsWith("magnet:"),
 );
 
+const urlExtractorIssue = computed(() => {
+  const ext = selectedExtractor.value;
+  if (!ext || ext.id === "general" || parsedUrls.value.length === 0) return "";
+  for (const raw of parsedUrls.value) {
+    if (ext.id === "album") {
+      if (!/^https?:\/\//i.test(raw)) {
+        return "Album capture expects an http(s) album URL.";
+      }
+      continue;
+    }
+    if (classifyUrlForUi(raw) !== ext.id) {
+      return `This URL doesn't match the ${ext.label} extractor. ${ext.urlHelp ?? ""}`.trim();
+    }
+  }
+  return "";
+});
+
+const detectedExtractor = computed<ExtractorInfo | null>(() => {
+  if (extractorId.value !== "general" || parsedUrls.value.length !== 1) return null;
+  const kind = classifyUrlForUi(parsedUrls.value[0]);
+  if (!kind) return null;
+  return extractors.value.find((ext) => ext.id === kind) ?? null;
+});
+
 const canResolve = computed(
   () =>
     parsedUrls.value.length === 1 &&
     !isMagnet.value &&
+    Boolean(selectedExtractor.value) &&
+    !urlExtractorIssue.value &&
     !resolving.value &&
     !submitting.value,
 );
 
 const canSubmit = computed(() => {
-  if (submitting.value || isMagnet.value) return false;
+  if (submitting.value || isMagnet.value || !selectedExtractor.value || urlExtractorIssue.value) return false;
   if (resolved.value && resolved.value.items.length > 0) {
     return selectedResolvedItems.value.length > 0;
   }
@@ -196,6 +418,41 @@ const allResolvedSelected = computed(() =>
       resolved.value.items.length > 0 &&
       resolved.value.items.every((it) => it.selected),
   ),
+);
+
+const resolvedExtractorLabel = computed(() => {
+  const raw = resolved.value?.extractor;
+  if (!raw) return "";
+  const normalized = raw.toLowerCase();
+  const match = extractors.value.find(
+    (ext) => ext.id === normalized || ext.label.toLowerCase() === normalized,
+  );
+  return match?.label ?? raw;
+});
+
+const optionsSummary = computed<string[]>(() => {
+  const ext = selectedExtractor.value;
+  if (!ext) return [];
+  const parts: string[] = [];
+  for (const opt of ext.options) {
+    if (opt.key === "quality") {
+      const value = optionValue("quality");
+      if (value) {
+        const choice = choicesFor(opt).find((c) => c.value === value);
+        parts.push(`${opt.label}: ${choice?.label ?? value}`);
+      }
+    } else if (opt.type === "boolean") {
+      if (boolOption(opt.key)) parts.push(opt.label);
+    } else if (opt.type === "number") {
+      const limit = parsedLimit();
+      if (limit) parts.push(`${opt.label}: ${limit}`);
+    }
+  }
+  return parts;
+});
+
+const optionsSummaryText = computed(() =>
+  optionsSummary.value.length > 0 ? optionsSummary.value.join(", ") : "Server defaults",
 );
 
 function handlePaste(e: ClipboardEvent): void {
@@ -225,7 +482,7 @@ function clearResolved(): void {
 }
 
 function parsedLimit(): number | undefined {
-  const trimmed = String(maxItems.value ?? "").trim();
+  const trimmed = optionValue("maxItems").trim();
   if (!trimmed) return undefined;
   const n = Number(trimmed);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
@@ -239,10 +496,18 @@ async function doResolve(): Promise<void> {
   submitError.value = "";
   resolved.value = null;
 
-  const limit = parsedLimit();
-  const { data, error, response } = await api.POST("/api/v1/resolve", {
-    body: { url: targetUrl, ...(limit ? { limit } : {}) },
-  });
+  const limit = activeOptionKeys.value.has("maxItems") ? parsedLimit() : undefined;
+  const body: {
+    url: string;
+    limit?: number;
+    extractor?: ExtractorId;
+    includePosts?: boolean;
+  } = { url: targetUrl, extractor: extractorId.value };
+  if (limit) body.limit = limit;
+  if (activeOptionKeys.value.has("includePosts") && boolOption("includePosts")) {
+    body.includePosts = true;
+  }
+  const { data, error, response } = await api.POST("/api/v1/resolve", { body });
   resolving.value = false;
 
   if (!response.ok || !data) {
@@ -296,6 +561,27 @@ function buildSubmissionUrls(): string[] {
   return parsedUrls.value;
 }
 
+function applyExtractorOptions(body: {
+  quality?: "best" | "1080" | "720" | "480";
+  audioOnly?: boolean;
+  maxItems?: number;
+  includePosts?: boolean;
+}): void {
+  const keys = activeOptionKeys.value;
+  if (keys.has("quality")) {
+    const quality = optionValue("quality");
+    if (quality === "best" || quality === "1080" || quality === "720" || quality === "480") {
+      body.quality = quality;
+    }
+  }
+  if (keys.has("audioOnly") && boolOption("audioOnly")) body.audioOnly = true;
+  if (keys.has("maxItems")) {
+    const limit = parsedLimit();
+    if (limit) body.maxItems = limit;
+  }
+  if (keys.has("includePosts") && boolOption("includePosts")) body.includePosts = true;
+}
+
 async function doSubmit(): Promise<void> {
   if (!canSubmit.value) return;
   submitError.value = "";
@@ -306,11 +592,15 @@ async function doSubmit(): Promise<void> {
 
   if (captureMode.value === "archive") {
     const targetUrl = resolved.value?.url ?? parsedUrls.value[0];
-    const body: { url: string; quality?: "best" | "1080" | "720" | "480"; audioOnly?: boolean } = {
-      url: targetUrl,
-    };
-    if (quality.value) body.quality = quality.value;
-    if (audioOnly.value) body.audioOnly = true;
+    const body: {
+      url: string;
+      quality?: "best" | "1080" | "720" | "480";
+      audioOnly?: boolean;
+      extractor?: ExtractorId;
+      maxItems?: number;
+      includePosts?: boolean;
+    } = { url: targetUrl, extractor: extractorId.value };
+    applyExtractorOptions(body);
 
     const { data, error, response } = await api.POST("/api/v1/archive/url", { body });
     submitting.value = false;
@@ -331,19 +621,18 @@ async function doSubmit(): Promise<void> {
   }
 
   const urls = buildSubmissionUrls();
-  const limit = parsedLimit();
   const body: {
     urls: string[];
     session?: string;
     quality?: "best" | "1080" | "720" | "480";
     audioOnly?: boolean;
     maxItems?: number;
-  } = { urls };
+    extractor?: ExtractorId;
+    includePosts?: boolean;
+  } = { urls, extractor: extractorId.value };
 
   if (sessionName.value.trim()) body.session = sessionName.value.trim();
-  if (quality.value) body.quality = quality.value;
-  if (audioOnly.value) body.audioOnly = true;
-  if (limit) body.maxItems = limit;
+  applyExtractorOptions(body);
 
   const { data, error, response } = await api.POST("/api/v1/jobs", { body });
   submitting.value = false;
@@ -393,6 +682,30 @@ function formatJobSource(urls: string[]): string {
   <div class="cap-root">
     <!-- Top full-width intake strip -->
     <div class="cap-intake">
+      <div class="cap-ext-bar">
+        <span class="cap-ext-bar-label">Extractor</span>
+        <div
+          class="cap-ext-tabs"
+          role="group"
+          aria-label="Capture extractor"
+        >
+          <button
+            v-for="ext in extractors"
+            :key="ext.id"
+            type="button"
+            :aria-pressed="extractorId === ext.id"
+            :class="['cap-ext-tab', { 'cap-ext-tab--active': extractorId === ext.id }]"
+            @click="selectExtractor(ext.id)"
+          >
+            {{ ext.label }}
+          </button>
+        </div>
+        <span
+          v-if="selectedExtractor"
+          class="cap-ext-bar-summary"
+        >{{ selectedExtractor.summary }}</span>
+      </div>
+
       <div class="cap-intake-row">
         <textarea
           v-if="batchMode"
@@ -410,7 +723,7 @@ function formatJobSource(urls: string[]): string {
           inputmode="url"
           autocomplete="off"
           aria-label="URL to capture"
-          placeholder="https://... (paste multiple lines for batch)"
+          :placeholder="selectedExtractor?.urlPlaceholder || 'https://... (paste multiple lines for batch)'"
           @paste="handlePaste"
           @keydown.enter="canResolve ? doResolve() : undefined"
         >
@@ -483,6 +796,81 @@ function formatJobSource(urls: string[]): string {
             </button>
           </div>
         </div>
+      </div>
+
+      <div
+        v-if="extractorsError"
+        class="pe-banner pe-banner--warn cap-error"
+        role="alert"
+      >
+        <span class="cap-banner-msg">
+          <PeIcon
+            name="alert"
+            :size="13"
+          />
+          <span>{{ extractorsError }}</span>
+        </span>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-xs"
+          @click="loadExtractors"
+        >
+          <PeIcon
+            name="refresh"
+            :size="12"
+          />
+          <span>Retry</span>
+        </button>
+      </div>
+      <div
+        v-else-if="urlExtractorIssue"
+        class="cap-inline-note cap-inline-note--warn"
+        role="status"
+      >
+        <PeIcon
+          name="alert"
+          :size="12"
+        />
+        <span>{{ urlExtractorIssue }}</span>
+      </div>
+      <div
+        v-else-if="selectedExtractor"
+        class="cap-inline-note"
+      >
+        <PeIcon
+          name="info"
+          :size="12"
+        />
+        <template v-if="detectedExtractor">
+          <span>This URL matches the {{ detectedExtractor.label }} extractor.</span>
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-xs"
+            @click="selectExtractor(detectedExtractor.id)"
+          >
+            <span>Use {{ detectedExtractor.label }}</span>
+          </button>
+        </template>
+        <span v-else>{{ selectedExtractor.urlHelp }}</span>
+      </div>
+
+      <div
+        v-if="!inspectorOpen && selectedExtractor"
+        class="cap-options-bar"
+      >
+        <span class="cap-options-key">Options</span>
+        <span class="cap-options-summary">{{ optionsSummaryText }}</span>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          @click="inspectorOpen = true"
+        >
+          <PeIcon
+            name="sliders"
+            :size="12"
+          />
+          <span>Edit</span>
+        </button>
       </div>
 
       <div
@@ -607,9 +995,9 @@ function formatJobSource(urls: string[]): string {
           <div class="cap-resolved-meta">
             <span class="cap-resolved-title">{{ resolved.title || resolved.url }}</span>
             <span
-              v-if="resolved.extractor"
+              v-if="resolvedExtractorLabel"
               class="cap-resolved-sub"
-            >{{ resolved.extractor }}</span>
+            >{{ resolvedExtractorLabel }}</span>
             <span
               v-if="resolved.kind"
               class="cap-resolved-sub"
@@ -861,17 +1249,138 @@ function formatJobSource(urls: string[]): string {
             />
           </div>
 
-          <div>
+          <div v-if="selectedExtractor">
             <label
               class="pe-label"
-              for="cap-quality"
-            >Quality</label>
+              for="cap-extractor"
+            >Extractor</label>
             <PeSelect
-              id="cap-quality"
-              v-model="quality"
-              :options="qualityOptions"
-              aria-label="Quality"
+              id="cap-extractor"
+              v-model="extractorSelectValue"
+              :options="extractorSelectOptions"
+              aria-label="Extractor"
             />
+            <p class="cap-ext-desc">
+              {{ selectedExtractor.description }}
+            </p>
+            <div
+              v-if="cookieStatus"
+              :class="['cap-status-line', `cap-status-line--${cookieStatus.tone}`]"
+            >
+              <span
+                class="pe-status-sq"
+                :style="{ background: statusToneColor(cookieStatus.tone) }"
+              />
+              <span class="cap-status-text">{{ cookieStatus.text }}</span>
+              <button
+                v-if="cookieStatus.action === 'cookies'"
+                type="button"
+                class="pe-btn-ghost pe-btn-xs"
+                @click="setView('cookies')"
+              >
+                <PeIcon
+                  name="cookies"
+                  :size="12"
+                />
+                <span>{{ cookieStatus.actionLabel || "Cookies" }}</span>
+              </button>
+            </div>
+            <div
+              v-if="missingTools.length > 0"
+              class="cap-status-line cap-status-line--warn"
+            >
+              <span
+                class="pe-status-sq"
+                :style="{ background: 'var(--warn)' }"
+              />
+              <span class="cap-status-text">{{ missingTools.join(", ") }} not available.</span>
+              <button
+                type="button"
+                class="pe-btn-ghost pe-btn-xs"
+                @click="setView('system')"
+              >
+                <PeIcon
+                  name="system"
+                  :size="12"
+                />
+                <span>System</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-if="selectedExtractor && selectedExtractor.options.length > 0"
+            class="cap-opt-section"
+          >
+            <div class="pe-insp-section-title">
+              {{ selectedExtractor.label }} options
+            </div>
+            <div class="pe-form-stack">
+              <template
+                v-for="opt in selectedExtractor.options"
+                :key="opt.key"
+              >
+                <div v-if="opt.type === 'select'">
+                  <label
+                    class="pe-label"
+                    :for="`cap-opt-${opt.key}`"
+                  >{{ opt.label }}</label>
+                  <PeSelect
+                    :id="`cap-opt-${opt.key}`"
+                    :model-value="optionValue(opt.key)"
+                    :options="choicesFor(opt)"
+                    :aria-label="opt.label"
+                    @update:model-value="setOption(opt.key, $event)"
+                  />
+                  <div
+                    v-if="opt.help"
+                    class="cap-opt-help"
+                  >
+                    {{ opt.help }}
+                  </div>
+                </div>
+                <div v-else-if="opt.type === 'boolean'">
+                  <label class="pe-check-row">
+                    <input
+                      type="checkbox"
+                      class="pe-checkbox"
+                      :checked="boolOption(opt.key)"
+                      @change="onOptionCheck(opt.key, $event)"
+                    >
+                    <span>{{ opt.label }}</span>
+                  </label>
+                  <div
+                    v-if="opt.help"
+                    class="cap-opt-help cap-opt-help--indent"
+                  >
+                    {{ opt.help }}
+                  </div>
+                </div>
+                <div v-else>
+                  <label
+                    class="pe-label"
+                    :for="`cap-opt-${opt.key}`"
+                  >{{ opt.label }}</label>
+                  <input
+                    :id="`cap-opt-${opt.key}`"
+                    class="pe-input"
+                    :class="{ 'pe-tabular': opt.type === 'number' }"
+                    :type="opt.type === 'number' ? 'number' : 'text'"
+                    :min="opt.min"
+                    :max="opt.max"
+                    :placeholder="opt.placeholder || 'default'"
+                    :value="optionValue(opt.key)"
+                    @input="onOptionInput(opt.key, $event)"
+                  >
+                  <div
+                    v-if="opt.help"
+                    class="cap-opt-help"
+                  >
+                    {{ opt.help }}
+                  </div>
+                </div>
+              </template>
+            </div>
           </div>
 
           <div v-if="captureMode === 'job'">
@@ -888,30 +1397,6 @@ function formatJobSource(urls: string[]): string {
               placeholder="auto"
             >
           </div>
-
-          <div v-if="captureMode === 'job'">
-            <label
-              class="pe-label"
-              for="cap-max-items"
-            >Max items</label>
-            <input
-              id="cap-max-items"
-              v-model="maxItems"
-              class="pe-input pe-tabular"
-              type="number"
-              min="1"
-              placeholder="default"
-            >
-          </div>
-
-          <label class="pe-check-row">
-            <input
-              v-model="audioOnly"
-              type="checkbox"
-              class="pe-checkbox"
-            >
-            <span>Audio only</span>
-          </label>
 
           <div class="pe-divider" />
 
@@ -974,13 +1459,76 @@ function formatJobSource(urls: string[]): string {
 }
 
 .cap-intake {
-  padding: 12px 16px;
+  padding: 10px 16px 12px;
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   flex-shrink: 0;
+}
+
+.cap-ext-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cap-ext-bar-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.cap-ext-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--hairline);
+  scrollbar-width: none;
+}
+
+.cap-ext-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.cap-ext-tab {
+  height: 28px;
+  padding: 0 9px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 100ms ease, border-color 100ms ease;
+}
+
+.cap-ext-tab:hover {
+  color: var(--text-1);
+}
+
+.cap-ext-tab--active {
+  color: var(--text-1);
+  border-bottom-color: var(--accent);
+}
+
+.cap-ext-bar-summary {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .cap-intake-row {
@@ -1014,6 +1562,52 @@ function formatJobSource(urls: string[]): string {
 
 .cap-mode-seg .pe-seg-btn {
   height: 26px;
+}
+
+.cap-inline-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-3);
+  min-height: 20px;
+}
+
+.cap-inline-note .pe-icon {
+  color: var(--text-3);
+}
+
+.cap-inline-note--warn {
+  color: var(--warn);
+}
+
+.cap-inline-note--warn .pe-icon {
+  color: var(--warn);
+}
+
+.cap-options-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 1px;
+  font-size: 12px;
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.cap-options-key {
+  color: var(--text-3);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.cap-options-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cap-banner-msg {
@@ -1179,6 +1773,56 @@ function formatJobSource(urls: string[]): string {
   padding: 18px 12px;
 }
 
+.cap-ext-desc {
+  margin: 7px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.cap-status-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.cap-status-line--warn {
+  color: var(--warn);
+}
+
+.cap-status-line--ok {
+  color: var(--text-2);
+}
+
+.cap-status-line--muted {
+  color: var(--text-3);
+}
+
+.cap-status-text {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.4;
+}
+
+.cap-opt-section {
+  min-width: 0;
+}
+
+.cap-opt-help {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.cap-opt-help--indent {
+  padding-left: 23px;
+}
+
 .cap-insp-links {
   display: flex;
   gap: 8px;
@@ -1186,6 +1830,10 @@ function formatJobSource(urls: string[]): string {
 }
 
 @media (max-width: 720px) {
+  .cap-ext-bar-summary {
+    display: none;
+  }
+
   .cap-intake-row {
     flex-direction: column;
     align-items: stretch;

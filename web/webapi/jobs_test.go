@@ -33,6 +33,10 @@ type fakeEngine struct {
 	gate chan struct{}
 	// downloads records the URLs seen.
 	downloads []string
+	// downloadRequests records each Download request for option assertions.
+	downloadRequests []engine.DownloadRequest
+	// resolveRequests records each Resolve request for option assertions.
+	resolveRequests []engine.ResolveRequest
 	// events emits these on every Download before returning.
 	emitProgress bool
 }
@@ -48,6 +52,7 @@ func (f *fakeEngine) Download(_ context.Context, req engine.DownloadRequest, sin
 		f.attempts = map[string]int{}
 	}
 	f.downloads = append(f.downloads, req.URL)
+	f.downloadRequests = append(f.downloadRequests, req)
 	f.attempts[req.URL]++
 	n := f.attempts[req.URL]
 	gate := f.gate
@@ -105,6 +110,9 @@ type fakeErr struct {
 func (e fakeErr) Error() string { return e.msg }
 
 func (f *fakeEngine) Resolve(_ context.Context, req engine.ResolveRequest, _ engine.EventSink) (engine.Source, error) {
+	f.mu.Lock()
+	f.resolveRequests = append(f.resolveRequests, req)
+	f.mu.Unlock()
 	if strings.Contains(req.URL, "bad") {
 		return engine.Source{}, &engine.Error{Kind: engine.ErrorValidation, Op: "resolve", URL: req.URL, Err: errValid}
 	}

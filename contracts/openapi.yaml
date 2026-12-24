@@ -157,6 +157,19 @@ paths:
                 $ref: "#/components/schemas/Diagnostics"
 
   # --------------------------------------------------------------- capture
+  /api/v1/extractors:
+    get:
+      tags: [capture]
+      operationId: listExtractors
+      summary: List selectable capture extractors and their options
+      responses:
+        "200":
+          description: Extractor catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractorList"
+
   /api/v1/resolve:
     post:
       tags: [capture]
@@ -1578,6 +1591,86 @@ components:
           items:
             $ref: "#/components/schemas/SubsystemState"
 
+    ExtractorId:
+      type: string
+      description: >-
+        Capture extractor. "general" keeps URL-routed capture (native
+        extractors where supported, yt-dlp otherwise); the others select a
+        specific native extractor.
+      enum: [general, twitter, reddit, instagram, album]
+
+    ExtractorOptionChoice:
+      type: object
+      required: [value, label]
+      additionalProperties: false
+      properties:
+        value: {type: string}
+        label: {type: string}
+
+    ExtractorOption:
+      type: object
+      required: [key, label, type]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          description: Request field name accepted for this extractor.
+        label: {type: string}
+        type:
+          type: string
+          enum: [select, boolean, number, text]
+        help: {type: string}
+        placeholder: {type: string}
+        min: {type: integer}
+        max: {type: integer}
+        choices:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExtractorOptionChoice"
+
+    Extractor:
+      type: object
+      required: [id, label, summary, description, urlPlaceholder, cookieRequirement, options]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: "#/components/schemas/ExtractorId"
+        label: {type: string}
+        summary: {type: string}
+        description: {type: string}
+        urlPlaceholder: {type: string}
+        urlHelp: {type: string}
+        urlExamples:
+          type: array
+          items: {type: string}
+        cookieRequirement:
+          type: string
+          enum: [none, optional, required]
+        cookieDomains:
+          type: array
+          items: {type: string}
+        cookieNames:
+          type: array
+          items: {type: string}
+        cookieHint: {type: string}
+        requiredTools:
+          type: array
+          items: {type: string}
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExtractorOption"
+
+    ExtractorList:
+      type: object
+      required: [extractors]
+      additionalProperties: false
+      properties:
+        extractors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Extractor"
+
     ResolveRequest:
       type: object
       required: [url]
@@ -1585,6 +1678,9 @@ components:
       properties:
         url: {type: string, format: uri}
         limit: {type: integer, minimum: 1}
+        extractor:
+          $ref: "#/components/schemas/ExtractorId"
+        includePosts: {type: boolean}
 
     ResolvedSource:
       type: object
@@ -1623,6 +1719,11 @@ components:
           type: boolean
           description: Archive the result into the vault after completion.
         maxItems: {type: integer, minimum: 1}
+        extractor:
+          $ref: "#/components/schemas/ExtractorId"
+        includePosts:
+          type: boolean
+          description: Write post text and metadata as markdown (X, Reddit, Instagram).
 
     JobRef:
       type: object
@@ -1881,6 +1982,10 @@ components:
         url: {type: string, format: uri}
         quality: {type: string, enum: [best, "1080", "720", "480"]}
         audioOnly: {type: boolean}
+        extractor:
+          $ref: "#/components/schemas/ExtractorId"
+        maxItems: {type: integer, minimum: 1}
+        includePosts: {type: boolean}
 
     ArchiveImportRequest:
       type: object

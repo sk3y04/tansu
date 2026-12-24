@@ -191,8 +191,10 @@ docker compose up -d --build
 
 Capture settings (quality, concurrency, subtitle handling, output layout) are
 surfaced and editable from the UI's Settings view; per-job overrides are
-available at capture time. `serve` drains HTTP, cancels background jobs and
-stops runners/locks cleanly on `SIGINT`/`SIGTERM`.
+available at capture time. The Capture view can also pick a specific extractor
+(X/Twitter, Reddit, Instagram, Album) to expose its options, while General
+keeps URL-routed yt-dlp/native capture. `serve` drains HTTP, cancels background
+jobs and stops runners/locks cleanly on `SIGINT`/`SIGTERM`.
 
 ### Reverse proxy
 

@@ -50,12 +50,28 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, &APIError{Code: CodeValidation, Message: "urls must not be empty", Status: http.StatusBadRequest})
 		return
 	}
+	if req.MaxItems < 0 {
+		writeError(w, &APIError{Code: CodeValidation, Message: "maxItems must not be negative", Status: http.StatusBadRequest})
+		return
+	}
+	extractorID, err := app.NormalizeExtractor(req.Extractor)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	for _, u := range req.URLs {
+		if err := app.ValidateExtractorURL(extractorID, u); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 
 	sessName := strings.TrimSpace(req.Session)
 	if sessName == "" {
 		sessName = newSessionName(req.URLs)
 	}
 	sessCfg := s.cfg.SessionConfig
+	sessCfg.Extractor = extractorID
 	if req.Quality != "" {
 		sessCfg.Quality = req.Quality
 	}
@@ -65,13 +81,20 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	if req.MaxItems > 0 {
 		sessCfg.PostLimit = req.MaxItems
 	}
+	if req.IncludePosts {
+		sessCfg.IncludePosts = true
+	}
 	engCfg, err := s.app.PrepareJobSession(sessName, req.URLs, sessCfg)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 
-	j := newJob(newJobID(), sessName, req.URLs, engCfg)
+	j := newJob(newJobID(), sessName, req.URLs, engCfg, jobCaptureOptions{
+		IncludePosts:    sessCfg.IncludePosts,
+		IncludeComments: sessCfg.IncludeComments,
+		CommentLimit:    sessCfg.CommentLimit,
+	})
 	s.jobs.put(j)
 	s.goTask(func() { s.runJob(j) })
 
@@ -79,12 +102,14 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 }
 
 type createJobRequest struct {
-	URLs      []string `json:"urls"`
-	Session   string   `json:"session,omitempty"`
-	Quality   string   `json:"quality,omitempty"`
-	AudioOnly bool     `json:"audioOnly,omitempty"`
-	Archive   bool     `json:"archive,omitempty"`
-	MaxItems  int      `json:"maxItems,omitempty"`
+	URLs         []string `json:"urls"`
+	Session      string   `json:"session,omitempty"`
+	Quality      string   `json:"quality,omitempty"`
+	AudioOnly    bool     `json:"audioOnly,omitempty"`
+	Archive      bool     `json:"archive,omitempty"`
+	MaxItems     int      `json:"maxItems,omitempty"`
+	Extractor    string   `json:"extractor,omitempty"`
+	IncludePosts bool     `json:"includePosts,omitempty"`
 }
 
 type jobRefDTO struct {
@@ -188,10 +213,15 @@ func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	out, err := s.app.ResolveSource(r.Context(), req.URL, req.Limit)
+	out, err := s.app.ResolveSource(r.Context(), *req)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleListExtractors returns the selectable capture extractors and options.
+func (s *Server) handleListExtractors(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, app.ExtractorList())
 }

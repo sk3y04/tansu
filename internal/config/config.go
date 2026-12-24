@@ -7,6 +7,7 @@ import "github.com/sk3y04/tansu/internal/manifest"
 // Config is the serializable download configuration shared across packages.
 type Config struct {
 	OutputDir          string                 `json:"output_dir"`
+	Extractor          string                 `json:"extractor,omitempty"`
 	CookiesFile        string                 `json:"cookies_file,omitempty"`
 	Concurrency        int                    `json:"concurrency"`
 	Quality            string                 `json:"quality"`

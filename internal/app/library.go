@@ -246,9 +246,12 @@ func (s *Service) RunWatch(ctx context.Context, name string, events event.Sink) 
 
 // ArchiveURLInput is the archive-url payload.
 type ArchiveURLInput struct {
-	URL       string `json:"url"`
-	Quality   string `json:"quality,omitempty"`
-	AudioOnly bool   `json:"audioOnly,omitempty"`
+	URL          string `json:"url"`
+	Quality      string `json:"quality,omitempty"`
+	AudioOnly    bool   `json:"audioOnly,omitempty"`
+	Extractor    string `json:"extractor,omitempty"`
+	MaxItems     int    `json:"maxItems,omitempty"`
+	IncludePosts bool   `json:"includePosts,omitempty"`
 }
 
 // ArchiveImportInput is the archive-import payload.
@@ -272,6 +275,17 @@ func (s *Service) ValidateArchiveURL(in ArchiveURLInput) (ArchiveURLInput, error
 		}
 		in.Quality = q
 	}
+	if in.MaxItems < 0 {
+		return in, NewError("validation", "maxItems must not be negative")
+	}
+	extractorID, err := NormalizeExtractor(in.Extractor)
+	if err != nil {
+		return in, err
+	}
+	if err := ValidateExtractorURL(extractorID, rawURL); err != nil {
+		return in, err
+	}
+	in.Extractor = extractorID
 	if _, err := dispatcher.Classify(rawURL); err != nil {
 		return in, NewError("validation", "classify: "+err.Error())
 	}
@@ -288,6 +302,13 @@ func (s *Service) RunArchiveURL(ctx context.Context, in ArchiveURLInput, events 
 	if in.AudioOnly {
 		cfg.AudioOnly = true
 	}
+	if in.MaxItems > 0 {
+		cfg.PostLimit = in.MaxItems
+	}
+	if in.IncludePosts {
+		cfg.IncludePosts = true
+	}
+	cfg.Extractor = in.Extractor
 	site, err := dispatcher.Classify(in.URL)
 	if err != nil {
 		return 0, NewError("validation", "classify: "+err.Error())

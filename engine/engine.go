@@ -137,7 +137,7 @@ func (e *Engine) Resolve(ctx context.Context, req ResolveRequest, sink EventSink
 	events, closeSink := e.sink(sink)
 	defer closeSink()
 
-	opts := e.options(req.Filter, limit, false, false, 0)
+	opts := e.options(req.Filter, limit, req.IncludePosts, req.IncludeComments, req.CommentLimit)
 	opts.Events = events
 
 	sources, rerr := ops.ScanResolved(ctx, []string{req.URL}, opts)

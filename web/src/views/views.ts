@@ -43,6 +43,7 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "alert"
+  | "info"
   // Actions & media
   | "copy"
   | "check"

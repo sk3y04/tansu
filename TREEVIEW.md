@@ -58,7 +58,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 |---|---|
 | `doc.go` | Package documentation: stable importable API, boundary rules |
 | `engine.go` | `Engine.New/Resolve/Download/Capabilities/Config`; validation, timeouts, panic recovery, workspace-scoped artifact discovery with SHA-256/MIME, event redaction at the boundary |
-| `types.go` | Facade DTOs: `Config`, `ResolveRequest`, `DownloadRequest`, `FilterOptions`, `Source`/`Item`/`MediaAsset`/`TextContent`, `Artifact`, `Counts`, `Result`, defaults |
+| `types.go` | Facade DTOs: `Config`, `ResolveRequest` (incl. post/comment options), `DownloadRequest`, `FilterOptions`, `Source`/`Item`/`MediaAsset`/`TextContent`, `Artifact`, `Counts`, `Result`, defaults |
 | `event.go` | Public `Event`/`EventKind`/`Stage`/`EventSink`, `NopSink`, `SinkFunc`; internal↔public event mapping |
 | `errors.go` | Public `*Error` with stable `ErrorKind`s; `ErrorKindOf`/`IsErrorKind`; cancellation never re-categorized |
 | `encode.go` | Encode facade: `EncodeRequest`/`EncodeOptions`/`EncodeResult`, `EncodeCapabilities`, `Encode` |
@@ -91,6 +91,8 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 |---|---|
 | `app.go` | `Download`/`Scan`/`ScanResolved`; event-driven item/summary emission; history recording for every transport |
 | `app_test.go` | No stderr with a sink; legacy stderr without one; validation; dry-run not recorded |
+| `extractors.go` | Capture extractor catalog (`ExtractorList`), alias normalization, and per-extractor URL validation for the web capture UI/API |
+| `extractors_test.go` | Extractor alias/URL validation and per-extractor option catalog |
 
 ## `internal/dispatcher/` — routing & batch dispatch
 
@@ -297,7 +299,7 @@ the public facade is documented in [`docs/ENGINE.md`](docs/ENGINE.md).
 
 | File | Purpose |
 |---|---|
-| `config.go` | `Config` shared by dispatcher/session/watch/history; `CaptureOptionsFromConfig` |
+| `config.go` | `Config` shared by dispatcher/session/watch/history (includes persisted `Extractor`); `CaptureOptionsFromConfig` |
 | `file.go` | Flag-defaults file: `LoadFlagDefaults` (JSON flag→value with bool/number normalization) and `DefaultFlagConfigPath` (XDG resolution) |
 | `config_test.go` | Persisted JSON field names, omitempty shape, round trip, capture mapping |
 | `file_test.go` | Defaults normalization, malformed/missing files, XDG path |

@@ -2,6 +2,12 @@
 
 ### Added
 
+- **Web download destination folder.** Capture jobs can choose a destination
+  folder under the configured download root. The Capture view shows the current
+  destination with a folder browser (nested navigation plus new-folder
+  creation) backed by opaque folder IDs (`GET /api/v1/files`,
+  `POST /api/v1/files/folders`); `POST /api/v1/jobs` accepts `folderId`,
+  validates containment, and runs the job with that folder as its output root.
 - **Web capture extractor picker and per-extractor options.** The Capture view
   can select General (existing URL-routed yt-dlp/native capture) or a specific
   native extractor (X/Twitter, Reddit, Instagram, Album). Selecting one shows

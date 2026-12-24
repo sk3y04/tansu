@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/base64"
+	"fmt"
 	"mime"
 	"os"
 	"path/filepath"
@@ -69,6 +70,101 @@ type FileListingDTO struct {
 	Root    string         `json:"root"`
 	Dir     string         `json:"dir,omitempty"`
 	Entries []FileEntryDTO `json:"entries"`
+}
+
+// ResolveDownloadFolder maps an opaque folder ID onto its directory under the
+// configured download root. An empty ID (or the root name) selects the root
+// itself. Only existing directories contained in the root are accepted.
+func (s *Service) ResolveDownloadFolder(folderID string) (string, error) {
+	path, _, err := s.resolveDownloadDir(folderID)
+	if err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// CreateDownloadFolder creates a direct subdirectory name under parentID (or
+// the download root when parentID is empty) and returns its opaque entry.
+func (s *Service) CreateDownloadFolder(parentID, name string) (FileEntryDTO, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return FileEntryDTO{}, NewError("validation", "folder name is required")
+	}
+	if name == "." || name == ".." || strings.HasPrefix(name, ".") {
+		return FileEntryDTO{}, NewError("validation", "folder name must not start with a dot")
+	}
+	if strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
+		return FileEntryDTO{}, NewError("validation", "folder name must not contain path separators")
+	}
+	parent, _, err := s.resolveDownloadDir(parentID)
+	if err != nil {
+		return FileEntryDTO{}, err
+	}
+	target := filepath.Join(parent, name)
+	if info, statErr := os.Stat(target); statErr == nil {
+		if info.IsDir() {
+			return FileEntryDTO{}, NewError("conflict", "folder already exists")
+		}
+		return FileEntryDTO{}, NewError("validation", "a file with that name already exists")
+	}
+	if err := os.Mkdir(target, 0o755); err != nil {
+		if os.IsExist(err) {
+			return FileEntryDTO{}, NewError("conflict", "folder already exists")
+		}
+		return FileEntryDTO{}, fmt.Errorf("create folder: %w", err)
+	}
+	root := s.fileRoots[FileRootDownloads]
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return FileEntryDTO{}, fmt.Errorf("folder id: %w", err)
+	}
+	return FileEntryDTO{
+		ID:    EncodeFileID(FileRootDownloads, filepath.ToSlash(rel)),
+		Name:  name,
+		IsDir: true,
+	}, nil
+}
+
+func (s *Service) resolveDownloadDir(folderID string) (string, string, error) {
+	folderID = strings.TrimSpace(folderID)
+	root, known := s.fileRoots[FileRootDownloads]
+	if !known {
+		return "", "", NewError("validation", "no download root configured")
+	}
+	if folderID == "" || folderID == FileRootDownloads {
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
+			return "", "", NewError("validation", "download root is not an existing directory")
+		}
+		return root, FileRootDownloads, nil
+	}
+	path, rootID, ok := s.ResolveFilePath(folderID)
+	if !ok || rootID != FileRootDownloads {
+		return "", "", NewError("validation", "unknown download folder")
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return "", "", NewError("validation", "download folder is not an existing directory")
+	}
+	if !s.withinDownloadRoot(path) {
+		return "", "", NewError("validation", "download folder escapes the download root")
+	}
+	return path, rootID, nil
+}
+
+func (s *Service) withinDownloadRoot(path string) bool {
+	root, known := s.fileRoots[FileRootDownloads]
+	if !known {
+		return false
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		realRoot = filepath.Clean(root)
+	}
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	return realPath == realRoot || strings.HasPrefix(realPath, realRoot+string(os.PathSeparator))
 }
 
 // ListFiles lists a directory under the configured download roots. Only

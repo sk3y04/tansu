@@ -121,6 +121,24 @@ const PeSelectStub = defineComponent({
   },
 });
 
+const PeDialogStub = {
+  name: "PeDialog",
+  props: {
+    open: { type: Boolean, default: false },
+  },
+  emits: ["update:open"],
+  setup(props: { open?: boolean }, { slots }: { slots: Record<string, (() => unknown) | undefined> }) {
+    return () =>
+      props.open
+        ? h("div", { class: "pe-dialog-stub" }, [
+            h("div", { class: "dialog-title" }, slots.title?.() as never),
+            h("div", { class: "dialog-body" }, slots.default?.() as never),
+            h("div", { class: "dialog-actions" }, slots.actions?.() as never),
+          ])
+        : null;
+  },
+};
+
 function ok(data: unknown, status = 200) {
   return { data, error: undefined, response: { ok: status >= 200 && status < 300, status } };
 }
@@ -162,6 +180,7 @@ async function mountCapture() {
       stubs: {
         Teleport: true,
         PeSelect: PeSelectStub,
+        PeDialog: PeDialogStub,
       },
     },
   });
@@ -235,5 +254,101 @@ describe("CaptureView extractor selection", () => {
     const call = postMock.mock.calls[0] as [string, { body: Record<string, unknown> }];
     expect(call[1].body).not.toHaveProperty("quality");
     expect(call[1].body).not.toHaveProperty("audioOnly");
+  });
+});
+
+describe("CaptureView download folder", () => {
+  function mockFolders(entriesByDir: Record<string, unknown[]>): void {
+    getMock.mockImplementation((path: string, opts?: { params?: { query?: { dir?: string } } }) => {
+      if (path === "/api/v1/extractors") return Promise.resolve(ok({ extractors }));
+      if (path === "/api/v1/settings") {
+        return Promise.resolve(ok({ quality: "best", concurrency: 4, outputLayout: "flat" }));
+      }
+      if (path === "/api/v1/cookies") {
+        return Promise.resolve(ok({ total: 0, domains: [] }));
+      }
+      if (path === "/api/v1/files") {
+        const dir = opts?.params?.query?.dir ?? "";
+        return Promise.resolve(ok({ root: "downloads", entries: entriesByDir[dir] ?? [] }));
+      }
+      return Promise.resolve(ok({}));
+    });
+  }
+
+  it("submits the selected folder and browses nested directories", async () => {
+    mockFolders({
+      "": [
+        { id: "dir-movies", name: "movies", isDir: true },
+        { id: "file-1", name: "clip.mp4", isDir: false },
+      ],
+      "dir-movies": [{ id: "dir-clips", name: "clips", isDir: true }],
+    });
+    const wrapper = await mountCapture();
+    await wrapper.get('input[aria-label="URL to capture"]').setValue("https://example.com/v");
+
+    await wrapper.get('button[aria-label="Choose folder"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".cap-folder-item").exists()).toBe(true);
+    await wrapper
+      .findAll(".cap-folder-item")
+      .find((item) => item.text().includes("movies"))!
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("clips");
+
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Download here")!
+      .trigger("click");
+    expect(wrapper.text()).toContain("Download root / movies");
+
+    await wrapper.get("button.pe-btn-primary").trigger("click");
+    await flushPromises();
+    expect(postMock).toHaveBeenCalledWith(
+      "/api/v1/jobs",
+      expect.objectContaining({
+        body: expect.objectContaining({ folderId: "dir-movies" }),
+      }),
+    );
+  });
+
+  it("creates a new folder in the picker and selects it", async () => {
+    mockFolders({});
+    postMock.mockImplementation((path: string) => {
+      if (path === "/api/v1/files/folders") {
+        return Promise.resolve(ok({ id: "dir-new", name: "new folder", isDir: true }, 201));
+      }
+      return Promise.resolve(ok({ jobId: "job-1", status: "queued" }, 202));
+    });
+    const wrapper = await mountCapture();
+    await wrapper.get('input[aria-label="URL to capture"]').setValue("https://example.com/v");
+
+    await wrapper.get('button[aria-label="Choose folder"]').trigger("click");
+    await flushPromises();
+    await wrapper.get('input[aria-label="New folder name"]').setValue("new folder");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "New folder")!
+      .trigger("click");
+    await flushPromises();
+
+    expect(postMock).toHaveBeenCalledWith(
+      "/api/v1/files/folders",
+      expect.objectContaining({ body: { name: "new folder" } }),
+    );
+    expect(wrapper.findAll(".cap-folder-crumb").map((crumb) => crumb.text())).toContain("new folder");
+
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Download here")!
+      .trigger("click");
+    await wrapper.get("button.pe-btn-primary").trigger("click");
+    await flushPromises();
+    expect(postMock).toHaveBeenCalledWith(
+      "/api/v1/jobs",
+      expect.objectContaining({
+        body: expect.objectContaining({ folderId: "dir-new" }),
+      }),
+    );
   });
 });

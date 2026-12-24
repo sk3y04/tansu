@@ -15,6 +15,11 @@ const fileRootDownloads = app.FileRootDownloads
 type fileEntryDTO = app.FileEntryDTO
 type fileListingDTO = app.FileListingDTO
 
+type createFolderRequest struct {
+	Parent string `json:"parent,omitempty"`
+	Name   string `json:"name"`
+}
+
 func (s *Server) handleListFiles(w http.ResponseWriter, r *http.Request) {
 	out, err := s.app.ListFiles(r.URL.Query().Get("dir"))
 	if err != nil {
@@ -22,6 +27,20 @@ func (s *Server) handleListFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
+	req, err := decodeJSON[createFolderRequest](r, defaultBodyLimit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out, err := s.app.CreateDownloadFolder(req.Parent, req.Name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 // handleGetFileRaw streams a file's bytes for preview. Range requests are

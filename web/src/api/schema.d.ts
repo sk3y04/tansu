@@ -609,6 +609,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a subdirectory under the configured download root */
+        post: operations["createFileFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{id}/raw": {
         parameters: {
             query?: never;
@@ -1214,6 +1231,8 @@ export interface components {
             extractor?: components["schemas"]["ExtractorId"];
             /** @description Write post text and metadata as markdown (X, Reddit, Instagram). */
             includePosts?: boolean;
+            /** @description Opaque folder ID from /api/v1/files selecting the destination under the configured download root; omitted uses the root. */
+            folderId?: string;
         };
         JobRef: {
             jobId: string;
@@ -1463,23 +1482,30 @@ export interface components {
         VaultBackupList: {
             backups: components["schemas"]["VaultBackup"][];
         };
+        FileEntry: {
+            /** @description Opaque — resolves server-side to a path that never leaves the process. */
+            id: string;
+            name: string;
+            isDir: boolean;
+            /** Format: int64 */
+            bytes?: number;
+            /** Format: date-time */
+            modifiedAt?: string;
+            /** @enum {string} */
+            mediaKind?: "video" | "audio" | "image" | "archive" | "text" | "other";
+        };
         FileListing: {
             /** @description Opaque root ID (for example "downloads"), never a path. */
             root: string;
             /** @description Opaque directory ID within the root. */
             dir?: string;
-            entries: {
-                /** @description Opaque — resolves server-side to a path that never leaves the process. */
-                id: string;
-                name: string;
-                isDir: boolean;
-                /** Format: int64 */
-                bytes?: number;
-                /** Format: date-time */
-                modifiedAt?: string;
-                /** @enum {string} */
-                mediaKind?: "video" | "audio" | "image" | "archive" | "text" | "other";
-            }[];
+            entries: components["schemas"]["FileEntry"][];
+        };
+        CreateFolderRequest: {
+            /** @description Opaque parent directory ID; omitted creates directly under the download root. */
+            parent?: string;
+            /** @description Direct child folder name (no path separators or leading dot). */
+            name: string;
         };
         TorrentInspect: {
             infoHash: string;
@@ -2760,6 +2786,32 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    createFileFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Created folder entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
         };
     };
     getFileRaw: {

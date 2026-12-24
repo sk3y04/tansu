@@ -71,7 +71,16 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		sessName = newSessionName(req.URLs)
 	}
 	sessCfg := s.cfg.SessionConfig
+	sessCfg.OutputDir = s.app.CaptureRoot()
 	sessCfg.Extractor = extractorID
+	if req.FolderID != "" {
+		folder, err := s.app.ResolveDownloadFolder(req.FolderID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		sessCfg.OutputDir = folder
+	}
 	if req.Quality != "" {
 		sessCfg.Quality = req.Quality
 	}
@@ -110,6 +119,7 @@ type createJobRequest struct {
 	MaxItems     int      `json:"maxItems,omitempty"`
 	Extractor    string   `json:"extractor,omitempty"`
 	IncludePosts bool     `json:"includePosts,omitempty"`
+	FolderID     string   `json:"folderId,omitempty"`
 }
 
 type jobRefDTO struct {

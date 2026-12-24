@@ -1,0 +1,112 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/sk3y04/tansu/internal/config"
+)
+
+func newFilesService(t *testing.T) (*Service, string) {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "downloads")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return NewService(ServiceConfig{
+		SessionConfig: config.Config{OutputDir: root},
+		VaultRoot:     filepath.Join(t.TempDir(), "vault"),
+	}), root
+}
+
+func TestCreateAndResolveDownloadFolder(t *testing.T) {
+	s, root := newFilesService(t)
+
+	resolved, err := s.ResolveDownloadFolder("")
+	if err != nil || resolved != root {
+		t.Fatalf("root resolve = %q, %v; want %q", resolved, err, root)
+	}
+	resolved, err = s.ResolveDownloadFolder(FileRootDownloads)
+	if err != nil || resolved != root {
+		t.Fatalf("named root resolve = %q, %v; want %q", resolved, err, root)
+	}
+
+	movies, err := s.CreateDownloadFolder("", "movies")
+	if err != nil {
+		t.Fatalf("create movies: %v", err)
+	}
+	if !movies.IsDir || movies.Name != "movies" || movies.ID == "" {
+		t.Fatalf("movies = %+v", movies)
+	}
+	if _, err := os.Stat(filepath.Join(root, "movies")); err != nil {
+		t.Fatalf("movies not created: %v", err)
+	}
+	resolved, err = s.ResolveDownloadFolder(movies.ID)
+	if err != nil || resolved != filepath.Join(root, "movies") {
+		t.Fatalf("resolve movies = %q, %v", resolved, err)
+	}
+
+	clips, err := s.CreateDownloadFolder(movies.ID, "clips")
+	if err != nil {
+		t.Fatalf("create clips: %v", err)
+	}
+	resolved, err = s.ResolveDownloadFolder(clips.ID)
+	if err != nil || resolved != filepath.Join(root, "movies", "clips") {
+		t.Fatalf("resolve clips = %q, %v", resolved, err)
+	}
+
+	if _, err := s.CreateDownloadFolder("", "movies"); err == nil {
+		t.Fatal("duplicate folder accepted")
+	} else if appErr, ok := err.(*Error); !ok || appErr.Code != "conflict" {
+		t.Fatalf("duplicate error = %#v, want conflict", err)
+	}
+}
+
+func TestCreateDownloadFolderValidation(t *testing.T) {
+	s, root := newFilesService(t)
+	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", " ", ".", "..", ".hidden", "a/b", `a\b`} {
+		if _, err := s.CreateDownloadFolder("", name); err == nil {
+			t.Errorf("CreateDownloadFolder(%q) succeeded, want validation error", name)
+		} else if appErr, ok := err.(*Error); !ok || appErr.Code != "validation" {
+			t.Errorf("CreateDownloadFolder(%q) error = %#v, want validation", name, err)
+		}
+	}
+	if _, err := s.CreateDownloadFolder("", "file.txt"); err == nil {
+		t.Fatal("creating over a file succeeded")
+	}
+	if _, err := s.CreateDownloadFolder("not-an-id", "sub"); err == nil {
+		t.Fatal("unknown parent accepted")
+	}
+
+	listing, err := s.ListFiles("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fileID string
+	for _, entry := range listing.Entries {
+		if entry.Name == "file.txt" {
+			fileID = entry.ID
+		}
+	}
+	if fileID == "" {
+		t.Fatal("file.txt not listed")
+	}
+	if _, err := s.ResolveDownloadFolder(fileID); err == nil {
+		t.Fatal("file id resolved as a download folder")
+	}
+	if _, err := s.CreateDownloadFolder(fileID, "sub"); err == nil {
+		t.Fatal("file id accepted as a parent folder")
+	}
+
+	escape := EncodeFileID(FileRootDownloads, "../outside")
+	if _, err := s.ResolveDownloadFolder(escape); err == nil {
+		t.Fatal("traversal folder id accepted")
+	}
+	if _, err := s.ResolveDownloadFolder("nope"); err == nil {
+		t.Fatal("garbage folder id accepted")
+	}
+}

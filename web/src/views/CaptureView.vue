@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
+import PeDialog from "../components/PeDialog.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
 import PeSelect from "../components/PeSelect.vue";
+import PeState from "../components/PeState.vue";
 import { useAppState, useViewInspector } from "../composables/useAppState";
 import {
   apiErrorMessage,
@@ -89,6 +91,24 @@ interface CookieSummary {
   domains: { domain: string; count: number; names?: string[] }[];
 }
 
+interface FileEntry {
+  id: string;
+  name: string;
+  isDir: boolean;
+  bytes?: number;
+  mediaKind?: string;
+}
+
+interface FolderCrumb {
+  id: string;
+  name: string;
+}
+
+interface DownloadFolder {
+  id: string;
+  stack: FolderCrumb[];
+}
+
 const {
   jobs,
   tools,
@@ -125,6 +145,106 @@ const cookieSummary = ref<CookieSummary | null>(null);
 // Capture rules (real API fields only)
 const captureMode = ref<"job" | "archive">("job");
 const sessionName = ref("");
+
+// Destination folder for download jobs (opaque IDs under the download root)
+const downloadFolder = ref<DownloadFolder>({ id: "", stack: [] });
+const folderDialogOpen = ref(false);
+const folderStack = ref<FolderCrumb[]>([]);
+const folderEntries = ref<FileEntry[]>([]);
+const folderLoading = ref(false);
+const folderLoadError = ref("");
+const folderActionError = ref("");
+const newFolderName = ref("");
+const creatingFolder = ref(false);
+
+const downloadFolderLabel = computed(() => {
+  const names = downloadFolder.value.stack.map((crumb) => crumb.name);
+  return names.length > 0 ? `Download root / ${names.join(" / ")}` : "Download root";
+});
+
+const currentFolderId = computed(
+  () => folderStack.value[folderStack.value.length - 1]?.id ?? "",
+);
+
+async function loadFolderEntries(dirId?: string): Promise<void> {
+  folderLoading.value = true;
+  folderLoadError.value = "";
+  folderActionError.value = "";
+  const { data, error, response } = await api.GET("/api/v1/files", {
+    params: dirId ? { query: { dir: dirId } } : undefined,
+  });
+  folderLoading.value = false;
+  if (!response.ok || !data) {
+    folderEntries.value = [];
+    folderLoadError.value = apiErrorMessage(
+      response.status,
+      error,
+      `Could not list folders (${response.status})`,
+    );
+    return;
+  }
+  const body = data as unknown as { entries?: FileEntry[] };
+  folderEntries.value = (body.entries ?? []).filter((entry) => entry.isDir);
+}
+
+function openFolderPicker(): void {
+  folderStack.value = downloadFolder.value.stack.map((crumb) => ({ ...crumb }));
+  newFolderName.value = "";
+  folderLoadError.value = "";
+  folderActionError.value = "";
+  folderDialogOpen.value = true;
+  void loadFolderEntries(currentFolderId.value || undefined);
+}
+
+function enterFolder(entry: FileEntry): void {
+  folderStack.value = [...folderStack.value, { id: entry.id, name: entry.name }];
+  newFolderName.value = "";
+  void loadFolderEntries(entry.id);
+}
+
+function folderGoUp(): void {
+  if (folderStack.value.length === 0) return;
+  folderStack.value = folderStack.value.slice(0, -1);
+  newFolderName.value = "";
+  void loadFolderEntries(currentFolderId.value || undefined);
+}
+
+function folderGoTo(index: number): void {
+  folderStack.value = index < 0 ? [] : folderStack.value.slice(0, index + 1);
+  newFolderName.value = "";
+  void loadFolderEntries(currentFolderId.value || undefined);
+}
+
+async function createFolder(): Promise<void> {
+  const name = newFolderName.value.trim();
+  if (!name || creatingFolder.value) return;
+  creatingFolder.value = true;
+  folderActionError.value = "";
+  const body: { parent?: string; name: string } = { name };
+  if (currentFolderId.value) body.parent = currentFolderId.value;
+  const { data, error, response } = await api.POST("/api/v1/files/folders", { body });
+  creatingFolder.value = false;
+  if (!response.ok || !data) {
+    folderActionError.value = apiErrorMessage(
+      response.status,
+      error,
+      `Could not create folder (${response.status})`,
+    );
+    return;
+  }
+  const created = data as unknown as FileEntry;
+  folderStack.value = [...folderStack.value, { id: created.id, name: created.name }];
+  newFolderName.value = "";
+  void loadFolderEntries(created.id);
+}
+
+function chooseFolder(): void {
+  downloadFolder.value = {
+    id: currentFolderId.value,
+    stack: folderStack.value.map((crumb) => ({ ...crumb })),
+  };
+  folderDialogOpen.value = false;
+}
 
 const captureModeOptions: { value: "job" | "archive"; label: string }[] = [
   { value: "job", label: "Download job" },
@@ -629,9 +749,11 @@ async function doSubmit(): Promise<void> {
     maxItems?: number;
     extractor?: ExtractorId;
     includePosts?: boolean;
+    folderId?: string;
   } = { urls, extractor: extractorId.value };
 
   if (sessionName.value.trim()) body.session = sessionName.value.trim();
+  if (downloadFolder.value.id) body.folderId = downloadFolder.value.id;
   applyExtractorOptions(body);
 
   const { data, error, response } = await api.POST("/api/v1/jobs", { body });
@@ -796,6 +918,26 @@ function formatJobSource(urls: string[]): string {
             </button>
           </div>
         </div>
+      </div>
+
+      <div
+        v-if="captureMode === 'job'"
+        class="cap-dest-line"
+      >
+        <PeIcon
+          name="folder"
+          :size="12"
+        />
+        <span class="cap-dest-label">Download folder</span>
+        <span class="cap-dest-value pe-mono pe-truncate">{{ downloadFolderLabel }}</span>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          aria-label="Choose folder"
+          @click="openFolderPicker"
+        >
+          <span>Change</span>
+        </button>
       </div>
 
       <div
@@ -1447,6 +1589,144 @@ function formatJobSource(urls: string[]): string {
         </div>
       </div>
     </Teleport>
+
+    <PeDialog v-model:open="folderDialogOpen">
+      <template #title>
+        Choose download folder
+      </template>
+      <template #description>
+        Select where download jobs save files under the configured download root.
+      </template>
+      <div class="cap-folder-nav">
+        <div class="cap-folder-crumbs">
+          <button
+            type="button"
+            class="cap-folder-crumb"
+            @click="folderGoTo(-1)"
+          >
+            Download root
+          </button>
+          <template
+            v-for="(crumb, idx) in folderStack"
+            :key="crumb.id"
+          >
+            <span class="cap-folder-sep">/</span>
+            <button
+              type="button"
+              class="cap-folder-crumb"
+              @click="folderGoTo(idx)"
+            >
+              {{ crumb.name }}
+            </button>
+          </template>
+        </div>
+        <button
+          v-if="folderStack.length > 0"
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          @click="folderGoUp"
+        >
+          <PeIcon
+            name="arrow-up"
+            :size="11"
+          />
+          <span>Up</span>
+        </button>
+      </div>
+
+      <div
+        class="cap-folder-list"
+        aria-label="Subfolders"
+      >
+        <PeState
+          v-if="folderLoading"
+          state="loading"
+          message="Listing folders..."
+        />
+        <PeState
+          v-else-if="folderLoadError"
+          state="error"
+          :message="folderLoadError"
+          @retry="loadFolderEntries(currentFolderId || undefined)"
+        />
+        <div
+          v-else-if="folderEntries.length === 0"
+          class="cap-folder-empty"
+        >
+          No subfolders in this folder.
+        </div>
+        <button
+          v-for="entry in folderEntries"
+          v-else
+          :key="entry.id"
+          type="button"
+          class="cap-folder-item"
+          @click="enterFolder(entry)"
+        >
+          <PeIcon
+            name="folder"
+            :size="13"
+          />
+          <span class="pe-mono pe-truncate">{{ entry.name }}</span>
+          <PeIcon
+            name="chevron-right"
+            :size="12"
+          />
+        </button>
+      </div>
+
+      <div class="cap-folder-new">
+        <input
+          v-model="newFolderName"
+          class="pe-input pe-input-sm"
+          type="text"
+          autocomplete="off"
+          placeholder="New folder name"
+          aria-label="New folder name"
+          @keydown.enter.prevent="createFolder"
+        >
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          :disabled="!newFolderName.trim() || creatingFolder"
+          @click="createFolder"
+        >
+          <PeIcon
+            name="plus"
+            :size="12"
+          />
+          <span>{{ creatingFolder ? "Creating..." : "New folder" }}</span>
+        </button>
+      </div>
+      <p
+        v-if="folderActionError"
+        class="cap-folder-error"
+        role="alert"
+      >
+        {{ folderActionError }}
+      </p>
+
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="folderDialogOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="pe-btn-primary pe-btn-sm"
+          @click="chooseFolder"
+        >
+          <PeIcon
+            name="check"
+            :size="12"
+          />
+          <span>Download here</span>
+        </button>
+      </template>
+    </PeDialog>
   </div>
 </template>
 
@@ -1562,6 +1842,143 @@ function formatJobSource(urls: string[]): string {
 
 .cap-mode-seg .pe-seg-btn {
   height: 26px;
+}
+
+.cap-dest-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.cap-dest-line > .pe-icon {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.cap-dest-label {
+  color: var(--text-3);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.cap-dest-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.cap-folder-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cap-folder-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.cap-folder-crumb {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cap-folder-crumb:hover {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+
+.cap-folder-sep {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.cap-folder-list {
+  min-height: 160px;
+  max-height: 240px;
+  overflow-y: auto;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+}
+
+.cap-folder-list :deep(.pe-state) {
+  padding: 14px 4px;
+}
+
+.cap-folder-item {
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--text-1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cap-folder-item:last-child {
+  border-bottom: none;
+}
+
+.cap-folder-item:hover {
+  background: var(--bg-selected);
+}
+
+.cap-folder-item > .pe-icon:first-child {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.cap-folder-item > .pe-icon:last-child {
+  color: var(--text-3);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.cap-folder-item .pe-truncate {
+  flex: 1;
+  min-width: 0;
+}
+
+.cap-folder-empty {
+  padding: 16px 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cap-folder-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cap-folder-new .pe-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cap-folder-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--err);
 }
 
 .cap-inline-note {

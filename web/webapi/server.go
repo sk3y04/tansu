@@ -415,6 +415,7 @@ func (s *Server) mountAPIRoutes(r chi.Router) {
 		r.Post("/vault/backup", s.handleBackupVault)
 		r.Get("/vault/captures/{id}/manifest", s.handleGetCaptureManifest)
 		r.Get("/files", s.handleListFiles)
+		r.Post("/files/folders", s.handleCreateFolder)
 		r.Get("/files/{id}/raw", s.handleGetFileRaw)
 
 		// serve owns the run loop when it holds the runner lock; otherwise

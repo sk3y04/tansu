@@ -169,18 +169,40 @@ func NewService(cfg ServiceConfig) *Service {
 func (s *Service) Engine() Engine { return s.engine }
 
 // EngineForRequest returns the shared engine, or a per-request engine override
-// when the job granted a different cookie file through consent.
+// when the job targets a custom download folder or granted a different cookie
+// file through consent.
 func (s *Service) EngineForRequest(base engine.Config, cookiesFile string) Engine {
-	if cookiesFile == "" || cookiesFile == base.CookiesFile {
+	cfg := base
+	cookieOverride := cookiesFile != "" && cookiesFile != base.CookiesFile
+	if cookieOverride {
+		cfg.CookiesFile = cookiesFile
+	}
+	folderOverride := cfg.WorkDir != "" && !sameCleanPath(cfg.WorkDir, s.captureRoot)
+	if !cookieOverride && !folderOverride {
 		return s.engine
 	}
-	cfg := base
-	cfg.CookiesFile = cookiesFile
+	// A per-job engine writes straight into the selected folder, matching the
+	// shared server engine's layout instead of adding an operation subfolder.
+	cfg.IsolatedWorkspace = false
 	eng, err := s.newEngine(cfg)
 	if err != nil {
+		s.logger.Warn("per-job engine unavailable", "err", err)
 		return s.engine
 	}
 	return eng
+}
+
+func sameCleanPath(a, b string) bool {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	if a == "" || b == "" {
+		return a == b
+	}
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return filepath.Clean(absA) == filepath.Clean(absB)
 }
 
 // Capabilities reports tool availability for the configured engine.

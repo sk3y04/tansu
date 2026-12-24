@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -46,7 +47,8 @@ func TestResolveWebAuth(t *testing.T) {
 		if !auth.trustLocal || auth.token != "" || auth.source != "loopback" {
 			t.Fatalf("auth = %+v", auth)
 		}
-		if _, err := os.Stat(cfgDir + "/tansu/" + webTokenFile); !os.IsNotExist(err) {
+		tokenPath := filepath.Join(cfgDir, "tansu", webTokenFile)
+		if _, err := os.Stat(tokenPath); !os.IsNotExist(err) {
 			t.Fatalf("loopback mode created a token file: %v", err)
 		}
 	})
@@ -61,7 +63,7 @@ func TestResolveWebAuth(t *testing.T) {
 		if auth.trustLocal || len(auth.token) != 64 || auth.source != "generated" {
 			t.Fatalf("auth = %+v", auth)
 		}
-		path := cfgDir + "/tansu/" + webTokenFile
+		path := filepath.Join(cfgDir, "tansu", webTokenFile)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -73,8 +75,8 @@ func TestResolveWebAuth(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if perm := info.Mode().Perm(); perm != 0o600 {
-			t.Fatalf("token file mode = %o want 600", perm)
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Fatalf("token file mode = %o want 600", info.Mode().Perm())
 		}
 		again, err := resolveWebAuth("auto", false)
 		if err != nil {
@@ -145,10 +147,17 @@ func TestResolveDownloadRoots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{
+	want := make(map[string]string, 3)
+	for name, raw := range map[string]string{
 		"movies": "/mnt/movies",
 		"photos": "/mnt/photos",
 		"games":  "/mnt/games",
+	} {
+		abs, err := filepath.Abs(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[name] = abs
 	}
 	if len(roots) != len(want) {
 		t.Fatalf("roots = %+v", roots)

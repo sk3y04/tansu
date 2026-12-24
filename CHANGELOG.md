@@ -2,11 +2,12 @@
 
 ### Fixed
 
-- **Cross-platform tests and Sonar quality gate.** Skip the POSIX cookie-file
-  mode assertion on Windows, wait for the seed runner to finish before test
-  cleanup in `TestRunJoinsClosingSeedAttempt`, add keyboard expansion and an
-  accessible label to the Web UI dock tabs and cookie-file input, and build
-  loopback Origins through `net/url` instead of plaintext HTTP string literals.
+- **Cross-platform tests and Sonar quality gate.** Skip POSIX file-mode
+  assertions on Windows, use platform-absolute paths in the download-root
+  tests, wait for the seed runner to finish before test cleanup in
+  `TestRunJoinsClosingSeedAttempt`, add keyboard expansion and an accessible
+  label to the Web UI dock tabs and cookie-file input, and build loopback
+  Origins through `net/url` instead of plaintext HTTP string literals.
 
 ## [0.14.0] - 2026-12-24
 

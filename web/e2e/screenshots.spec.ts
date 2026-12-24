@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { unlock, openView } from "./helpers";
 
-const SHOT_VIEWS = ["Capture", "Jobs", "Library", "Torrent", "Soulseek", "Settings"];
+const SHOT_VIEWS = ["Capture", "Activity", "Subscriptions", "Library", "Torrent", "Soulseek", "Encode", "Settings"];
 
 const VIEWPORTS = [
   { name: "mobile", width: 390, height: 844 },

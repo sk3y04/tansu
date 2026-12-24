@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue";
 import { api, eventStream } from "../api/client";
 import PeDialog from "../components/PeDialog.vue";
+import PeDock from "../components/PeDock.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
 import PeSelect from "../components/PeSelect.vue";
@@ -15,8 +16,6 @@ import {
   statusColorVar,
   statusLabel,
 } from "../composables/useFormat";
-
-useViewInspector();
 
 interface TorrentFile {
   path: string;
@@ -57,13 +56,16 @@ interface TorrentStatus {
   bytesDownloaded: number;
 }
 
-const { pendingTorrentFile } = useAppState();
+const { activeView, pendingTorrentFile, pendingTorrentMagnet } = useAppState();
 const { copiedKey, copy } = useCopy();
+
+const isActive = computed(() => activeView.value === "torrent");
 
 const magnetInput = ref("");
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const inspecting = ref(false);
 const inspected = ref<TorrentInspect | null>(null);
+const fileFilter = ref("");
 const chosenPaths = ref<Set<string>>(new Set());
 const enqueuePaused = ref(false);
 const enqueueTargetKind = ref<"none" | "vault">("vault");
@@ -98,12 +100,24 @@ const targetKind = ref<"none" | "vault">("vault");
 const targetValue = ref("");
 const savingTarget = ref(false);
 
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
 const selectedEntry = computed<TorrentEntry | null>(() => {
   if (selectedEntryId.value) {
     const found = queue.value.find((e) => e.id === selectedEntryId.value);
     if (found) return found;
   }
   return queue.value[0] ?? null;
+});
+
+const showInspectorPortal = computed(() => Boolean(isActive.value && selectedEntry.value));
+useViewInspector(showInspectorPortal);
+
+const filteredInspectedFiles = computed(() => {
+  if (!inspected.value) return [];
+  const q = fileFilter.value.trim().toLowerCase();
+  if (!q) return inspected.value.files;
+  return inspected.value.files.filter((f) => f.path.toLowerCase().includes(q));
 });
 
 const selectedInspectBytes = computed(() => {
@@ -120,6 +134,48 @@ const allInspectChosen = computed(() =>
       inspected.value.files.every((f) => chosenPaths.value.has(f.path)),
   ),
 );
+
+function canStart(e: TorrentEntry): boolean {
+  const p = e.phase.toLowerCase();
+  const d = e.desired.toLowerCase();
+  if (p === "completed" || p === "cancelled") return false;
+  return d === "paused" || p === "paused" || p === "queued";
+}
+
+function canPause(e: TorrentEntry): boolean {
+  const p = e.phase.toLowerCase();
+  const d = e.desired.toLowerCase();
+  if (p === "completed" || p === "cancelled" || p === "failed") return false;
+  return d !== "paused" && p !== "paused";
+}
+
+function canRetry(e: TorrentEntry): boolean {
+  const p = e.phase.toLowerCase();
+  return p === "failed" || p === "error" || p === "cancelled";
+}
+
+function canCancel(e: TorrentEntry): boolean {
+  const p = e.phase.toLowerCase();
+  return p !== "completed" && p !== "cancelled";
+}
+
+function hasActiveEntries(): boolean {
+  return queue.value.some((e) => {
+    const p = e.phase.toLowerCase();
+    return p === "downloading" || p === "metadata" || p === "queued" || p === "starting" || p === "enqueuing";
+  });
+}
+
+function syncPolling(): void {
+  if (isActive.value && hasActiveEntries()) {
+    if (!pollTimer) {
+      pollTimer = setInterval(() => void loadQueue(), 4000);
+    }
+  } else if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
 
 async function loadQueue(): Promise<void> {
   loading.value = queue.value.length === 0;
@@ -146,6 +202,7 @@ async function loadQueue(): Promise<void> {
   if (sRes.response.ok && sRes.data) {
     status.value = sRes.data as unknown as TorrentStatus;
   }
+  syncPolling();
 }
 
 async function inspectMagnet(): Promise<void> {
@@ -165,6 +222,7 @@ async function inspectMagnet(): Promise<void> {
   const info = data as unknown as TorrentInspect;
   inspected.value = { ...info, fromUpload: false, sourceMagnet: m };
   chosenPaths.value = new Set(info.files.map((f) => f.path));
+  fileFilter.value = "";
   dockTab.value = "inspect";
 }
 
@@ -192,6 +250,7 @@ async function inspectFile(file: File): Promise<void> {
     const info = (await res.json()) as TorrentInspect;
     inspected.value = { ...info, fromUpload: true };
     chosenPaths.value = new Set(info.files.map((f) => f.path));
+    fileFilter.value = "";
     dockTab.value = "inspect";
   } catch {
     inspecting.value = false;
@@ -226,7 +285,7 @@ async function enqueueInspected(): Promise<void> {
   if (!inspected.value || enqueueing.value) return;
   const source = inspected.value.sourceMagnet || magnetInput.value.trim();
   if (!source) {
-    errorBanner.value = "Enter a magnet URI to enqueue (uploaded .torrent inspection is read-only).";
+    errorBanner.value = "Paste a magnet URI above to enqueue (uploaded .torrent preview is read-only).";
     return;
   }
   const selection = [...chosenPaths.value];
@@ -291,6 +350,13 @@ async function runQueueAction(id: string, action: "start" | "pause" | "retry" | 
   await loadQueue();
 }
 
+function selectQueueRow(entry: TorrentEntry): void {
+  selectedEntryId.value = entry.id;
+  if (!inspected.value) {
+    dockTab.value = "details";
+  }
+}
+
 function openTargetDialog(entry: TorrentEntry): void {
   targetEntry.value = entry;
   targetKind.value = entry.importTarget?.kind === "none" ? "none" : "vault";
@@ -331,26 +397,59 @@ function formatImportTarget(t?: ImportTarget): string {
   return t.target ? `${t.kind}:${t.target}` : t.kind;
 }
 
-watch(pendingTorrentFile, (file) => {
-  if (file) {
-    pendingTorrentFile.value = null;
-    void inspectFile(file);
-  }
-});
-
-onMounted(() => {
-  void loadQueue();
+function consumePending(): void {
   if (pendingTorrentFile.value) {
     const f = pendingTorrentFile.value;
     pendingTorrentFile.value = null;
     void inspectFile(f);
+  }
+  if (pendingTorrentMagnet.value) {
+    const m = pendingTorrentMagnet.value;
+    pendingTorrentMagnet.value = null;
+    magnetInput.value = m;
+    void inspectMagnet();
+  }
+}
+
+watch(pendingTorrentFile, (file) => {
+  if (file) consumePending();
+});
+
+watch(pendingTorrentMagnet, (magnet) => {
+  if (magnet) consumePending();
+});
+
+onMounted(() => {
+  void loadQueue();
+  consumePending();
+});
+
+onActivated(() => {
+  void loadQueue();
+  consumePending();
+});
+
+onDeactivated(() => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+});
+
+onBeforeUnmount(() => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
   }
 });
 </script>
 
 <template>
   <div class="tor-root">
-    <Teleport to="#pe-toolbar-controls">
+    <Teleport
+      v-if="isActive"
+      to="#pe-toolbar-controls"
+    >
       <div
         v-if="status"
         class="tor-status-readout pe-tabular"
@@ -385,7 +484,7 @@ onMounted(() => {
       >
       <button
         type="button"
-        class="pe-btn-secondary pe-btn-sm"
+        class="pe-btn-primary pe-btn-sm"
         :disabled="!magnetInput.trim() || inspecting"
         @click="inspectMagnet"
       >
@@ -405,7 +504,7 @@ onMounted(() => {
       >
       <button
         type="button"
-        class="pe-btn-ghost pe-btn-sm"
+        class="pe-btn-secondary pe-btn-sm"
         :disabled="inspecting"
         @click="fileInputRef?.click()"
       >
@@ -413,7 +512,7 @@ onMounted(() => {
           name="upload"
           :size="13"
         />
-        <span>Inspect .torrent</span>
+        <span>Preview .torrent</span>
       </button>
     </div>
 
@@ -459,7 +558,7 @@ onMounted(() => {
         v-else-if="queue.length === 0"
         icon="torrent"
         title="Torrent queue is empty"
-        hint="Inspect a magnet URI above, pick files in the bottom pane, and enqueue them."
+        hint="Inspect a magnet URI above, pick the exact files you want in the resizable bottom pane, and enqueue them."
       />
       <table
         v-else
@@ -488,7 +587,7 @@ onMounted(() => {
             </th>
             <th
               class="pe-num-col"
-              style="width: 244px"
+              style="width: 210px"
             >
               Actions
             </th>
@@ -500,9 +599,9 @@ onMounted(() => {
             :key="e.id"
             :class="['tor-row', { 'pe-row-selected': selectedEntry?.id === e.id }]"
             tabindex="0"
-            @click="selectedEntryId = e.id; dockTab = 'details'"
-            @keydown.enter.self="selectedEntryId = e.id; dockTab = 'details'"
-            @keydown.space.prevent.self="selectedEntryId = e.id; dockTab = 'details'"
+            @click="selectQueueRow(e)"
+            @keydown.enter.self="selectQueueRow(e)"
+            @keydown.space.prevent.self="selectQueueRow(e)"
           >
             <td class="tor-cell-name pe-truncate">
               {{ e.name }}
@@ -538,10 +637,10 @@ onMounted(() => {
             >
               <div class="tor-actions">
                 <button
+                  v-if="canStart(e)"
                   type="button"
-                  class="pe-btn-ghost pe-btn-xs"
+                  class="pe-btn-secondary pe-btn-xs"
                   :disabled="actingKey === `${e.id}:start`"
-                  title="Start"
                   @click="runQueueAction(e.id, 'start')"
                 >
                   <PeIcon
@@ -551,10 +650,10 @@ onMounted(() => {
                   <span>Start</span>
                 </button>
                 <button
+                  v-if="canPause(e)"
                   type="button"
                   class="pe-btn-ghost pe-btn-xs"
                   :disabled="actingKey === `${e.id}:pause`"
-                  title="Pause"
                   @click="runQueueAction(e.id, 'pause')"
                 >
                   <PeIcon
@@ -564,10 +663,10 @@ onMounted(() => {
                   <span>Pause</span>
                 </button>
                 <button
+                  v-if="canRetry(e)"
                   type="button"
-                  class="pe-btn-ghost pe-btn-xs"
+                  class="pe-btn-secondary pe-btn-xs"
                   :disabled="actingKey === `${e.id}:retry`"
-                  title="Retry"
                   @click="runQueueAction(e.id, 'retry')"
                 >
                   <PeIcon
@@ -579,7 +678,7 @@ onMounted(() => {
                 <button
                   type="button"
                   class="pe-btn-ghost pe-btn-xs"
-                  title="Import target"
+                  title="Configure import target"
                   @click="openTargetDialog(e)"
                 >
                   <PeIcon
@@ -589,10 +688,10 @@ onMounted(() => {
                   <span>Target</span>
                 </button>
                 <button
+                  v-if="canCancel(e)"
                   type="button"
                   class="pe-btn-destructive pe-btn-xs"
                   :disabled="actingKey === `${e.id}:cancel`"
-                  title="Cancel"
                   @click="runQueueAction(e.id, 'cancel')"
                 >
                   <PeIcon
@@ -608,43 +707,46 @@ onMounted(() => {
       </table>
     </div>
 
-    <!-- Docked Bottom Pane (240px): Inspect files / Entry details -->
-    <div class="pe-dock">
-      <div class="pe-dock-bar">
-        <div class="pe-dock-tabs">
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': dockTab === 'inspect' }]"
-            @click="dockTab = 'inspect'"
-          >
-            <PeIcon
-              name="folder"
-              :size="13"
-            />
-            <span>Inspect files</span>
-            <span
-              v-if="inspected"
-              class="pe-tab-count"
-            >{{ inspected.files.length }}</span>
-          </button>
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': dockTab === 'details' }]"
-            @click="dockTab = 'details'"
-          >
-            <PeIcon
-              name="file-json"
-              :size="13"
-            />
-            <span>Entry details</span>
-          </button>
-        </div>
+    <!-- Resizable Docked Bottom Pane: Inspect files / Entry details -->
+    <PeDock
+      storage-key="pe.dock.torrent"
+      :default-height="260"
+    >
+      <template #tabs>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'inspect' }]"
+          @click="dockTab = 'inspect'"
+        >
+          <PeIcon
+            name="folder"
+            :size="13"
+          />
+          <span>Inspect files</span>
+          <span
+            v-if="inspected"
+            class="pe-tab-count"
+          >{{ inspected.files.length }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'details' }]"
+          @click="dockTab = 'details'"
+        >
+          <PeIcon
+            name="file-json"
+            :size="13"
+          />
+          <span>Entry details</span>
+        </button>
+      </template>
 
+      <template #actions>
         <div
           v-if="dockTab === 'inspect' && inspected"
           class="tor-dock-summary pe-tabular"
         >
-          <span>Selected: {{ formatBytes(selectedInspectBytes) }} of {{ formatBytes(inspected.sizeBytes) }}</span>
+          <span>Selected: {{ formatBytes(selectedInspectBytes) }} / {{ formatBytes(inspected.sizeBytes) }}</span>
           <button
             type="button"
             class="pe-btn-ghost pe-btn-xs"
@@ -669,147 +771,162 @@ onMounted(() => {
             <span>{{ enqueueing ? "Enqueueing..." : `Enqueue (${chosenPaths.size})` }}</span>
           </button>
         </div>
-      </div>
+      </template>
 
-      <div class="pe-dock-body">
-        <template v-if="dockTab === 'inspect'">
-          <div
-            v-if="!inspected"
-            class="tor-dock-empty"
-          >
-            Inspect a magnet URI or .torrent file above to review files and select what to download.
-          </div>
-          <div v-else>
-            <div class="tor-inspect-meta">
-              <span style="font-weight: 500">{{ inspected.name }}</span>
-              <span class="pe-mono tor-muted">{{ inspected.infoHash }}</span>
-              <span
-                v-if="inspected.isPrivate"
-                style="color: var(--warn)"
-              >Private</span>
-              <span
-                v-if="inspected.fromUpload"
-                class="tor-muted"
-              >Uploaded .torrent preview is read-only; paste its magnet URI to enqueue.</span>
-              <div
-                v-else
-                class="tor-enqueue-opts"
-              >
-                <label class="pe-check-row">
-                  <input
-                    v-model="enqueuePaused"
-                    type="checkbox"
-                    class="pe-checkbox"
-                  >
-                  <span>Add paused</span>
-                </label>
-                <div style="width: 122px">
-                  <PeSelect
-                    v-model="enqueueTargetKind"
-                    :options="enqueueTargetOptions"
-                    size="sm"
-                    aria-label="Import target kind"
-                  />
-                </div>
+      <template v-if="dockTab === 'inspect'">
+        <div
+          v-if="!inspected"
+          class="tor-dock-empty"
+        >
+          Inspect a magnet URI or .torrent file above to review files and select what to download.
+        </div>
+        <div v-else>
+          <div class="tor-inspect-meta">
+            <span style="font-weight: 500">{{ inspected.name }}</span>
+            <span class="pe-mono tor-muted">{{ inspected.infoHash }}</span>
+            <span
+              v-if="inspected.isPrivate"
+              style="color: var(--warn)"
+            >Private</span>
+            <span
+              v-if="inspected.fromUpload"
+              class="tor-muted"
+            >Read-only preview from .torrent file; paste a magnet URI above to enqueue.</span>
+            <div
+              v-else
+              class="tor-enqueue-opts"
+            >
+              <div class="pe-search-wrap tor-file-filter">
+                <PeIcon
+                  name="search"
+                  :size="12"
+                  class="pe-search-icon"
+                />
                 <input
-                  v-if="enqueueTargetKind === 'vault'"
-                  v-model="enqueueTargetCol"
+                  v-model="fileFilter"
                   class="pe-input pe-input-sm"
-                  style="width: 126px"
-                  placeholder="collection (torrent)"
-                  aria-label="Vault collection"
+                  type="text"
+                  placeholder="Filter files..."
+                  aria-label="Filter inspected files"
                 >
               </div>
-            </div>
-
-            <table class="pe-table">
-              <thead>
-                <tr>
-                  <th style="width: 34px" />
-                  <th>Path</th>
-                  <th
-                    class="pe-num-col"
-                    style="width: 100px"
-                  >
-                    Size
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="f in inspected.files"
-                  :key="f.path"
-                  :class="['tor-row', { 'tor-file-skip': !chosenPaths.has(f.path) }]"
-                  tabindex="0"
-                  @click="toggleFile(f.path)"
-                  @keydown.enter.self="toggleFile(f.path)"
-                  @keydown.space.prevent.self="toggleFile(f.path)"
+              <label class="pe-check-row">
+                <input
+                  v-model="enqueuePaused"
+                  type="checkbox"
+                  class="pe-checkbox"
                 >
-                  <td>
-                    <input
-                      type="checkbox"
-                      class="pe-checkbox"
-                      :checked="chosenPaths.has(f.path)"
-                      :aria-label="`Select ${f.path}`"
-                      @click.stop
-                      @change="toggleFile(f.path)"
-                    >
-                  </td>
-                  <td class="pe-mono">
-                    {{ f.path }}
-                  </td>
-                  <td class="pe-num-col">
-                    {{ formatBytes(f.bytes) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                <span>Add paused</span>
+              </label>
+              <div style="width: 122px">
+                <PeSelect
+                  v-model="enqueueTargetKind"
+                  :options="enqueueTargetOptions"
+                  size="sm"
+                  aria-label="Import target kind"
+                />
+              </div>
+              <input
+                v-if="enqueueTargetKind === 'vault'"
+                v-model="enqueueTargetCol"
+                class="pe-input pe-input-sm"
+                style="width: 126px"
+                placeholder="collection (torrent)"
+                aria-label="Vault collection"
+              >
+            </div>
           </div>
-        </template>
 
+          <table class="pe-table">
+            <thead>
+              <tr>
+                <th style="width: 34px" />
+                <th>Path</th>
+                <th
+                  class="pe-num-col"
+                  style="width: 100px"
+                >
+                  Size
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="f in filteredInspectedFiles"
+                :key="f.path"
+                :class="['tor-row', { 'tor-file-skip': !chosenPaths.has(f.path) }]"
+                tabindex="0"
+                @click="toggleFile(f.path)"
+                @keydown.enter.self="toggleFile(f.path)"
+                @keydown.space.prevent.self="toggleFile(f.path)"
+              >
+                <td>
+                  <input
+                    type="checkbox"
+                    class="pe-checkbox"
+                    :checked="chosenPaths.has(f.path)"
+                    :aria-label="`Select ${f.path}`"
+                    @click.stop
+                    @change="toggleFile(f.path)"
+                  >
+                </td>
+                <td class="pe-mono">
+                  {{ f.path }}
+                </td>
+                <td class="pe-num-col">
+                  {{ formatBytes(f.bytes) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <div
+        v-else
+        class="tor-details-pad"
+      >
+        <div
+          v-if="!selectedEntry"
+          class="tor-dock-empty"
+        >
+          Select a queue entry to inspect its state and import target.
+        </div>
         <div
           v-else
-          class="tor-details-pad"
+          class="pe-kv-grid"
+          style="max-width: 680px"
         >
-          <div
-            v-if="!selectedEntry"
-            class="tor-dock-empty"
-          >
-            Select a queue entry to inspect its state and import target.
-          </div>
-          <div
-            v-else
-            class="pe-kv-grid"
-            style="max-width: 680px"
-          >
-            <span class="pe-kv-k">Entry ID</span>
-            <span class="pe-kv-v pe-mono">{{ selectedEntry.id }}</span>
-            <span class="pe-kv-k">Name</span>
-            <span class="pe-kv-v">{{ selectedEntry.name }}</span>
-            <span class="pe-kv-k">Desired</span>
-            <span class="pe-kv-v">{{ statusLabel(selectedEntry.desired) }}</span>
-            <span class="pe-kv-k">Phase</span>
+          <span class="pe-kv-k">Entry ID</span>
+          <span class="pe-kv-v pe-mono">{{ selectedEntry.id }}</span>
+          <span class="pe-kv-k">Name</span>
+          <span class="pe-kv-v">{{ selectedEntry.name }}</span>
+          <span class="pe-kv-k">Desired</span>
+          <span class="pe-kv-v">{{ statusLabel(selectedEntry.desired) }}</span>
+          <span class="pe-kv-k">Phase</span>
+          <span
+            class="pe-kv-v"
+            :style="{ color: statusColorVar(selectedEntry.phase) }"
+          >{{ statusLabel(selectedEntry.phase) }}</span>
+          <span class="pe-kv-k">Import target</span>
+          <span class="pe-kv-v pe-mono">{{ formatImportTarget(selectedEntry.importTarget) }}</span>
+          <span class="pe-kv-k">Added</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selectedEntry.addedAt) }}</span>
+          <template v-if="selectedEntry.error">
+            <span class="pe-kv-k">Last error</span>
             <span
-              class="pe-kv-v"
-              :style="{ color: statusColorVar(selectedEntry.phase) }"
-            >{{ statusLabel(selectedEntry.phase) }}</span>
-            <span class="pe-kv-k">Import target</span>
-            <span class="pe-kv-v pe-mono">{{ formatImportTarget(selectedEntry.importTarget) }}</span>
-            <span class="pe-kv-k">Added</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selectedEntry.addedAt) }}</span>
-            <template v-if="selectedEntry.error">
-              <span class="pe-kv-k">Last error</span>
-              <span
-                class="pe-kv-v pe-mono"
-                style="color: var(--err)"
-              >{{ selectedEntry.error }}</span>
-            </template>
-          </div>
+              class="pe-kv-v pe-mono"
+              style="color: var(--err)"
+            >{{ selectedEntry.error }}</span>
+          </template>
         </div>
       </div>
-    </div>
+    </PeDock>
 
-    <Teleport to="#pe-inspector-content">
+    <Teleport
+      v-if="showInspectorPortal && selectedEntry"
+      to="#pe-inspector-content"
+    >
       <div class="pe-insp-body">
         <div class="pe-insp-header">
           <span class="pe-insp-header-title">
@@ -817,98 +934,66 @@ onMounted(() => {
               name="torrent"
               :size="14"
             />
-            <span>Torrent queue</span>
+            <span>Selected torrent</span>
           </span>
         </div>
-        <div
-          v-if="status"
-          class="pe-kv-grid tor-insp-kv"
-        >
-          <span class="pe-kv-k">Runner</span>
+        <div style="font-weight: 500; margin-bottom: 10px">
+          {{ selectedEntry.name }}
+        </div>
+        <div class="pe-kv-grid tor-insp-kv">
+          <span class="pe-kv-k">ID</span>
+          <span class="pe-kv-v pe-mono">{{ selectedEntry.id }}</span>
+          <span class="pe-kv-k">Desired</span>
+          <span class="pe-kv-v">{{ statusLabel(selectedEntry.desired) }}</span>
+          <span class="pe-kv-k">Phase</span>
           <span class="pe-kv-v">
             <span
               class="pe-status-inline"
-              :style="{ color: status.runner === 'owned' ? 'var(--ok)' : 'var(--warn)' }"
+              :style="{ color: statusColorVar(selectedEntry.phase) }"
             >
               <span
                 class="pe-status-sq"
-                :style="{ background: status.runner === 'owned' ? 'var(--ok)' : 'var(--warn)' }"
+                :style="{ background: statusColorVar(selectedEntry.phase) }"
               />
-              <span>{{ statusLabel(status.runner) }}</span>
+              <span>{{ statusLabel(selectedEntry.phase) }}</span>
             </span>
           </span>
-          <span class="pe-kv-k">Active</span>
-          <span class="pe-kv-v pe-tabular">{{ status.active }}</span>
-          <span class="pe-kv-k">Paused</span>
-          <span class="pe-kv-v pe-tabular">{{ status.paused }}</span>
-          <span class="pe-kv-k">Completed</span>
-          <span class="pe-kv-v pe-tabular">{{ status.completed }}</span>
-          <span class="pe-kv-k">Downloaded</span>
-          <span class="pe-kv-v pe-tabular">{{ formatBytes(status.bytesDownloaded) }}</span>
+          <span class="pe-kv-k">Import</span>
+          <span class="pe-kv-v pe-mono">{{ formatImportTarget(selectedEntry.importTarget) }}</span>
+          <span class="pe-kv-k">Added</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selectedEntry.addedAt) }}</span>
         </div>
-
-        <template v-if="selectedEntry">
-          <div class="pe-divider" />
-          <div
-            class="pe-insp-section-title"
-            style="margin-top: 8px"
+        <div
+          v-if="selectedEntry.error"
+          class="pe-mono-box"
+          style="color: var(--err); margin-bottom: 10px"
+        >
+          {{ selectedEntry.error }}
+        </div>
+        <div class="tor-insp-actions">
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            @click="openTargetDialog(selectedEntry)"
           >
-            Selected entry
-          </div>
-          <div style="font-weight: 500; margin-bottom: 10px">
-            {{ selectedEntry.name }}
-          </div>
-          <div class="pe-kv-grid tor-insp-kv">
-            <span class="pe-kv-k">ID</span>
-            <span class="pe-kv-v pe-mono">{{ selectedEntry.id }}</span>
-            <span class="pe-kv-k">Phase</span>
-            <span class="pe-kv-v">
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(selectedEntry.phase) }"
-              >
-                <span
-                  class="pe-status-sq"
-                  :style="{ background: statusColorVar(selectedEntry.phase) }"
-                />
-                <span>{{ statusLabel(selectedEntry.phase) }}</span>
-              </span>
-            </span>
-            <span class="pe-kv-k">Import</span>
-            <span class="pe-kv-v pe-mono">{{ formatImportTarget(selectedEntry.importTarget) }}</span>
-          </div>
-          <div
-            v-if="selectedEntry.error"
-            class="pe-mono-box"
-            style="color: var(--err); margin-bottom: 10px"
+            <PeIcon
+              name="target"
+              :size="13"
+            />
+            <span>Import target</span>
+          </button>
+          <button
+            type="button"
+            :class="['pe-btn-ghost pe-btn-sm', { 'pe-btn-copy--done': copiedKey === 'tor-id' }]"
+            @click="copy('tor-id', selectedEntry.id)"
           >
-            {{ selectedEntry.error }}
-          </div>
-          <div class="tor-insp-actions">
-            <button
-              type="button"
-              class="pe-btn-secondary pe-btn-sm"
-              @click="openTargetDialog(selectedEntry)"
-            >
-              <PeIcon
-                name="target"
-                :size="13"
-              />
-              <span>Import target</span>
-            </button>
-            <button
-              type="button"
-              :class="['pe-btn-ghost pe-btn-sm', { 'pe-btn-copy--done': copiedKey === 'tor-id' }]"
-              @click="copy('tor-id', selectedEntry.id)"
-            >
-              <PeIcon
-                :name="copiedKey === 'tor-id' ? 'check' : 'copy'"
-                :size="13"
-              />
-              <span>{{ copiedKey === "tor-id" ? "Copied ID" : "Copy ID" }}</span>
-            </button>
-          </div>
-        </template>
+            <PeIcon
+              :name="copiedKey === 'tor-id' ? 'check' : 'copy'"
+              :size="13"
+            />
+            <span>{{ copiedKey === "tor-id" ? "Copied ID" : "Copy ID" }}</span>
+          </button>
+        </div>
       </div>
     </Teleport>
 
@@ -1053,14 +1138,14 @@ onMounted(() => {
 
 .tor-actions {
   display: inline-flex;
-  gap: 2px;
+  gap: 4px;
   justify-content: flex-end;
 }
 
 .tor-dock-summary {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
   color: var(--text-2);
 }
@@ -1087,6 +1172,11 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.tor-file-filter {
+  width: 150px;
 }
 
 .tor-details-pad {

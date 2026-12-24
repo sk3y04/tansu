@@ -1,24 +1,26 @@
 export type ViewId =
   | "capture"
-  | "jobs"
-  | "watches"
+  | "activity"
+  | "subscriptions"
   | "library"
-  | "collections"
-  | "history"
-  | "sessions"
   | "torrent"
   | "soulseek"
   | "encode"
-  | "cookies"
-  | "settings"
-  | "system";
+  | "settings";
+
+export type ActivityTab = "jobs" | "sessions" | "history";
+export type SubscriptionsTab = "collections" | "watches";
+export type LibraryTab = "downloads" | "vault" | "backups";
+export type SettingsTab = "general" | "cookies" | "integrations" | "system";
 
 export type IconName =
-  // Views
+  // Views & tabs
   | "capture"
+  | "activity"
   | "jobs"
   | "watches"
   | "library"
+  | "subscriptions"
   | "collections"
   | "history"
   | "sessions"
@@ -37,6 +39,7 @@ export type IconName =
   | "menu"
   | "close"
   | "chevron-down"
+  | "chevron-up"
   | "chevron-right"
   | "lock"
   | "unlock"
@@ -44,6 +47,12 @@ export type IconName =
   | "eye-off"
   | "alert"
   | "info"
+  | "maximize"
+  | "minimize"
+  | "arrow-down"
+  | "arrow-down-to-line"
+  | "wrap-text"
+  | "filter"
   // Actions & media
   | "copy"
   | "check"
@@ -67,6 +76,7 @@ export type IconName =
   | "rows-compact"
   | "rows-comfortable"
   | "folder"
+  | "folder-open"
   | "file"
   | "video"
   | "audio"
@@ -98,20 +108,12 @@ export interface NavGroup {
 
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Intake",
+    label: "Workspace",
     items: [
-      { id: "capture", label: "Capture", icon: "capture", group: "Intake" },
-      { id: "jobs", label: "Jobs", icon: "jobs", group: "Intake" },
-      { id: "watches", label: "Watches", icon: "watches", group: "Intake" },
-    ],
-  },
-  {
-    label: "Archive",
-    items: [
-      { id: "library", label: "Library", icon: "library", group: "Archive" },
-      { id: "collections", label: "Collections", icon: "collections", group: "Archive" },
-      { id: "history", label: "History", icon: "history", group: "Archive" },
-      { id: "sessions", label: "Sessions", icon: "sessions", group: "Archive" },
+      { id: "capture", label: "Capture", icon: "capture", group: "Workspace" },
+      { id: "activity", label: "Activity", icon: "activity", group: "Workspace" },
+      { id: "subscriptions", label: "Subscriptions", icon: "subscriptions", group: "Workspace" },
+      { id: "library", label: "Library", icon: "library", group: "Workspace" },
     ],
   },
   {
@@ -119,20 +121,13 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "torrent", label: "Torrent", icon: "torrent", group: "Sources" },
       { id: "soulseek", label: "Soulseek", icon: "soulseek", group: "Sources" },
+      { id: "encode", label: "Encode", icon: "encode", group: "Sources" },
     ],
   },
   {
-    label: "Tools",
+    label: "Configure",
     items: [
-      { id: "encode", label: "Encode", icon: "encode", group: "Tools" },
-      { id: "cookies", label: "Cookies", icon: "cookies", group: "Tools" },
-    ],
-  },
-  {
-    label: "App",
-    items: [
-      { id: "settings", label: "Settings", icon: "settings", group: "App" },
-      { id: "system", label: "System", icon: "system", group: "App" },
+      { id: "settings", label: "Settings", icon: "settings", group: "Configure" },
     ],
   },
 ];

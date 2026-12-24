@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
 import PeDialog from "../components/PeDialog.vue";
+import PeDock from "../components/PeDock.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
+import PeLogViewer from "../components/PeLogViewer.vue";
+import PeQuickCookiesDialog from "../components/PeQuickCookiesDialog.vue";
 import PeSelect from "../components/PeSelect.vue";
 import PeState from "../components/PeState.vue";
-import { useAppState, useViewInspector } from "../composables/useAppState";
+import { useAppState, type JobRecord } from "../composables/useAppState";
+import { useCopy } from "../composables/useCopy";
 import {
   apiErrorMessage,
+  formatBytes,
   formatTimestamp,
   statusColorVar,
   statusLabel,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
-
-useViewInspector();
+import { jobEventsToLogLines } from "../composables/useLogFormat";
 
 type ExtractorId = "general" | "twitter" | "reddit" | "instagram" | "album";
 type ExtractorOptionValue = string | boolean;
@@ -55,8 +59,7 @@ interface ExtractorInfo {
 interface StatusLine {
   tone: "ok" | "warn" | "muted";
   text: string;
-  action?: "cookies";
-  actionLabel?: string;
+  needsImport?: boolean;
 }
 
 interface ResolvedItem {
@@ -104,33 +107,51 @@ interface FolderCrumb {
   name: string;
 }
 
+interface FileRoot {
+  id: string;
+  label: string;
+  default?: boolean;
+}
+
 interface DownloadFolder {
+  rootId: string;
+  rootLabel: string;
   id: string;
   stack: FolderCrumb[];
 }
 
+const STAGES = ["resolve", "collect", "process", "package", "complete"] as const;
+
 const {
+  activeView,
   jobs,
+  selectedJobId,
   tools,
-  inspectorOpen,
   prefillCaptureUrl,
   refreshJobs,
   refreshVaultSummary,
   openJobInJobsView,
   openTorrentWithFile,
-  setView,
+  openTorrentWithMagnet,
+  setLibraryTab,
+  setSettingsTab,
 } = useAppState();
 
-// Intake form state
+const { copiedKey, copy } = useCopy();
+const isActive = computed(() => activeView.value === "capture");
+
+// Intake form state (preserved across view switches via KeepAlive)
 const urlInput = ref("");
 const batchMode = ref(false);
-const dragActive = ref(false);
+const dragDepth = ref(0);
+const dragActive = computed(() => dragDepth.value > 0);
 const torrentInputRef = ref<HTMLInputElement | null>(null);
+const advancedOpen = ref(false);
 
 // Extractor catalog and per-extractor options
 const extractors = ref<ExtractorInfo[]>([]);
 const extractorsError = ref("");
-const extractorId = ref<ExtractorId>("general");
+const extractorMode = ref<ExtractorId>("general");
 const optionValues = ref<Record<string, ExtractorOptionValue>>({
   quality: "",
   maxItems: "",
@@ -138,17 +159,26 @@ const optionValues = ref<Record<string, ExtractorOptionValue>>({
   includePosts: false,
 });
 
-// Active server defaults (read-only summary in Capture rules inspector)
+// Active server defaults and cookie jar summary
 const serverDefaults = ref<ServerDefaults | null>(null);
 const cookieSummary = ref<CookieSummary | null>(null);
+const quickCookiesOpen = ref(false);
 
-// Capture rules (real API fields only)
+// Capture rules
 const captureMode = ref<"job" | "archive">("job");
 const sessionName = ref("");
 
-// Destination folder for download jobs (opaque IDs under the download root)
-const downloadFolder = ref<DownloadFolder>({ id: "", stack: [] });
+// Destination folder for download jobs
+const fileRoots = ref<FileRoot[]>([]);
+const downloadFolder = ref<DownloadFolder>({
+  rootId: "",
+  rootLabel: "Downloads",
+  id: "",
+  stack: [],
+});
 const folderDialogOpen = ref(false);
+const folderRootId = ref("");
+const folderRootLabel = ref("Downloads");
 const folderStack = ref<FolderCrumb[]>([]);
 const folderEntries = ref<FileEntry[]>([]);
 const folderLoading = ref(false);
@@ -157,112 +187,205 @@ const folderActionError = ref("");
 const newFolderName = ref("");
 const creatingFolder = ref(false);
 
-const downloadFolderLabel = computed(() => {
-  const names = downloadFolder.value.stack.map((crumb) => crumb.name);
-  return names.length > 0 ? `Download root / ${names.join(" / ")}` : "Download root";
+// Resolve state
+const resolving = ref(false);
+const resolveError = ref("");
+const resolved = ref<ResolvedSource | null>(null);
+
+// Submit state
+const submitting = ref(false);
+const submitError = ref("");
+const submittedBanner = ref<{
+  kind: "job" | "archive";
+  id: string;
+  count: number;
+  label: string;
+} | null>(null);
+
+// In-place job dock state
+const dockTab = ref<"output" | "artifacts" | "manifest">("output");
+const actingJobId = ref<string | null>(null);
+const jobActionError = ref("");
+const cookieConsentJob = ref<JobRecord | null>(null);
+const cookieConsentFile = ref("");
+const confirmingCookie = ref(false);
+
+// Live SSE tracking for archive/url tasks
+const archiveTaskId = ref<string | null>(null);
+const { events: archiveEvents, ended: archiveEnded } = useJobEvents(archiveTaskId);
+
+const archiveStatus = computed(() => {
+  if (!archiveTaskId.value) return null;
+  const evs = archiveEvents.value;
+  const last = evs[evs.length - 1];
+  const stageEv = [...evs].reverse().find((e) => e.stage);
+  const summaryEv = [...evs].reverse().find((e) => e.kind === "summary");
+  return {
+    stage: stageEv?.stage ?? last?.stage ?? "",
+    done: archiveEnded.value,
+    state: summaryEv?.state ?? (archiveEnded.value ? "completed" : "running"),
+    error: summaryEv?.error?.message ?? "",
+  };
 });
 
-const currentFolderId = computed(
-  () => folderStack.value[folderStack.value.length - 1]?.id ?? "",
+watch(archiveEnded, (done) => {
+  if (done) void refreshVaultSummary();
+});
+
+// Live SSE tracking for selected recent job in the bottom dock
+const selectedJob = computed<JobRecord | null>(() => {
+  if (selectedJobId.value) {
+    const match = jobs.value.find((j) => j.jobId === selectedJobId.value);
+    if (match) return match;
+  }
+  return jobs.value[0] ?? null;
+});
+
+const liveDockJobId = computed<string | null>(() =>
+  isActive.value ? (selectedJob.value?.jobId ?? null) : null,
+);
+const { events: jobEvents, connected: jobSseConnected, ended: jobSseEnded } = useJobEvents(liveDockJobId);
+
+watch(
+  () => jobEvents.value.length,
+  () => {
+    const last = jobEvents.value[jobEvents.value.length - 1];
+    if (!last) return;
+    if (last.kind === "summary" || last.kind === "cookie_consent" || last.kind === "stage_changed") {
+      void refreshJobs();
+    }
+  },
 );
 
-async function loadFolderEntries(dirId?: string): Promise<void> {
-  folderLoading.value = true;
-  folderLoadError.value = "";
-  folderActionError.value = "";
-  const { data, error, response } = await api.GET("/api/v1/files", {
-    params: dirId ? { query: { dir: dirId } } : undefined,
-  });
-  folderLoading.value = false;
-  if (!response.ok || !data) {
-    folderEntries.value = [];
-    folderLoadError.value = apiErrorMessage(
-      response.status,
-      error,
-      `Could not list folders (${response.status})`,
-    );
-    return;
+const jobLogLines = computed(() =>
+  jobEventsToLogLines(jobEvents.value, selectedJob.value?.warnings, selectedJob.value?.error),
+);
+
+const liveByteProgress = computed(() => {
+  let written = 0;
+  let total = 0;
+  for (const ev of jobEvents.value) {
+    if (typeof ev.written === "number" && ev.written > written) written = ev.written;
+    if (typeof ev.total === "number" && ev.total > total) total = ev.total;
   }
-  const body = data as unknown as { entries?: FileEntry[] };
-  folderEntries.value = (body.entries ?? []).filter((entry) => entry.isDir);
-}
+  return { written, total };
+});
 
-function openFolderPicker(): void {
-  folderStack.value = downloadFolder.value.stack.map((crumb) => ({ ...crumb }));
-  newFolderName.value = "";
-  folderLoadError.value = "";
-  folderActionError.value = "";
-  folderDialogOpen.value = true;
-  void loadFolderEntries(currentFolderId.value || undefined);
-}
-
-function enterFolder(entry: FileEntry): void {
-  folderStack.value = [...folderStack.value, { id: entry.id, name: entry.name }];
-  newFolderName.value = "";
-  void loadFolderEntries(entry.id);
-}
-
-function folderGoUp(): void {
-  if (folderStack.value.length === 0) return;
-  folderStack.value = folderStack.value.slice(0, -1);
-  newFolderName.value = "";
-  void loadFolderEntries(currentFolderId.value || undefined);
-}
-
-function folderGoTo(index: number): void {
-  folderStack.value = index < 0 ? [] : folderStack.value.slice(0, index + 1);
-  newFolderName.value = "";
-  void loadFolderEntries(currentFolderId.value || undefined);
-}
-
-async function createFolder(): Promise<void> {
-  const name = newFolderName.value.trim();
-  if (!name || creatingFolder.value) return;
-  creatingFolder.value = true;
-  folderActionError.value = "";
-  const body: { parent?: string; name: string } = { name };
-  if (currentFolderId.value) body.parent = currentFolderId.value;
-  const { data, error, response } = await api.POST("/api/v1/files/folders", { body });
-  creatingFolder.value = false;
-  if (!response.ok || !data) {
-    folderActionError.value = apiErrorMessage(
-      response.status,
-      error,
-      `Could not create folder (${response.status})`,
-    );
-    return;
+function bytesForJob(j: JobRecord): number {
+  const base = j.bytesWritten ?? 0;
+  if (selectedJob.value?.jobId === j.jobId && liveByteProgress.value.written > base) {
+    return liveByteProgress.value.written;
   }
-  const created = data as unknown as FileEntry;
-  folderStack.value = [...folderStack.value, { id: created.id, name: created.name }];
-  newFolderName.value = "";
-  void loadFolderEntries(created.id);
+  return base;
 }
 
-function chooseFolder(): void {
-  downloadFolder.value = {
-    id: currentFolderId.value,
-    stack: folderStack.value.map((crumb) => ({ ...crumb })),
-  };
-  folderDialogOpen.value = false;
+function progressPercent(j: JobRecord): number {
+  if (j.status === "completed") return 100;
+  const total = j.counts?.total ?? j.urls.length;
+  const done = (j.counts?.done ?? 0) + (j.counts?.skipped ?? 0);
+  if (selectedJob.value?.jobId === j.jobId && j.status === "running" && liveByteProgress.value.total > 0) {
+    const pct = Math.round((liveByteProgress.value.written / liveByteProgress.value.total) * 100);
+    return Math.min(100, Math.max(0, pct));
+  }
+  if (total > 0) return Math.min(100, Math.max(0, Math.round((done / total) * 100)));
+  return 0;
 }
 
-const captureModeOptions: { value: "job" | "archive"; label: string }[] = [
-  { value: "job", label: "Download job" },
-  { value: "archive", label: "Archive to vault" },
-];
+function stageIndex(stage?: string): number {
+  const idx = STAGES.indexOf((stage ?? "") as (typeof STAGES)[number]);
+  return idx < 0 ? -1 : idx;
+}
+
+function jobStatusText(j: JobRecord): string {
+  if (j.cookieConsent?.required) return "Consent needed";
+  return statusLabel(j.status);
+}
+
+function jobStatusColor(j: JobRecord): string {
+  if (j.cookieConsent?.required) return "var(--warn)";
+  return statusColorVar(j.status);
+}
+
+// URL & extractor detection
+const parsedUrls = computed(() =>
+  urlInput.value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean),
+);
+
+const isMagnet = computed(
+  () => parsedUrls.value.length === 1 && parsedUrls.value[0].toLowerCase().startsWith("magnet:"),
+);
+
+function hostMatches(host: string, domain: string): boolean {
+  return host === domain || host.endsWith("." + domain);
+}
+
+function classifyUrlForUi(raw: string): ExtractorId | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^x:#/i.test(trimmed) || trimmed.startsWith("#")) return "twitter";
+  let host = "";
+  try {
+    host = new URL(trimmed).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (hostMatches(host, "x.com") || hostMatches(host, "twitter.com")) return "twitter";
+  if (hostMatches(host, "reddit.com")) return "reddit";
+  if (hostMatches(host, "instagram.com")) return "instagram";
+  return null;
+}
+
+const detectedExtractorId = computed<ExtractorId | null>(() => {
+  if (parsedUrls.value.length === 0) return null;
+  const first = classifyUrlForUi(parsedUrls.value[0]);
+  if (!first) return null;
+  if (parsedUrls.value.every((u) => classifyUrlForUi(u) === first)) {
+    return first;
+  }
+  return null;
+});
+
+// When extractorMode is "general" (Auto), seamlessly surface the detected native
+// extractor's options and cookie status without forcing the user to click a tab.
+const effectiveExtractorId = computed<ExtractorId>(() => {
+  if (extractorMode.value !== "general") return extractorMode.value;
+  return detectedExtractorId.value ?? "general";
+});
 
 const selectedExtractor = computed(
-  () => extractors.value.find((e) => e.id === extractorId.value) ?? null,
+  () => extractors.value.find((e) => e.id === effectiveExtractorId.value) ?? extractors.value[0] ?? null,
 );
 
 const extractorSelectOptions = computed<{ value: ExtractorId; label: string }[]>(() =>
-  extractors.value.map((e) => ({ value: e.id, label: e.label })),
+  extractors.value.map((e) => {
+    if (e.id === "general") {
+      const detected = detectedExtractorId.value
+        ? extractors.value.find((item) => item.id === detectedExtractorId.value)
+        : null;
+      return {
+        value: e.id,
+        label: detected ? `Auto (${detected.label})` : "Auto (General)",
+      };
+    }
+    return { value: e.id, label: e.label };
+  }),
 );
 
 const extractorSelectValue = computed<ExtractorId>({
-  get: () => extractorId.value,
+  get: () => extractorMode.value,
   set: (id) => selectExtractor(id),
 });
+
+function selectExtractor(id: ExtractorId): void {
+  if (extractorMode.value === id) return;
+  extractorMode.value = id;
+  resolved.value = null;
+  resolveError.value = "";
+  submitError.value = "";
+}
 
 const activeOptionKeys = computed(
   () => new Set(selectedExtractor.value?.options.map((o) => o.key) ?? []),
@@ -298,34 +421,6 @@ function choicesFor(opt: ExtractorOption): ExtractorOptionChoice[] {
   });
 }
 
-function selectExtractor(id: ExtractorId): void {
-  if (extractorId.value === id) return;
-  extractorId.value = id;
-  resolved.value = null;
-  resolveError.value = "";
-  submitError.value = "";
-}
-
-function hostMatches(host: string, domain: string): boolean {
-  return host === domain || host.endsWith("." + domain);
-}
-
-function classifyUrlForUi(raw: string): ExtractorId | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (/^x:#/i.test(trimmed) || trimmed.startsWith("#")) return "twitter";
-  let host = "";
-  try {
-    host = new URL(trimmed).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-  if (hostMatches(host, "x.com") || hostMatches(host, "twitter.com")) return "twitter";
-  if (hostMatches(host, "reddit.com")) return "reddit";
-  if (hostMatches(host, "instagram.com")) return "instagram";
-  return null;
-}
-
 function cookieDomainMatches(cookieDomain: string, scope: string): boolean {
   const cookie = cookieDomain.toLowerCase().replace(/^\./, "");
   const target = scope.toLowerCase().replace(/^\./, "");
@@ -343,7 +438,11 @@ const cookieStatus = computed<StatusLine | null>(() => {
     if (matching.length > 0) {
       return { tone: "ok", text: `${ext.label} cookies available` };
     }
-    return { tone: "muted", text: ext.cookieHint || `${ext.label} cookies are optional` };
+    return {
+      tone: "muted",
+      text: ext.cookieHint || `${ext.label} cookies are optional`,
+      needsImport: true,
+    };
   }
   const present = new Set<string>();
   for (const entry of matching) {
@@ -353,21 +452,19 @@ const cookieStatus = computed<StatusLine | null>(() => {
   }
   const missing = ext.cookieNames.filter((name) => !present.has(name.toLowerCase()));
   if (missing.length === 0) {
-    return { tone: "ok", text: `Cookies ready (${ext.cookieNames.join(", ")})` };
+    return { tone: "ok", text: `${ext.label} cookies ready` };
   }
   if (ext.cookieRequirement === "required") {
     return {
       tone: "warn",
-      text: `Missing cookie${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}`,
-      action: "cookies",
-      actionLabel: "Add cookies",
+      text: `${ext.label} needs cookie${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}`,
+      needsImport: true,
     };
   }
   return {
     tone: "muted",
     text: ext.cookieHint || "Cookies optional",
-    action: "cookies",
-    actionLabel: "Cookies",
+    needsImport: true,
   };
 });
 
@@ -378,51 +475,171 @@ const missingTools = computed<string[]>(() => {
   return required.filter((name) => available.get(name) === false);
 });
 
-function statusToneColor(tone: StatusLine["tone"]): string {
-  if (tone === "ok") return "var(--ok)";
-  if (tone === "warn") return "var(--warn)";
-  return "var(--text-3)";
+const urlExtractorIssue = computed(() => {
+  if (extractorMode.value === "general" || parsedUrls.value.length === 0) return "";
+  const ext = extractors.value.find((e) => e.id === extractorMode.value);
+  if (!ext) return "";
+  for (const raw of parsedUrls.value) {
+    if (ext.id === "album") {
+      if (!/^https?:\/\//i.test(raw)) {
+        return "Album capture expects an http(s) album URL.";
+      }
+      continue;
+    }
+    if (classifyUrlForUi(raw) !== ext.id) {
+      return `URL doesn't match the forced ${ext.label} extractor.`;
+    }
+  }
+  return "";
+});
+
+// Destination folder helpers
+const downloadFolderLabel = computed(() => {
+  const root = downloadFolder.value.rootLabel || "Downloads";
+  const names = downloadFolder.value.stack.map((crumb) => crumb.name);
+  return names.length > 0 ? `${root} / ${names.join(" / ")}` : root;
+});
+
+const currentFolderId = computed(
+  () => folderStack.value[folderStack.value.length - 1]?.id ?? "",
+);
+
+function defaultRoot(): FileRoot {
+  return fileRoots.value.find((root) => root.default) ?? fileRoots.value[0] ?? {
+    id: "downloads",
+    label: "Downloads",
+    default: true,
+  };
 }
 
-// Resolve state
-const resolving = ref(false);
-const resolveError = ref("");
-const resolved = ref<ResolvedSource | null>(null);
-
-// Submit state
-const submitting = ref(false);
-const submitError = ref("");
-const submittedBanner = ref<{
-  kind: "job" | "archive";
-  id: string;
-  count: number;
-  label: string;
-} | null>(null);
-
-// Live SSE tracking for POST /api/v1/archive/url (synthetic lib-archiveurl-* tasks)
-const archiveTaskId = ref<string | null>(null);
-const { events: archiveEvents, ended: archiveEnded } = useJobEvents(archiveTaskId);
-
-const archiveStatus = computed(() => {
-  if (!archiveTaskId.value) return null;
-  const evs = archiveEvents.value;
-  const last = evs[evs.length - 1];
-  const stageEv = [...evs].reverse().find((e) => e.stage);
-  const summaryEv = [...evs].reverse().find((e) => e.kind === "summary");
-  return {
-    stage: stageEv?.stage ?? last?.stage ?? "",
-    done: archiveEnded.value,
-    state: summaryEv?.state ?? (archiveEnded.value ? "completed" : "running"),
-    error: summaryEv?.error?.message ?? "",
-  };
-});
-
-watch(archiveEnded, (done) => {
-  if (done) {
-    void refreshVaultSummary();
+function selectedFolderId(): string | undefined {
+  if (downloadFolder.value.id) return downloadFolder.value.id;
+  if (downloadFolder.value.rootId && downloadFolder.value.rootId !== defaultRoot().id) {
+    return downloadFolder.value.rootId;
   }
-});
+  return undefined;
+}
 
+async function loadFileRoots(): Promise<void> {
+  const { data, response } = await api.GET("/api/v1/files/roots");
+  if (!response.ok || !data) return;
+  const roots = (data as unknown as { roots?: FileRoot[] }).roots ?? [];
+  if (roots.length === 0) return;
+  fileRoots.value = roots;
+  if (!downloadFolder.value.rootId) {
+    const def = defaultRoot();
+    downloadFolder.value = {
+      rootId: def.id,
+      rootLabel: def.label,
+      id: "",
+      stack: [],
+    };
+  }
+}
+
+async function loadFolderEntries(rootId?: string, dirId?: string): Promise<void> {
+  folderLoading.value = true;
+  folderLoadError.value = "";
+  folderActionError.value = "";
+  const query: { root?: string; dir?: string } = {};
+  if (rootId) query.root = rootId;
+  if (dirId) query.dir = dirId;
+  const { data, error, response } = await api.GET("/api/v1/files", {
+    params: rootId || dirId ? { query } : undefined,
+  });
+  folderLoading.value = false;
+  if (!response.ok || !data) {
+    folderEntries.value = [];
+    folderLoadError.value = apiErrorMessage(
+      response.status,
+      error,
+      `Could not list folders (${response.status})`,
+    );
+    return;
+  }
+  const body = data as unknown as { entries?: FileEntry[] };
+  folderEntries.value = (body.entries ?? []).filter((entry) => entry.isDir);
+}
+
+async function openFolderPicker(): Promise<void> {
+  folderLoadError.value = "";
+  folderActionError.value = "";
+  if (fileRoots.value.length === 0) await loadFileRoots();
+  const roots = fileRoots.value.length > 0 ? fileRoots.value : [defaultRoot()];
+  const selectedRoot = roots.find((root) => root.id === downloadFolder.value.rootId) ?? defaultRoot();
+  folderRootId.value = selectedRoot.id;
+  folderRootLabel.value = selectedRoot.label;
+  folderStack.value =
+    downloadFolder.value.rootId === selectedRoot.id
+      ? downloadFolder.value.stack.map((crumb) => ({ ...crumb }))
+      : [];
+  newFolderName.value = "";
+  folderDialogOpen.value = true;
+  await loadFolderEntries(folderRootId.value || undefined, currentFolderId.value || undefined);
+}
+
+function selectRoot(root: FileRoot): void {
+  folderRootId.value = root.id;
+  folderRootLabel.value = root.label;
+  folderStack.value = [];
+  newFolderName.value = "";
+  void loadFolderEntries(root.id);
+}
+
+function enterFolder(entry: FileEntry): void {
+  folderStack.value = [...folderStack.value, { id: entry.id, name: entry.name }];
+  newFolderName.value = "";
+  void loadFolderEntries(folderRootId.value || undefined, entry.id);
+}
+
+function folderGoUp(): void {
+  if (folderStack.value.length === 0) return;
+  folderStack.value = folderStack.value.slice(0, -1);
+  newFolderName.value = "";
+  void loadFolderEntries(folderRootId.value || undefined, currentFolderId.value || undefined);
+}
+
+function folderGoTo(index: number): void {
+  folderStack.value = index < 0 ? [] : folderStack.value.slice(0, index + 1);
+  newFolderName.value = "";
+  void loadFolderEntries(folderRootId.value || undefined, currentFolderId.value || undefined);
+}
+
+async function createFolder(): Promise<void> {
+  const name = newFolderName.value.trim();
+  if (!name || creatingFolder.value) return;
+  creatingFolder.value = true;
+  folderActionError.value = "";
+  const body: { parent?: string; name: string } = { name };
+  const parent = currentFolderId.value || folderRootId.value;
+  if (parent) body.parent = parent;
+  const { data, error, response } = await api.POST("/api/v1/files/folders", { body });
+  creatingFolder.value = false;
+  if (!response.ok || !data) {
+    folderActionError.value = apiErrorMessage(
+      response.status,
+      error,
+      `Could not create folder (${response.status})`,
+    );
+    return;
+  }
+  const created = data as unknown as FileEntry;
+  folderStack.value = [...folderStack.value, { id: created.id, name: created.name }];
+  newFolderName.value = "";
+  void loadFolderEntries(folderRootId.value || undefined, created.id);
+}
+
+function chooseFolder(): void {
+  downloadFolder.value = {
+    rootId: folderRootId.value || defaultRoot().id,
+    rootLabel: folderRootLabel.value || defaultRoot().label,
+    id: currentFolderId.value,
+    stack: folderStack.value.map((crumb) => ({ ...crumb })),
+  };
+  folderDialogOpen.value = false;
+}
+
+// Loading metadata
 async function loadExtractors(): Promise<void> {
   extractorsError.value = "";
   const { data, error, response } = await api.GET("/api/v1/extractors");
@@ -436,16 +653,16 @@ async function loadExtractors(): Promise<void> {
   }
   const list = (data as unknown as { extractors?: ExtractorInfo[] }).extractors ?? [];
   extractors.value = list;
-  if (!list.some((ext) => ext.id === extractorId.value) && list.length > 0) {
-    extractorId.value = list[0].id;
+  if (!list.some((ext) => ext.id === extractorMode.value) && list.length > 0) {
+    extractorMode.value = list[0].id;
   }
 }
 
-async function loadInspectorDefaults(): Promise<void> {
+async function refreshDefaultsAndCookies(): Promise<void> {
   const [settingsRes, cookiesRes] = await Promise.all([
     api.GET("/api/v1/settings"),
     api.GET("/api/v1/cookies"),
-    loadExtractors(),
+    loadFileRoots(),
   ]);
   if (settingsRes.response.ok && settingsRes.data) {
     serverDefaults.value = settingsRes.data as unknown as ServerDefaults;
@@ -455,58 +672,32 @@ async function loadInspectorDefaults(): Promise<void> {
   }
 }
 
-onMounted(() => {
+function consumePrefill(): void {
   if (prefillCaptureUrl.value) {
     urlInput.value = prefillCaptureUrl.value;
+    batchMode.value = prefillCaptureUrl.value.includes("\n");
     prefillCaptureUrl.value = null;
   }
+}
+
+onMounted(() => {
+  consumePrefill();
   void refreshJobs();
-  void loadInspectorDefaults();
+  void loadExtractors();
+  void refreshDefaultsAndCookies();
+});
+
+onActivated(() => {
+  consumePrefill();
+  void refreshJobs();
+  void refreshDefaultsAndCookies();
 });
 
 watch(prefillCaptureUrl, (next) => {
-  if (next) {
-    urlInput.value = next;
-    batchMode.value = next.includes("\n");
-    prefillCaptureUrl.value = null;
-  }
+  if (next) consumePrefill();
 });
 
-const parsedUrls = computed(() =>
-  urlInput.value
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean),
-);
-
-const isMagnet = computed(
-  () => parsedUrls.value.length === 1 && parsedUrls.value[0].toLowerCase().startsWith("magnet:"),
-);
-
-const urlExtractorIssue = computed(() => {
-  const ext = selectedExtractor.value;
-  if (!ext || ext.id === "general" || parsedUrls.value.length === 0) return "";
-  for (const raw of parsedUrls.value) {
-    if (ext.id === "album") {
-      if (!/^https?:\/\//i.test(raw)) {
-        return "Album capture expects an http(s) album URL.";
-      }
-      continue;
-    }
-    if (classifyUrlForUi(raw) !== ext.id) {
-      return `This URL doesn't match the ${ext.label} extractor. ${ext.urlHelp ?? ""}`.trim();
-    }
-  }
-  return "";
-});
-
-const detectedExtractor = computed<ExtractorInfo | null>(() => {
-  if (extractorId.value !== "general" || parsedUrls.value.length !== 1) return null;
-  const kind = classifyUrlForUi(parsedUrls.value[0]);
-  if (!kind) return null;
-  return extractors.value.find((ext) => ext.id === kind) ?? null;
-});
-
+// Resolve & submit logic
 const canResolve = computed(
   () =>
     parsedUrls.value.length === 1 &&
@@ -516,17 +707,6 @@ const canResolve = computed(
     !resolving.value &&
     !submitting.value,
 );
-
-const canSubmit = computed(() => {
-  if (submitting.value || isMagnet.value || !selectedExtractor.value || urlExtractorIssue.value) return false;
-  if (resolved.value && resolved.value.items.length > 0) {
-    return selectedResolvedItems.value.length > 0;
-  }
-  if (captureMode.value === "archive") {
-    return parsedUrls.value.length === 1;
-  }
-  return parsedUrls.value.length > 0;
-});
 
 const selectedResolvedItems = computed(() =>
   resolved.value ? resolved.value.items.filter((it) => it.selected) : [],
@@ -540,6 +720,19 @@ const allResolvedSelected = computed(() =>
   ),
 );
 
+const canSubmit = computed(() => {
+  if (submitting.value || isMagnet.value || !selectedExtractor.value || urlExtractorIssue.value) {
+    return false;
+  }
+  if (resolved.value && resolved.value.items.length > 0) {
+    return selectedResolvedItems.value.length > 0;
+  }
+  if (captureMode.value === "archive") {
+    return parsedUrls.value.length === 1;
+  }
+  return parsedUrls.value.length > 0;
+});
+
 const resolvedExtractorLabel = computed(() => {
   const raw = resolved.value?.extractor;
   if (!raw) return "";
@@ -549,31 +742,6 @@ const resolvedExtractorLabel = computed(() => {
   );
   return match?.label ?? raw;
 });
-
-const optionsSummary = computed<string[]>(() => {
-  const ext = selectedExtractor.value;
-  if (!ext) return [];
-  const parts: string[] = [];
-  for (const opt of ext.options) {
-    if (opt.key === "quality") {
-      const value = optionValue("quality");
-      if (value) {
-        const choice = choicesFor(opt).find((c) => c.value === value);
-        parts.push(`${opt.label}: ${choice?.label ?? value}`);
-      }
-    } else if (opt.type === "boolean") {
-      if (boolOption(opt.key)) parts.push(opt.label);
-    } else if (opt.type === "number") {
-      const limit = parsedLimit();
-      if (limit) parts.push(`${opt.label}: ${limit}`);
-    }
-  }
-  return parts;
-});
-
-const optionsSummaryText = computed(() =>
-  optionsSummary.value.length > 0 ? optionsSummary.value.join(", ") : "Server defaults",
-);
 
 function handlePaste(e: ClipboardEvent): void {
   const text = e.clipboardData?.getData("text") ?? "";
@@ -622,7 +790,7 @@ async function doResolve(): Promise<void> {
     limit?: number;
     extractor?: ExtractorId;
     includePosts?: boolean;
-  } = { url: targetUrl, extractor: extractorId.value };
+  } = { url: targetUrl, extractor: effectiveExtractorId.value };
   if (limit) body.limit = limit;
   if (activeOptionKeys.value.has("includePosts") && boolOption("includePosts")) {
     body.includePosts = true;
@@ -631,7 +799,7 @@ async function doResolve(): Promise<void> {
   resolving.value = false;
 
   if (!response.ok || !data) {
-    resolveError.value = apiErrorMessage(response.status, error, `Resolve failed (${response.status})`);
+    resolveError.value = apiErrorMessage(response.status, error, `Preview failed (${response.status})`);
     return;
   }
 
@@ -670,12 +838,7 @@ function buildSubmissionUrls(): string[] {
     const itemUrls = Array.from(
       new Set(selected.map((it) => it.url).filter((u): u is string => Boolean(u))),
     );
-    if (itemUrls.length > 0 && selected.length < resolved.value.items.length) {
-      return itemUrls;
-    }
-    if (itemUrls.length > 0) {
-      return itemUrls;
-    }
+    if (itemUrls.length > 0) return itemUrls;
     return [resolved.value.url];
   }
   return parsedUrls.value;
@@ -719,7 +882,7 @@ async function doSubmit(): Promise<void> {
       extractor?: ExtractorId;
       maxItems?: number;
       includePosts?: boolean;
-    } = { url: targetUrl, extractor: extractorId.value };
+    } = { url: targetUrl, extractor: effectiveExtractorId.value };
     applyExtractorOptions(body);
 
     const { data, error, response } = await api.POST("/api/v1/archive/url", { body });
@@ -750,10 +913,11 @@ async function doSubmit(): Promise<void> {
     extractor?: ExtractorId;
     includePosts?: boolean;
     folderId?: string;
-  } = { urls, extractor: extractorId.value };
+  } = { urls, extractor: effectiveExtractorId.value };
 
   if (sessionName.value.trim()) body.session = sessionName.value.trim();
-  if (downloadFolder.value.id) body.folderId = downloadFolder.value.id;
+  const folderId = selectedFolderId();
+  if (folderId) body.folderId = folderId;
   applyExtractorOptions(body);
 
   const { data, error, response } = await api.POST("/api/v1/jobs", { body });
@@ -772,18 +936,89 @@ async function doSubmit(): Promise<void> {
     count: urls.length,
     label: resolved.value?.title || urls[0],
   };
+  resolved.value = null;
+  if (id) {
+    selectedJobId.value = id;
+    dockTab.value = "output";
+  }
   await refreshJobs();
 }
 
-function handleTorrentDrop(e: DragEvent): void {
-  dragActive.value = false;
+// Job actions directly in Capture without switching views
+async function cancelJob(j: JobRecord): Promise<void> {
+  actingJobId.value = j.jobId;
+  jobActionError.value = "";
+  const { error, response } = await api.POST("/api/v1/jobs/{id}/cancel", {
+    params: { path: { id: j.jobId } },
+  });
+  actingJobId.value = null;
+  if (!response.ok) {
+    jobActionError.value = apiErrorMessage(response.status, error, `Cancel failed (${response.status})`);
+  }
+  await refreshJobs();
+}
+
+async function retrySessionFailed(j: JobRecord): Promise<void> {
+  if (!j.session) return;
+  actingJobId.value = j.jobId;
+  jobActionError.value = "";
+  const { data, error, response } = await api.POST("/api/v1/sessions/{name}/retry-failed", {
+    params: { path: { name: j.session } },
+  });
+  actingJobId.value = null;
+  if (!response.ok) {
+    jobActionError.value = apiErrorMessage(response.status, error, `Retry failed (${response.status})`);
+    return;
+  }
+  const refDto = data as unknown as { jobId?: string } | undefined;
+  await refreshJobs();
+  if (refDto?.jobId) selectedJobId.value = refDto.jobId;
+}
+
+function openCookieConsent(j: JobRecord): void {
+  cookieConsentJob.value = j;
+  cookieConsentFile.value = "";
+  jobActionError.value = "";
+}
+
+async function submitCookieConsent(): Promise<void> {
+  if (!cookieConsentJob.value) return;
+  confirmingCookie.value = true;
+  jobActionError.value = "";
+  const body = cookieConsentFile.value.trim() ? { cookiesFile: cookieConsentFile.value.trim() } : {};
+  const { error, response } = await api.POST("/api/v1/jobs/{id}/confirm-cookie", {
+    params: { path: { id: cookieConsentJob.value.jobId } },
+    body: body as never,
+  });
+  confirmingCookie.value = false;
+  if (!response.ok) {
+    jobActionError.value = apiErrorMessage(response.status, error, `Cookie consent failed (${response.status})`);
+    return;
+  }
+  cookieConsentJob.value = null;
+  await refreshJobs();
+}
+
+// Drag-and-drop .torrent overlay (only visible when actively dragging a file)
+function onDragEnter(e: DragEvent): void {
+  if (e.dataTransfer?.types?.includes("Files")) {
+    dragDepth.value++;
+  }
+}
+
+function onDragLeave(): void {
+  dragDepth.value = Math.max(0, dragDepth.value - 1);
+}
+
+function onDropFile(e: DragEvent): void {
+  dragDepth.value = 0;
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
   if (file.name.toLowerCase().endsWith(".torrent")) {
     openTorrentWithFile(file);
     return;
   }
-  resolveError.value = "Only .torrent files can be dropped here. Paste URLs in the field above.";
+  resolveError.value = "Drop a .torrent file to inspect it in Torrent, or paste media URLs above.";
 }
 
 function handleTorrentPick(e: Event): void {
@@ -793,41 +1028,75 @@ function handleTorrentPick(e: Event): void {
   if (file) openTorrentWithFile(file);
 }
 
+function handOffMagnet(): void {
+  if (!isMagnet.value) return;
+  const magnet = parsedUrls.value[0];
+  urlInput.value = "";
+  openTorrentWithMagnet(magnet);
+}
+
 function formatJobSource(urls: string[]): string {
   if (!urls.length) return "—";
   if (urls.length === 1) return urls[0];
   return `${urls[0]} (+${urls.length - 1})`;
 }
+
+function statusToneColor(tone: StatusLine["tone"]): string {
+  if (tone === "ok") return "var(--ok)";
+  if (tone === "warn") return "var(--warn)";
+  return "var(--text-3)";
+}
 </script>
 
 <template>
-  <div class="cap-root">
-    <!-- Top full-width intake strip -->
-    <div class="cap-intake">
-      <div class="cap-ext-bar">
-        <span class="cap-ext-bar-label">Extractor</span>
-        <div
-          class="cap-ext-tabs"
-          role="group"
-          aria-label="Capture extractor"
-        >
-          <button
-            v-for="ext in extractors"
-            :key="ext.id"
-            type="button"
-            :aria-pressed="extractorId === ext.id"
-            :class="['cap-ext-tab', { 'cap-ext-tab--active': extractorId === ext.id }]"
-            @click="selectExtractor(ext.id)"
-          >
-            {{ ext.label }}
-          </button>
-        </div>
-        <span
-          v-if="selectedExtractor"
-          class="cap-ext-bar-summary"
-        >{{ selectedExtractor.summary }}</span>
-      </div>
+  <div
+    class="cap-root"
+    @dragenter.prevent="onDragEnter"
+    @dragover.prevent
+    @dragleave="onDragLeave"
+    @drop.prevent="onDropFile"
+  >
+    <Teleport
+      v-if="isActive"
+      to="#pe-toolbar-controls"
+    >
+      <input
+        ref="torrentInputRef"
+        type="file"
+        accept=".torrent"
+        class="pe-sr-only"
+        aria-label="Choose .torrent file"
+        @change="handleTorrentPick"
+      >
+      <button
+        type="button"
+        class="pe-btn-ghost pe-btn-sm"
+        title="Inspect a local .torrent file"
+        @click="torrentInputRef?.click()"
+      >
+        <PeIcon
+          name="torrent"
+          :size="13"
+        />
+        <span>Open .torrent</span>
+      </button>
+    </Teleport>
 
+    <div
+      v-if="dragActive"
+      class="cap-drop-overlay"
+    >
+      <div class="cap-drop-overlay-inner">
+        <PeIcon
+          name="torrent"
+          :size="20"
+        />
+        <span>Drop .torrent file to inspect and queue in Torrent</span>
+      </div>
+    </div>
+
+    <!-- Unified Intake Composer -->
+    <div class="cap-composer">
       <div class="cap-intake-row">
         <textarea
           v-if="batchMode"
@@ -845,9 +1114,9 @@ function formatJobSource(urls: string[]): string {
           inputmode="url"
           autocomplete="off"
           aria-label="URL to capture"
-          :placeholder="selectedExtractor?.urlPlaceholder || 'https://... (paste multiple lines for batch)'"
+          :placeholder="selectedExtractor?.urlPlaceholder || 'Paste any URL, #hashtag, or magnet link...'"
           @paste="handlePaste"
-          @keydown.enter="canResolve ? doResolve() : undefined"
+          @keydown.enter="canSubmit ? doSubmit() : undefined"
         >
 
         <div class="cap-intake-actions">
@@ -855,26 +1124,27 @@ function formatJobSource(urls: string[]): string {
             v-if="isMagnet"
             type="button"
             class="pe-btn-primary"
-            @click="setView('torrent')"
+            @click="handOffMagnet"
           >
             <PeIcon
               name="torrent"
               :size="14"
             />
-            <span>Open in Torrent</span>
+            <span>Inspect in Torrent</span>
           </button>
           <template v-else>
             <button
               type="button"
               class="pe-btn-secondary"
               :disabled="!canResolve"
+              title="Resolve source and preview individual items before downloading"
               @click="doResolve"
             >
               <PeIcon
                 name="search"
                 :size="14"
               />
-              <span>{{ resolving ? "Resolving..." : "Resolve" }}</span>
+              <span>{{ resolving ? "Previewing..." : "Preview" }}</span>
             </button>
             <button
               type="button"
@@ -886,9 +1156,20 @@ function formatJobSource(urls: string[]): string {
                 :name="captureMode === 'archive' ? 'archive' : 'download'"
                 :size="14"
               />
-              <span>{{ submitting ? "Starting..." : captureMode === "archive" ? "Archive" : "Download" }}</span>
+              <span>
+                {{
+                  submitting
+                    ? "Starting..."
+                    : captureMode === "archive"
+                      ? "Archive"
+                      : resolved && resolved.items.length > 0
+                        ? `Download (${selectedResolvedItems.length})`
+                        : "Download"
+                }}
+              </span>
             </button>
           </template>
+
           <div
             class="pe-seg-group cap-mode-seg"
             role="group"
@@ -920,29 +1201,189 @@ function formatJobSource(urls: string[]): string {
         </div>
       </div>
 
-      <div
-        v-if="captureMode === 'job'"
-        class="cap-dest-line"
-      >
-        <PeIcon
-          name="folder"
-          :size="12"
-        />
-        <span class="cap-dest-label">Download folder</span>
-        <span class="cap-dest-value pe-mono pe-truncate">{{ downloadFolderLabel }}</span>
+      <!-- Inline Options Bar (always visible, never split into a hidden sidebar) -->
+      <div class="cap-options-row">
+        <div
+          class="pe-seg-group"
+          role="group"
+          aria-label="Capture operation"
+        >
+          <button
+            type="button"
+            :class="['pe-seg-btn', { 'pe-seg-btn--active': captureMode === 'job' }]"
+            @click="captureMode = 'job'"
+          >
+            <PeIcon
+              name="folder"
+              :size="12"
+            />
+            <span>Files</span>
+          </button>
+          <button
+            type="button"
+            :class="['pe-seg-btn', { 'pe-seg-btn--active': captureMode === 'archive' }]"
+            @click="captureMode = 'archive'"
+          >
+            <PeIcon
+              name="archive"
+              :size="12"
+            />
+            <span>Vault</span>
+          </button>
+        </div>
+
         <button
+          v-if="captureMode === 'job'"
           type="button"
-          class="pe-btn-ghost pe-btn-xs"
+          class="pe-btn-secondary pe-btn-sm cap-folder-btn"
           aria-label="Choose folder"
+          :title="downloadFolderLabel"
           @click="openFolderPicker"
         >
-          <span>Change</span>
+          <PeIcon
+            name="folder"
+            :size="13"
+          />
+          <span class="pe-mono pe-truncate">{{ downloadFolderLabel }}</span>
+        </button>
+
+        <div
+          v-if="extractors.length > 0"
+          class="cap-opt-inline cap-opt-extractor"
+        >
+          <span class="cap-opt-label">Extractor</span>
+          <div class="cap-opt-select-ext">
+            <PeSelect
+              v-model="extractorSelectValue"
+              :options="extractorSelectOptions"
+              size="sm"
+              aria-label="Extractor"
+            />
+          </div>
+        </div>
+
+        <template
+          v-for="opt in selectedExtractor?.options ?? []"
+          :key="opt.key"
+        >
+          <div
+            v-if="opt.type === 'select'"
+            class="cap-opt-inline"
+          >
+            <span class="cap-opt-label">{{ opt.label }}</span>
+            <div class="cap-opt-select">
+              <PeSelect
+                :id="`cap-opt-${opt.key}`"
+                :model-value="optionValue(opt.key)"
+                :options="choicesFor(opt)"
+                size="sm"
+                :aria-label="opt.label"
+                @update:model-value="setOption(opt.key, $event)"
+              />
+            </div>
+          </div>
+
+          <label
+            v-else-if="opt.type === 'boolean'"
+            class="pe-check-row cap-opt-check"
+            :title="opt.help || opt.label"
+          >
+            <input
+              type="checkbox"
+              class="pe-checkbox"
+              :checked="boolOption(opt.key)"
+              @change="onOptionCheck(opt.key, $event)"
+            >
+            <span>{{ opt.label }}</span>
+          </label>
+
+          <div
+            v-else
+            class="cap-opt-inline"
+          >
+            <label
+              class="cap-opt-label"
+              :for="`cap-opt-${opt.key}`"
+            >{{ opt.label }}</label>
+            <input
+              :id="`cap-opt-${opt.key}`"
+              class="pe-input pe-input-sm cap-opt-num"
+              :class="{ 'pe-tabular': opt.type === 'number' }"
+              :type="opt.type === 'number' ? 'number' : 'text'"
+              :min="opt.min"
+              :max="opt.max"
+              :placeholder="opt.placeholder || 'default'"
+              :value="optionValue(opt.key)"
+              @input="onOptionInput(opt.key, $event)"
+            >
+          </div>
+        </template>
+
+        <button
+          type="button"
+          :class="['pe-btn-ghost pe-btn-sm cap-more-btn', { 'cap-more-btn--open': advancedOpen }]"
+          :aria-expanded="advancedOpen"
+          @click="advancedOpen = !advancedOpen"
+        >
+          <PeIcon
+            name="sliders"
+            :size="12"
+          />
+          <span>More</span>
+          <PeIcon
+            :name="advancedOpen ? 'chevron-up' : 'chevron-down'"
+            :size="11"
+          />
         </button>
       </div>
 
+      <!-- Collapsible Advanced & Server Defaults Row -->
+      <div
+        v-if="advancedOpen"
+        class="cap-adv-row"
+      >
+        <div
+          v-if="captureMode === 'job'"
+          class="cap-opt-inline"
+        >
+          <label
+            class="cap-opt-label"
+            for="cap-session"
+          >Session</label>
+          <input
+            id="cap-session"
+            v-model="sessionName"
+            class="pe-input pe-input-sm pe-mono cap-session-input"
+            type="text"
+            autocomplete="off"
+            placeholder="auto"
+          >
+        </div>
+
+        <div class="cap-defaults-meta pe-tabular">
+          <span>Layout: <strong>{{ serverDefaults?.outputLayout || "default" }}</strong></span>
+          <span>Subtitles: <strong>{{ serverDefaults?.writeSubs ? (serverDefaults.subLangs || "On") : "Off" }}</strong></span>
+          <span>Concurrency: <strong>{{ serverDefaults?.concurrency ?? "—" }}</strong></span>
+          <span>Cookies: <strong>{{ cookieSummary ? `${cookieSummary.total} entries` : "—" }}</strong></span>
+        </div>
+
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs cap-adv-link"
+          @click="setSettingsTab('general')"
+        >
+          <PeIcon
+            name="settings"
+            :size="12"
+          />
+          <span>Edit defaults</span>
+        </button>
+      </div>
+
+      <!-- Contextual Readiness & Error Strips -->
       <div
         v-if="extractorsError"
-        class="pe-banner pe-banner--warn cap-error"
+        class="pe-banner pe-banner--warn"
         role="alert"
       >
         <span class="cap-banner-msg">
@@ -964,84 +1405,83 @@ function formatJobSource(urls: string[]): string {
           <span>Retry</span>
         </button>
       </div>
+
       <div
-        v-else-if="urlExtractorIssue"
-        class="cap-inline-note cap-inline-note--warn"
+        v-if="urlExtractorIssue"
+        class="pe-banner pe-banner--warn"
         role="status"
-      >
-        <PeIcon
-          name="alert"
-          :size="12"
-        />
-        <span>{{ urlExtractorIssue }}</span>
-      </div>
-      <div
-        v-else-if="selectedExtractor"
-        class="cap-inline-note"
-      >
-        <PeIcon
-          name="info"
-          :size="12"
-        />
-        <template v-if="detectedExtractor">
-          <span>This URL matches the {{ detectedExtractor.label }} extractor.</span>
-          <button
-            type="button"
-            class="pe-btn-ghost pe-btn-xs"
-            @click="selectExtractor(detectedExtractor.id)"
-          >
-            <span>Use {{ detectedExtractor.label }}</span>
-          </button>
-        </template>
-        <span v-else>{{ selectedExtractor.urlHelp }}</span>
-      </div>
-
-      <div
-        v-if="!inspectorOpen && selectedExtractor"
-        class="cap-options-bar"
-      >
-        <span class="cap-options-key">Options</span>
-        <span class="cap-options-summary">{{ optionsSummaryText }}</span>
-        <button
-          type="button"
-          class="pe-btn-ghost pe-btn-xs"
-          @click="inspectorOpen = true"
-        >
-          <PeIcon
-            name="sliders"
-            :size="12"
-          />
-          <span>Edit</span>
-        </button>
-      </div>
-
-      <div
-        v-if="isMagnet"
-        class="pe-banner cap-notice"
       >
         <span class="cap-banner-msg">
           <PeIcon
-            name="torrent"
+            name="alert"
             :size="13"
           />
-          <span>Magnet URIs are inspected and queued in the Torrent view.</span>
+          <span>{{ urlExtractorIssue }}</span>
         </span>
         <button
           type="button"
           class="pe-btn-secondary pe-btn-xs"
-          @click="setView('torrent')"
+          @click="selectExtractor('general')"
         >
-          <PeIcon
-            name="external"
-            :size="12"
-          />
-          <span>Go to Torrent</span>
+          <span>Switch to Auto</span>
         </button>
       </div>
 
       <div
-        v-if="resolveError || submitError"
-        class="pe-banner pe-banner--err cap-error"
+        v-if="cookieStatus && !isMagnet"
+        class="cap-readiness-line"
+      >
+        <span
+          class="pe-status-inline"
+          :style="{ color: statusToneColor(cookieStatus.tone) }"
+        >
+          <span
+            class="pe-status-sq"
+            :style="{ background: statusToneColor(cookieStatus.tone) }"
+          />
+          <span>{{ cookieStatus.text }}</span>
+        </span>
+        <button
+          v-if="cookieStatus.needsImport"
+          type="button"
+          class="pe-btn-secondary pe-btn-xs"
+          @click="quickCookiesOpen = true"
+        >
+          <PeIcon
+            name="cookies"
+            :size="12"
+          />
+          <span>Import cookies</span>
+        </button>
+      </div>
+
+      <div
+        v-if="missingTools.length > 0"
+        class="pe-banner pe-banner--warn"
+      >
+        <span class="cap-banner-msg">
+          <PeIcon
+            name="alert"
+            :size="13"
+          />
+          <span>Missing required tool: {{ missingTools.join(", ") }}</span>
+        </span>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-xs"
+          @click="setSettingsTab('system')"
+        >
+          <PeIcon
+            name="system"
+            :size="12"
+          />
+          <span>Open System</span>
+        </button>
+      </div>
+
+      <div
+        v-if="resolveError || submitError || jobActionError"
+        class="pe-banner pe-banner--err"
         role="alert"
       >
         <span class="cap-banner-msg">
@@ -1049,12 +1489,12 @@ function formatJobSource(urls: string[]): string {
             name="alert"
             :size="13"
           />
-          <span>{{ resolveError || submitError }}</span>
+          <span>{{ resolveError || submitError || jobActionError }}</span>
         </span>
         <button
           type="button"
           class="pe-btn-ghost pe-btn-xs"
-          @click="resolveError = ''; submitError = ''"
+          @click="resolveError = ''; submitError = ''; jobActionError = ''"
         >
           <PeIcon
             name="close"
@@ -1066,7 +1506,7 @@ function formatJobSource(urls: string[]): string {
 
       <div
         v-if="submittedBanner"
-        class="pe-banner pe-banner--ok cap-submitted"
+        class="pe-banner pe-banner--ok"
         data-testid="capture-submitted"
         role="status"
       >
@@ -1098,39 +1538,40 @@ function formatJobSource(urls: string[]): string {
             </span>
             <span
               v-if="archiveStatus?.error"
-              class="cap-err-inline"
+              style="color: var(--err)"
             >{{ archiveStatus.error }}</span>
           </template>
         </div>
 
-        <button
-          v-if="submittedBanner.kind === 'job'"
-          type="button"
-          class="pe-btn-secondary pe-btn-xs"
-          @click="openJobInJobsView(submittedBanner.id)"
-        >
-          <PeIcon
-            name="external"
-            :size="12"
-          />
-          <span>Open Jobs</span>
-        </button>
-        <button
-          v-else
-          type="button"
-          class="pe-btn-secondary pe-btn-xs"
-          @click="setView('library')"
-        >
-          <PeIcon
-            name="external"
-            :size="12"
-          />
-          <span>Open Library</span>
-        </button>
+        <div class="cap-submitted-actions">
+          <button
+            v-if="submittedBanner.kind === 'archive'"
+            type="button"
+            class="pe-btn-secondary pe-btn-xs"
+            @click="setLibraryTab('vault')"
+          >
+            <PeIcon
+              name="library"
+              :size="12"
+            />
+            <span>View in Library</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-xs"
+            aria-label="Dismiss status"
+            @click="submittedBanner = null"
+          >
+            <PeIcon
+              name="close"
+              :size="12"
+            />
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Center Workspace: Resolved checklist OR dropzone + recent captures -->
+    <!-- Main Workspace: Preview Checklist OR Live Recent Jobs -->
     <div class="cap-body">
       <template v-if="resolved">
         <div class="cap-resolved-bar">
@@ -1170,7 +1611,7 @@ function formatJobSource(urls: string[]): string {
                 name="close"
                 :size="12"
               />
-              <span>Clear</span>
+              <span>Close preview</span>
             </button>
           </div>
         </div>
@@ -1193,12 +1634,12 @@ function formatJobSource(urls: string[]): string {
               <th style="width: 150px">
                 Author
               </th>
-              <th style="width: 130px">
+              <th style="width: 124px">
                 External ID
               </th>
               <th
                 class="pe-num-col"
-                style="width: 76px"
+                style="width: 72px"
               >
                 Media
               </th>
@@ -1246,70 +1687,51 @@ function formatJobSource(urls: string[]): string {
       </template>
 
       <template v-else>
-        <div
-          :class="['cap-dropzone', { 'cap-dropzone--active': dragActive }]"
-          @dragover.prevent="dragActive = true"
-          @dragleave="dragActive = false"
-          @drop.prevent="handleTorrentDrop"
-        >
-          <span class="cap-dropzone-text">
-            <PeIcon
-              name="upload"
-              :size="14"
-              class="cap-drop-icon"
-            />
-            <span>Drop a .torrent file to inspect in Torrent, or paste one or more URLs above to resolve and capture.</span>
-          </span>
-          <input
-            ref="torrentInputRef"
-            type="file"
-            accept=".torrent"
-            class="pe-sr-only"
-            aria-label="Choose .torrent file"
-            @change="handleTorrentPick"
-          >
-          <button
-            type="button"
-            class="pe-btn-secondary pe-btn-sm"
-            @click="torrentInputRef?.click()"
-          >
-            <PeIcon
-              name="folder"
-              :size="13"
-            />
-            <span>Choose .torrent</span>
-          </button>
-        </div>
-
         <div class="cap-section-bar">
           <span>Recent captures</span>
           <span class="pe-tabular cap-section-count">{{ jobs.length }}</span>
         </div>
 
-        <table class="pe-table">
+        <PeEmpty
+          v-if="jobs.length === 0"
+          icon="capture"
+          title="Ready to capture"
+          hint="Paste any video, profile, playlist, or album URL above to download or archive. Drop a .torrent file anywhere here to inspect it."
+        />
+
+        <table
+          v-else
+          class="pe-table"
+        >
           <thead>
             <tr>
-              <th style="width: 196px">
-                Job ID
-              </th>
               <th>Source</th>
-              <th style="width: 150px">
-                Session
+              <th style="width: 92px">
+                Stage
+              </th>
+              <th style="width: 148px">
+                Progress
               </th>
               <th
                 class="pe-num-col"
-                style="width: 80px"
+                style="width: 72px"
               >
                 Items
               </th>
-              <th style="width: 96px">
+              <th
+                class="pe-num-col"
+                style="width: 88px"
+              >
+                Written
+              </th>
+              <th style="width: 108px">
                 Status
               </th>
               <th
                 class="pe-num-col"
-                style="width: 156px"
+                style="width: 148px"
               >
-                Created
+                Actions
               </th>
             </tr>
           </thead>
@@ -1317,46 +1739,93 @@ function formatJobSource(urls: string[]): string {
             <tr
               v-for="j in jobs"
               :key="j.jobId"
-              class="cap-row"
+              :class="['cap-row', { 'pe-row-selected': selectedJob?.jobId === j.jobId }]"
+              data-testid="capture-job-row"
               tabindex="0"
-              @click="openJobInJobsView(j.jobId)"
-              @keydown.enter.self="openJobInJobsView(j.jobId)"
-              @keydown.space.prevent.self="openJobInJobsView(j.jobId)"
+              @click="selectedJobId = j.jobId"
+              @keydown.enter.self="selectedJobId = j.jobId"
+              @keydown.space.prevent.self="selectedJobId = j.jobId"
             >
-              <td class="pe-mono cap-cell-muted pe-truncate">
-                {{ j.jobId }}
-              </td>
               <td class="pe-truncate cap-cell-source">
                 {{ formatJobSource(j.urls) }}
               </td>
-              <td class="pe-mono cap-cell-muted pe-truncate">
-                {{ j.session || "—" }}
+              <td class="cap-cell-muted">
+                {{ statusLabel(j.stage) }}
               </td>
-              <td class="pe-num-col">
+              <td>
+                <div class="cap-prog-cell">
+                  <div class="pe-progress-track">
+                    <div
+                      class="pe-progress-fill"
+                      :style="{ width: `${progressPercent(j)}%`, background: jobStatusColor(j) }"
+                    />
+                  </div>
+                  <span class="pe-tabular cap-prog-pct">{{ progressPercent(j) }}%</span>
+                </div>
+              </td>
+              <td class="pe-num-col cap-cell-muted">
                 {{ j.counts?.done ?? 0 }}/{{ j.counts?.total ?? j.urls.length }}
+              </td>
+              <td class="pe-num-col cap-cell-muted">
+                {{ formatBytes(bytesForJob(j)) }}
               </td>
               <td>
                 <span
                   class="pe-status-inline"
-                  :style="{ color: statusColorVar(j.status) }"
+                  :style="{ color: jobStatusColor(j) }"
                 >
                   <span
                     class="pe-status-sq"
-                    :style="{ background: statusColorVar(j.status) }"
+                    :style="{ background: jobStatusColor(j) }"
                   />
-                  <span>{{ statusLabel(j.status) }}</span>
+                  <span>{{ jobStatusText(j) }}</span>
                 </span>
               </td>
-              <td class="pe-num-col cap-cell-muted">
-                {{ formatTimestamp(j.createdAt) }}
-              </td>
-            </tr>
-            <tr v-if="jobs.length === 0">
               <td
-                colspan="6"
-                class="cap-empty-cell"
+                class="pe-num-col"
+                @click.stop
+                @keydown.stop
               >
-                No capture jobs started in this server session yet.
+                <div class="cap-row-actions">
+                  <button
+                    v-if="j.cookieConsent?.required"
+                    type="button"
+                    class="pe-btn-secondary pe-btn-xs"
+                    @click="openCookieConsent(j)"
+                  >
+                    <PeIcon
+                      name="shield"
+                      :size="11"
+                    />
+                    <span>Cookies</span>
+                  </button>
+                  <button
+                    v-if="j.status === 'running' || j.status === 'queued'"
+                    type="button"
+                    class="pe-btn-destructive pe-btn-xs"
+                    :disabled="actingJobId === j.jobId"
+                    @click="cancelJob(j)"
+                  >
+                    <PeIcon
+                      name="ban"
+                      :size="11"
+                    />
+                    <span>Cancel</span>
+                  </button>
+                  <button
+                    v-if="(j.status === 'failed' || j.status === 'cancelled') && j.session"
+                    type="button"
+                    class="pe-btn-secondary pe-btn-xs"
+                    :disabled="actingJobId === j.jobId"
+                    @click="retrySessionFailed(j)"
+                  >
+                    <PeIcon
+                      name="retry"
+                      :size="11"
+                    />
+                    <span>Retry</span>
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -1364,239 +1833,244 @@ function formatJobSource(urls: string[]): string {
       </template>
     </div>
 
-    <!-- Contextual Right Inspector: Capture rules -->
-    <Teleport to="#pe-inspector-content">
-      <div class="pe-insp-body">
-        <div class="pe-insp-header">
-          <span class="pe-insp-header-title">
-            <PeIcon
-              name="sliders"
-              :size="14"
-            />
-            <span>Capture rules</span>
+    <!-- Resizable Live Output Dock directly inside Capture -->
+    <PeDock
+      v-if="selectedJob && !resolved"
+      storage-key="pe.dock.capture"
+      :default-height="230"
+      testid="capture-dock"
+    >
+      <template #tabs>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'output' }]"
+          @click="dockTab = 'output'"
+        >
+          <PeIcon
+            name="terminal"
+            :size="13"
+          />
+          <span>Output</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'artifacts' }]"
+          @click="dockTab = 'artifacts'"
+        >
+          <PeIcon
+            name="package"
+            :size="13"
+          />
+          <span>Artifacts</span>
+          <span
+            v-if="selectedJob.artifacts?.length"
+            class="pe-tab-count"
+          >{{ selectedJob.artifacts.length }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'manifest' }]"
+          @click="dockTab = 'manifest'"
+        >
+          <PeIcon
+            name="file-json"
+            :size="13"
+          />
+          <span>Details</span>
+        </button>
+      </template>
+
+      <template #actions>
+        <span
+          v-if="selectedJob.status === 'running' || selectedJob.status === 'queued'"
+          class="pe-status-inline cap-sse-state"
+          :style="{ color: jobSseConnected ? 'var(--ok)' : 'var(--warn)' }"
+        >
+          <span
+            class="pe-status-sq"
+            :style="{ background: jobSseConnected ? 'var(--ok)' : 'var(--warn)' }"
+          />
+          <span>{{ jobSseConnected ? "Live" : "Reconnecting" }}</span>
+        </span>
+        <span
+          v-else-if="jobSseEnded"
+          class="cap-sse-state"
+        >Stream closed</span>
+        <span class="pe-mono cap-dock-id">{{ selectedJob.jobId }}</span>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          title="Open this job in Activity"
+          @click="openJobInJobsView(selectedJob.jobId)"
+        >
+          <PeIcon
+            name="external"
+            :size="11"
+          />
+          <span>Activity</span>
+        </button>
+      </template>
+
+      <PeLogViewer
+        v-if="dockTab === 'output'"
+        :lines="jobLogLines"
+        :empty-text="selectedJob.status === 'running' || selectedJob.status === 'queued' ? 'Waiting for live events...' : 'No buffered stream events for this job.'"
+        copy-key="cap-job-log"
+      />
+
+      <div
+        v-else-if="dockTab === 'artifacts'"
+        class="cap-dock-pane"
+      >
+        <div
+          v-if="!selectedJob.artifacts?.length"
+          class="cap-dock-empty"
+        >
+          No artifacts recorded for this job yet.
+        </div>
+        <table
+          v-else
+          class="pe-table"
+        >
+          <thead>
+            <tr>
+              <th>Filename</th>
+              <th style="width: 84px">
+                Kind
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 96px"
+              >
+                Size
+              </th>
+              <th>SHA-256</th>
+              <th
+                class="pe-num-col"
+                style="width: 80px"
+              >
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="art in selectedJob.artifacts"
+              :key="art.sha256 + art.name"
+            >
+              <td class="pe-mono">
+                {{ art.name }}
+              </td>
+              <td class="cap-cell-muted">
+                {{ art.kind || "other" }}
+              </td>
+              <td class="pe-num-col">
+                {{ formatBytes(art.bytes) }}
+              </td>
+              <td
+                class="pe-mono cap-cell-muted pe-truncate"
+                style="max-width: 280px"
+                :title="art.sha256"
+              >
+                {{ art.sha256 || "—" }}
+              </td>
+              <td class="pe-num-col">
+                <button
+                  v-if="art.sha256"
+                  type="button"
+                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === `cap-art-${art.name}` }]"
+                  @click="copy(`cap-art-${art.name}`, art.sha256)"
+                >
+                  <PeIcon
+                    :name="copiedKey === `cap-art-${art.name}` ? 'check' : 'copy'"
+                    :size="11"
+                  />
+                  <span>{{ copiedKey === `cap-art-${art.name}` ? "Copied" : "Copy" }}</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div
+        v-else
+        class="cap-dock-pad"
+      >
+        <div class="pe-kv-grid cap-details-grid">
+          <span class="pe-kv-k">Job ID</span>
+          <span class="pe-kv-v pe-mono">{{ selectedJob.jobId }}</span>
+          <span class="pe-kv-k">Session</span>
+          <span class="pe-kv-v pe-mono">{{ selectedJob.session || "—" }}</span>
+          <span class="pe-kv-k">Pipeline</span>
+          <span class="pe-kv-v cap-stages-inline">
+            <span
+              v-for="(st, idx) in STAGES"
+              :key="st"
+              class="cap-stage-step"
+            >
+              <span
+                :style="{
+                  color:
+                    idx < stageIndex(selectedJob.stage)
+                      ? 'var(--ok)'
+                      : idx === stageIndex(selectedJob.stage)
+                        ? 'var(--accent)'
+                        : 'var(--text-3)',
+                  fontWeight: idx === stageIndex(selectedJob.stage) ? 600 : 400,
+                }"
+              >{{ statusLabel(st) }}</span>
+              <span
+                v-if="idx < STAGES.length - 1"
+                class="cap-stage-arrow"
+              >→</span>
+            </span>
+          </span>
+          <span class="pe-kv-k">Created</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selectedJob.createdAt) }}</span>
+          <span class="pe-kv-k">Source URLs</span>
+          <span class="pe-kv-v pe-mono">
+            <div
+              v-for="u in selectedJob.urls"
+              :key="u"
+            >{{ u }}</div>
           </span>
         </div>
-
-        <div class="pe-form-stack">
-          <div>
-            <label
-              class="pe-label"
-              for="cap-mode"
-            >Operation</label>
-            <PeSelect
-              id="cap-mode"
-              v-model="captureMode"
-              :options="captureModeOptions"
-              aria-label="Operation"
-            />
-          </div>
-
-          <div v-if="selectedExtractor">
-            <label
-              class="pe-label"
-              for="cap-extractor"
-            >Extractor</label>
-            <PeSelect
-              id="cap-extractor"
-              v-model="extractorSelectValue"
-              :options="extractorSelectOptions"
-              aria-label="Extractor"
-            />
-            <p class="cap-ext-desc">
-              {{ selectedExtractor.description }}
-            </p>
-            <div
-              v-if="cookieStatus"
-              :class="['cap-status-line', `cap-status-line--${cookieStatus.tone}`]"
-            >
-              <span
-                class="pe-status-sq"
-                :style="{ background: statusToneColor(cookieStatus.tone) }"
-              />
-              <span class="cap-status-text">{{ cookieStatus.text }}</span>
-              <button
-                v-if="cookieStatus.action === 'cookies'"
-                type="button"
-                class="pe-btn-ghost pe-btn-xs"
-                @click="setView('cookies')"
-              >
-                <PeIcon
-                  name="cookies"
-                  :size="12"
-                />
-                <span>{{ cookieStatus.actionLabel || "Cookies" }}</span>
-              </button>
-            </div>
-            <div
-              v-if="missingTools.length > 0"
-              class="cap-status-line cap-status-line--warn"
-            >
-              <span
-                class="pe-status-sq"
-                :style="{ background: 'var(--warn)' }"
-              />
-              <span class="cap-status-text">{{ missingTools.join(", ") }} not available.</span>
-              <button
-                type="button"
-                class="pe-btn-ghost pe-btn-xs"
-                @click="setView('system')"
-              >
-                <PeIcon
-                  name="system"
-                  :size="12"
-                />
-                <span>System</span>
-              </button>
-            </div>
-          </div>
-
-          <div
-            v-if="selectedExtractor && selectedExtractor.options.length > 0"
-            class="cap-opt-section"
-          >
-            <div class="pe-insp-section-title">
-              {{ selectedExtractor.label }} options
-            </div>
-            <div class="pe-form-stack">
-              <template
-                v-for="opt in selectedExtractor.options"
-                :key="opt.key"
-              >
-                <div v-if="opt.type === 'select'">
-                  <label
-                    class="pe-label"
-                    :for="`cap-opt-${opt.key}`"
-                  >{{ opt.label }}</label>
-                  <PeSelect
-                    :id="`cap-opt-${opt.key}`"
-                    :model-value="optionValue(opt.key)"
-                    :options="choicesFor(opt)"
-                    :aria-label="opt.label"
-                    @update:model-value="setOption(opt.key, $event)"
-                  />
-                  <div
-                    v-if="opt.help"
-                    class="cap-opt-help"
-                  >
-                    {{ opt.help }}
-                  </div>
-                </div>
-                <div v-else-if="opt.type === 'boolean'">
-                  <label class="pe-check-row">
-                    <input
-                      type="checkbox"
-                      class="pe-checkbox"
-                      :checked="boolOption(opt.key)"
-                      @change="onOptionCheck(opt.key, $event)"
-                    >
-                    <span>{{ opt.label }}</span>
-                  </label>
-                  <div
-                    v-if="opt.help"
-                    class="cap-opt-help cap-opt-help--indent"
-                  >
-                    {{ opt.help }}
-                  </div>
-                </div>
-                <div v-else>
-                  <label
-                    class="pe-label"
-                    :for="`cap-opt-${opt.key}`"
-                  >{{ opt.label }}</label>
-                  <input
-                    :id="`cap-opt-${opt.key}`"
-                    class="pe-input"
-                    :class="{ 'pe-tabular': opt.type === 'number' }"
-                    :type="opt.type === 'number' ? 'number' : 'text'"
-                    :min="opt.min"
-                    :max="opt.max"
-                    :placeholder="opt.placeholder || 'default'"
-                    :value="optionValue(opt.key)"
-                    @input="onOptionInput(opt.key, $event)"
-                  >
-                  <div
-                    v-if="opt.help"
-                    class="cap-opt-help"
-                  >
-                    {{ opt.help }}
-                  </div>
-                </div>
-              </template>
-            </div>
-          </div>
-
-          <div v-if="captureMode === 'job'">
-            <label
-              class="pe-label"
-              for="cap-session"
-            >Session name</label>
-            <input
-              id="cap-session"
-              v-model="sessionName"
-              class="pe-input pe-mono"
-              type="text"
-              autocomplete="off"
-              placeholder="auto"
-            >
-          </div>
-
-          <div class="pe-divider" />
-
-          <div class="pe-insp-section-title">
-            Active server defaults
-          </div>
-          <div class="pe-kv-grid">
-            <span class="pe-kv-k">Output layout</span>
-            <span class="pe-kv-v">{{ serverDefaults?.outputLayout || "default" }}</span>
-            <span class="pe-kv-k">Subtitles</span>
-            <span class="pe-kv-v">
-              {{ serverDefaults?.writeSubs ? (serverDefaults.subLangs || "Enabled") : "Off" }}
-            </span>
-            <span class="pe-kv-k">Concurrency</span>
-            <span class="pe-kv-v pe-tabular">{{ serverDefaults?.concurrency ?? "—" }}</span>
-            <span class="pe-kv-k">Cookie jar</span>
-            <span class="pe-kv-v pe-tabular">
-              {{ cookieSummary ? `${cookieSummary.total} entries (${cookieSummary.domains.length} domains)` : "—" }}
-            </span>
-            <span class="pe-kv-k">Integrity</span>
-            <span class="pe-kv-v">SHA-256 on completion</span>
-          </div>
-
-          <div class="cap-insp-links">
-            <button
-              type="button"
-              class="pe-btn-secondary pe-btn-sm"
-              @click="setView('settings')"
-            >
-              <PeIcon
-                name="settings"
-                :size="13"
-              />
-              <span>Settings</span>
-            </button>
-            <button
-              type="button"
-              class="pe-btn-secondary pe-btn-sm"
-              @click="setView('cookies')"
-            >
-              <PeIcon
-                name="cookies"
-                :size="13"
-              />
-              <span>Cookies</span>
-            </button>
-          </div>
-        </div>
       </div>
-    </Teleport>
+    </PeDock>
 
+    <!-- In-place Quick Cookie Import Modal -->
+    <PeQuickCookiesDialog
+      v-model:open="quickCookiesOpen"
+      :site-hint="selectedExtractor && selectedExtractor.id !== 'general' ? selectedExtractor.id : undefined"
+      :cookie-hint="selectedExtractor?.cookieHint"
+      @imported="refreshDefaultsAndCookies"
+    />
+
+    <!-- Folder Picker Dialog -->
     <PeDialog v-model:open="folderDialogOpen">
       <template #title>
         Choose download folder
       </template>
       <template #description>
-        Select where download jobs save files under the configured download root.
+        Select a configured download location and folder for download jobs.
       </template>
+      <div
+        v-if="fileRoots.length > 1"
+        class="cap-folder-roots"
+        role="group"
+        aria-label="Download locations"
+      >
+        <button
+          v-for="root in fileRoots"
+          :key="root.id"
+          type="button"
+          :class="['cap-folder-root', { 'cap-folder-root--active': root.id === folderRootId }]"
+          @click="selectRoot(root)"
+        >
+          {{ root.label }}
+        </button>
+      </div>
       <div class="cap-folder-nav">
         <div class="cap-folder-crumbs">
           <button
@@ -1604,7 +2078,7 @@ function formatJobSource(urls: string[]): string {
             class="cap-folder-crumb"
             @click="folderGoTo(-1)"
           >
-            Download root
+            {{ folderRootLabel || "Downloads" }}
           </button>
           <template
             v-for="(crumb, idx) in folderStack"
@@ -1647,7 +2121,7 @@ function formatJobSource(urls: string[]): string {
           v-else-if="folderLoadError"
           state="error"
           :message="folderLoadError"
-          @retry="loadFolderEntries(currentFolderId || undefined)"
+          @retry="loadFolderEntries(folderRootId || undefined, currentFolderId || undefined)"
         />
         <div
           v-else-if="folderEntries.length === 0"
@@ -1727,88 +2201,102 @@ function formatJobSource(urls: string[]): string {
         </button>
       </template>
     </PeDialog>
+
+    <!-- Cookie Consent Dialog -->
+    <PeDialog
+      :open="cookieConsentJob !== null"
+      @update:open="cookieConsentJob = null"
+    >
+      <template #title>
+        Cookie consent required
+      </template>
+      <template #description>
+        Authorize cookies for authenticated extraction.
+      </template>
+      <p class="cap-dialog-text">
+        This job paused because
+        <strong class="pe-mono">{{ cookieConsentJob?.cookieConsent?.domains?.join(", ") || "the source" }}</strong>
+        requires authentication cookies. Leave blank to use the server's configured cookie jar.
+      </p>
+      <div>
+        <label
+          class="pe-label"
+          for="cap-cookie-file"
+        >Cookies file override (optional)</label>
+        <input
+          id="cap-cookie-file"
+          v-model="cookieConsentFile"
+          class="pe-input pe-mono"
+          type="text"
+          autocomplete="off"
+          placeholder="Use server default cookie jar"
+        >
+      </div>
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="cookieConsentJob = null"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="pe-btn-primary pe-btn-sm"
+          :disabled="confirmingCookie"
+          @click="submitCookieConsent"
+        >
+          <PeIcon
+            name="shield"
+            :size="13"
+          />
+          <span>{{ confirmingCookie ? "Granting..." : "Grant consent" }}</span>
+        </button>
+      </template>
+    </PeDialog>
   </div>
 </template>
 
 <style scoped>
 .cap-root {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
 }
 
-.cap-intake {
-  padding: 10px 16px 12px;
+.cap-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--overlay-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cap-drop-overlay-inner {
+  padding: 20px 28px;
+  background: var(--bg-elevated);
+  border: 2px dashed var(--accent);
+  border-radius: 6px;
+  color: var(--text-1);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cap-composer {
+  padding: 12px 16px;
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  flex-shrink: 0;
-}
-
-.cap-ext-bar {
-  display: flex;
-  align-items: center;
   gap: 10px;
-  min-width: 0;
-}
-
-.cap-ext-bar-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-3);
   flex-shrink: 0;
-}
-
-.cap-ext-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--hairline);
-  scrollbar-width: none;
-}
-
-.cap-ext-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.cap-ext-tab {
-  height: 28px;
-  padding: 0 9px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 100ms ease, border-color 100ms ease;
-}
-
-.cap-ext-tab:hover {
-  color: var(--text-1);
-}
-
-.cap-ext-tab--active {
-  color: var(--text-1);
-  border-bottom-color: var(--accent);
-}
-
-.cap-ext-bar-summary {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
 }
 
 .cap-intake-row {
@@ -1819,14 +2307,14 @@ function formatJobSource(urls: string[]): string {
 }
 
 .cap-url-input {
-  flex: 1 1 240px;
+  flex: 1 1 260px;
   min-width: 200px;
   height: 32px;
 }
 
 .cap-textarea {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 260px;
+  min-width: 200px;
 }
 
 .cap-intake-actions {
@@ -1834,6 +2322,7 @@ function formatJobSource(urls: string[]): string {
   gap: 8px;
   align-items: center;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .cap-mode-seg {
@@ -1844,30 +2333,305 @@ function formatJobSource(urls: string[]): string {
   height: 26px;
 }
 
-.cap-dest-line {
+.cap-options-row {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cap-folder-btn {
+  max-width: 240px;
+}
+
+.cap-opt-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cap-opt-label {
+  font-size: 12px;
+  color: var(--text-3);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cap-opt-select-ext {
+  width: 158px;
+}
+
+.cap-opt-select {
+  width: 132px;
+}
+
+.cap-opt-num {
+  width: 78px;
+}
+
+.cap-opt-check {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.cap-more-btn {
+  margin-left: auto;
+}
+
+.cap-more-btn--open {
+  background: var(--bg-selected);
+  color: var(--text-1);
+}
+
+.cap-adv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.cap-session-input {
+  width: 156px;
+}
+
+.cap-defaults-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cap-defaults-meta strong {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.cap-adv-link {
+  margin-left: auto;
+}
+
+.cap-readiness-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.cap-banner-msg {
+  display: inline-flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
+}
+
+.cap-submitted-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cap-submitted-label {
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+
+.cap-submitted-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cap-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cap-resolved-bar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-elevated);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.cap-resolved-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.cap-resolved-title {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.cap-resolved-sub {
   font-size: 12px;
   color: var(--text-2);
 }
 
-.cap-dest-line > .pe-icon {
-  color: var(--text-3);
+.cap-resolved-actions {
+  display: flex;
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.cap-dest-label {
-  color: var(--text-3);
+.cap-section-bar {
+  padding: 7px 16px;
+  font-size: 12px;
   font-weight: 500;
-  flex-shrink: 0;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-elevated);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-.cap-dest-value {
-  flex: 1;
-  min-width: 0;
+.cap-section-count {
+  color: var(--text-3);
+}
+
+.cap-row {
+  cursor: pointer;
+}
+
+.cap-row--unselected {
+  opacity: 0.48;
+}
+
+.cap-cell-title {
+  font-weight: 500;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cap-cell-source {
+  font-weight: 500;
+  max-width: 340px;
+}
+
+.cap-cell-muted {
   color: var(--text-2);
+  max-width: 180px;
+}
+
+.cap-cell-url {
+  color: var(--text-3);
+  max-width: 260px;
+}
+
+.cap-prog-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cap-prog-pct {
+  font-size: 12px;
+  width: 34px;
+  text-align: right;
+  color: var(--text-2);
+}
+
+.cap-row-actions {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.cap-sse-state,
+.cap-dock-id {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cap-dock-pane {
+  height: 100%;
+}
+
+.cap-dock-empty {
+  padding: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cap-dock-pad {
+  padding: 12px 14px;
+}
+
+.cap-details-grid {
+  max-width: 720px;
+}
+
+.cap-stages-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cap-stage-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cap-stage-arrow {
+  color: var(--text-3);
+}
+
+.cap-folder-roots {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--hairline);
+  scrollbar-width: none;
+}
+
+.cap-folder-roots::-webkit-scrollbar {
+  display: none;
+}
+
+.cap-folder-root {
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cap-folder-root:hover {
+  color: var(--text-1);
+}
+
+.cap-folder-root--active {
+  color: var(--text-1);
+  border-bottom-color: var(--accent);
 }
 
 .cap-folder-nav {
@@ -1981,284 +2745,28 @@ function formatJobSource(urls: string[]): string {
   color: var(--err);
 }
 
-.cap-inline-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--text-3);
-  min-height: 20px;
-}
-
-.cap-inline-note .pe-icon {
-  color: var(--text-3);
-}
-
-.cap-inline-note--warn {
-  color: var(--warn);
-}
-
-.cap-inline-note--warn .pe-icon {
-  color: var(--warn);
-}
-
-.cap-options-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 1px;
-  font-size: 12px;
+.cap-dialog-text {
+  margin: 0;
+  font-size: 13px;
   color: var(--text-2);
-  min-width: 0;
-}
-
-.cap-options-key {
-  color: var(--text-3);
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.cap-options-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cap-banner-msg {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.cap-notice {
-  color: var(--text-2);
-}
-
-.cap-error {
-  color: var(--err);
-}
-
-.cap-submitted {
-  color: var(--text-1);
-}
-
-.cap-submitted-text {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.cap-submitted-label {
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 320px;
-}
-
-.cap-err-inline {
-  color: var(--err);
-}
-
-.cap-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.cap-resolved-bar {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--bg-elevated);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.cap-resolved-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.cap-resolved-title {
-  font-weight: 600;
-  color: var(--text-1);
-}
-
-.cap-resolved-sub {
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.cap-resolved-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.cap-dropzone {
-  margin: 14px 16px;
-  padding: 11px 14px;
-  border: 1px dashed var(--btn-border);
-  border-radius: 4px;
-  background: var(--bg-chrome);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  color: var(--text-2);
-  font-size: 12.5px;
-  transition: border-color 110ms ease, background-color 110ms ease;
-}
-
-.cap-dropzone-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.cap-drop-icon {
-  color: var(--text-3);
-}
-
-.cap-dropzone--active {
-  border-color: var(--accent);
-  background: var(--bg-elevated);
-  color: var(--text-1);
-}
-
-.cap-section-bar {
-  padding: 8px 16px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-  border-top: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-  background: var(--bg-elevated);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.cap-section-count {
-  color: var(--text-3);
-}
-
-.cap-row {
-  cursor: pointer;
-}
-
-.cap-row--unselected {
-  opacity: 0.48;
-}
-
-.cap-cell-title {
-  font-weight: 500;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cap-cell-source {
-  max-width: 340px;
-}
-
-.cap-cell-muted {
-  color: var(--text-2);
-  max-width: 180px;
-}
-
-.cap-cell-url {
-  color: var(--text-3);
-  max-width: 260px;
-}
-
-.cap-empty-cell {
-  color: var(--text-3);
-  padding: 18px 12px;
-}
-
-.cap-ext-desc {
-  margin: 7px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-2);
-}
-
-.cap-status-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.cap-status-line--warn {
-  color: var(--warn);
-}
-
-.cap-status-line--ok {
-  color: var(--text-2);
-}
-
-.cap-status-line--muted {
-  color: var(--text-3);
-}
-
-.cap-status-text {
-  min-width: 0;
-  flex: 1;
-  line-height: 1.4;
-}
-
-.cap-opt-section {
-  min-width: 0;
-}
-
-.cap-opt-help {
-  margin-top: 5px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--text-3);
-}
-
-.cap-opt-help--indent {
-  padding-left: 23px;
-}
-
-.cap-insp-links {
-  display: flex;
-  gap: 8px;
-  padding-top: 6px;
 }
 
 @media (max-width: 720px) {
-  .cap-ext-bar-summary {
-    display: none;
-  }
-
   .cap-intake-row {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .cap-dropzone {
-    flex-direction: column;
-    align-items: flex-start;
+  .cap-url-input,
+  .cap-textarea {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cap-more-btn,
+  .cap-adv-link {
+    margin-left: 0;
   }
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, ref } from "vue";
 import { api } from "../api/client";
 import PeDialog from "../components/PeDialog.vue";
 import PeEmpty from "../components/PeEmpty.vue";
@@ -8,7 +8,7 @@ import PeState from "../components/PeState.vue";
 import { useViewInspector } from "../composables/useAppState";
 import { apiErrorMessage, formatTimestamp } from "../composables/useFormat";
 
-useViewInspector();
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 interface CookieDomain {
   domain: string;
@@ -38,9 +38,12 @@ const actionError = ref("");
 
 const selectedJarName = ref<string | null>(null);
 const drawerOpen = ref(false);
-const drawerTab = ref<"single" | "file" | "paste">("single");
+const drawerTab = ref<"file" | "paste" | "single">("file");
 const clearDialogOpen = ref(false);
 const clearing = ref(false);
+const jarPendingDelete = ref<string | null>(null);
+const deletingJar = ref(false);
+const dragOverFile = ref(false);
 
 // Single cookie form
 const formDomain = ref("");
@@ -74,9 +77,16 @@ const selectedJar = computed<CookieJarFile | null>(() => {
   return jars.value[0] ?? null;
 });
 
-const defaultJarName = computed(() => jars.value[0]?.name ?? "cookies.txt");
+const showInspectorPortal = computed(() => Boolean(props.active && selectedJar.value));
+useViewInspector(showInspectorPortal);
 
+const defaultJarName = computed(() => jars.value[0]?.name ?? "cookies.txt");
 const selectedFileName = computed(() => selectedFile.value?.name ?? "");
+
+function openDrawer(tab: "file" | "paste" | "single"): void {
+  drawerTab.value = tab;
+  drawerOpen.value = true;
+}
 
 function isExpired(iso?: string): boolean {
   if (!iso) return false;
@@ -134,6 +144,10 @@ onMounted(() => {
   void load();
 });
 
+onActivated(() => {
+  void load();
+});
+
 async function addSingleCookie(): Promise<void> {
   const domain = formDomain.value.trim();
   const name = formName.value.trim();
@@ -173,6 +187,14 @@ function onFileSelected(event: Event): void {
   const file = input.files?.[0] ?? null;
   selectedFile.value = file;
   if (file) fileJarName.value = file.name;
+}
+
+function onDropCookieFile(event: DragEvent): void {
+  dragOverFile.value = false;
+  const file = event.dataTransfer?.files?.[0] ?? null;
+  if (!file) return;
+  selectedFile.value = file;
+  if (!fileJarName.value.trim()) fileJarName.value = file.name;
 }
 
 function expectedJarName(providedName: string, site: string, fallback: string): string {
@@ -255,11 +277,16 @@ async function importPastedText(): Promise<void> {
   drawerOpen.value = false;
 }
 
-async function removeJar(name: string): Promise<void> {
+async function confirmRemoveJar(): Promise<void> {
+  const name = jarPendingDelete.value;
+  if (!name || deletingJar.value) return;
+  deletingJar.value = true;
   actionError.value = "";
   const { data, error, response } = await api.DELETE("/api/v1/cookies/jars/{name}", {
     params: { path: { name } },
   });
+  deletingJar.value = false;
+  jarPendingDelete.value = null;
   if (!response.ok || !data) {
     actionError.value = apiErrorMessage(response.status, error, `Remove failed (${response.status})`);
     return;
@@ -308,48 +335,54 @@ async function clearJar(): Promise<void> {
 
 <template>
   <div class="ck-root">
-    <Teleport to="#pe-toolbar-controls">
+    <!-- Workspace action bar -->
+    <div class="ck-subbar">
       <button
         type="button"
-        class="pe-btn-secondary pe-btn-sm"
-        @click="drawerOpen = !drawerOpen; drawerTab = 'single'"
+        class="pe-btn-primary pe-btn-sm"
+        @click="drawerOpen = !drawerOpen; if (drawerOpen) drawerTab = 'file'"
       >
         <PeIcon
-          :name="drawerOpen ? 'close' : 'plus'"
+          :name="drawerOpen ? 'close' : 'upload'"
           :size="13"
         />
-        <span>{{ drawerOpen ? "Close editor" : "Add / Import" }}</span>
+        <span>{{ drawerOpen ? "Close importer" : "Import / Add cookies" }}</span>
       </button>
-      <button
-        type="button"
-        class="pe-btn-destructive pe-btn-sm"
-        :disabled="!jar || jar.total === 0"
-        @click="clearDialogOpen = true"
-      >
-        <PeIcon
-          name="trash"
-          :size="13"
-        />
-        <span>Clear cookies</span>
-      </button>
-    </Teleport>
+      <span class="ck-summary pe-tabular">
+        {{ jar ? `${jar.total} entries across ${jars.length} jar${jars.length === 1 ? "" : "s"}` : "" }}
+      </span>
+      <div class="ck-subbar-right">
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="load"
+        >
+          <PeIcon
+            name="refresh"
+            :size="13"
+          />
+          <span>Refresh</span>
+        </button>
+        <button
+          type="button"
+          class="pe-btn-destructive pe-btn-sm"
+          :disabled="!jar || jar.total === 0"
+          @click="clearDialogOpen = true"
+        >
+          <PeIcon
+            name="trash"
+            :size="13"
+          />
+          <span>Clear all</span>
+        </button>
+      </div>
+    </div>
 
     <div
       v-if="drawerOpen"
       class="ck-drawer"
     >
       <div class="ck-drawer-tabs">
-        <button
-          type="button"
-          :class="['pe-tab', { 'pe-tab-active': drawerTab === 'single' }]"
-          @click="drawerTab = 'single'"
-        >
-          <PeIcon
-            name="plus"
-            :size="12"
-          />
-          <span>Add cookie</span>
-        </button>
         <button
           type="button"
           :class="['pe-tab', { 'pe-tab-active': drawerTab === 'file' }]"
@@ -372,10 +405,173 @@ async function clearJar(): Promise<void> {
           />
           <span>Paste export</span>
         </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': drawerTab === 'single' }]"
+          @click="drawerTab = 'single'"
+        >
+          <PeIcon
+            name="plus"
+            :size="12"
+          />
+          <span>Add single cookie</span>
+        </button>
+      </div>
+
+      <div
+        v-if="drawerTab === 'file'"
+        class="ck-import-box"
+      >
+        <div
+          :class="['ck-drop', { 'ck-drop--active': dragOverFile }]"
+          @dragover.prevent="dragOverFile = true"
+          @dragleave="dragOverFile = false"
+          @drop.prevent="onDropCookieFile"
+        >
+          <input
+            id="ck-file"
+            ref="fileInput"
+            class="ck-file-hidden"
+            type="file"
+            accept=".txt,.cookies,text/plain"
+            @change="onFileSelected"
+          >
+          <span class="pe-mono ck-muted ck-file-name">
+            {{ selectedFileName || "Drop a Netscape cookies.txt file here or browse..." }}
+          </span>
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            @click="chooseFile"
+          >
+            <PeIcon
+              name="file"
+              :size="13"
+            />
+            <span>{{ selectedFile ? "Change file" : "Choose cookie file" }}</span>
+          </button>
+        </div>
+        <div class="ck-import-fields">
+          <div>
+            <label
+              class="pe-label"
+              for="ck-file-jar"
+            >Save as jar filename</label>
+            <input
+              id="ck-file-jar"
+              v-model="fileJarName"
+              class="pe-input pe-mono"
+              type="text"
+              :placeholder="defaultJarName"
+            >
+          </div>
+          <div>
+            <label
+              class="pe-label"
+              for="ck-file-site"
+            >Site scope (optional)</label>
+            <input
+              id="ck-file-site"
+              v-model="fileSite"
+              class="pe-input pe-mono"
+              type="text"
+              list="ck-site-options"
+              placeholder="auto from filename, reddit, instagram, x.com"
+            >
+          </div>
+        </div>
+        <div class="ck-paste-actions">
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            :disabled="!selectedFile || importingFile"
+            @click="importCookieFile"
+          >
+            <PeIcon
+              name="upload"
+              :size="13"
+            />
+            <span>{{ importingFile ? "Importing..." : "Import file" }}</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-sm"
+            @click="drawerOpen = false"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-else-if="drawerTab === 'paste'"
+        class="ck-import-box"
+      >
+        <label
+          class="pe-label"
+          for="ck-paste"
+        >Paste Netscape cookies.txt (7 tab-separated columns)</label>
+        <textarea
+          id="ck-paste"
+          v-model="pasteText"
+          class="pe-input pe-mono"
+          rows="4"
+          placeholder="# Netscape HTTP Cookie File..."
+        />
+        <div class="ck-import-fields">
+          <div>
+            <label
+              class="pe-label"
+              for="ck-paste-jar"
+            >Save as jar filename</label>
+            <input
+              id="ck-paste-jar"
+              v-model="pasteJarName"
+              class="pe-input pe-mono"
+              type="text"
+              :placeholder="defaultJarName"
+            >
+          </div>
+          <div>
+            <label
+              class="pe-label"
+              for="ck-paste-site"
+            >Site scope (optional)</label>
+            <input
+              id="ck-paste-site"
+              v-model="pasteSite"
+              class="pe-input pe-mono"
+              type="text"
+              list="ck-site-options"
+              placeholder="auto from filename, reddit, instagram, x.com"
+            >
+          </div>
+        </div>
+        <div class="ck-paste-actions">
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            :disabled="!pasteText.trim() || importing"
+            @click="importPastedText"
+          >
+            <PeIcon
+              name="upload"
+              :size="13"
+            />
+            <span>{{ importing ? "Importing..." : "Import text" }}</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-sm"
+            @click="drawerOpen = false"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
 
       <form
-        v-if="drawerTab === 'single'"
+        v-else
         class="ck-form"
         @submit.prevent="addSingleCookie"
       >
@@ -472,166 +668,23 @@ async function clearJar(): Promise<void> {
         </div>
       </form>
 
-      <div
-        v-else-if="drawerTab === 'file'"
-        class="ck-import-box"
-      >
-        <div class="ck-import-row">
-          <input
-            id="ck-file"
-            ref="fileInput"
-            class="ck-file-hidden"
-            type="file"
-            accept=".txt,.cookies,text/plain"
-            @change="onFileSelected"
-          >
-          <button
-            type="button"
-            class="pe-btn-secondary pe-btn-sm"
-            @click="chooseFile"
-          >
-            <PeIcon
-              name="file"
-              :size="13"
-            />
-            <span>{{ selectedFile ? "Change file" : "Choose cookie file" }}</span>
-          </button>
-          <span class="pe-mono ck-muted ck-file-name">{{ selectedFileName || "No file selected" }}</span>
-        </div>
-        <div class="ck-import-fields">
-          <div>
-            <label
-              class="pe-label"
-              for="ck-file-jar"
-            >Save as jar filename</label>
-            <input
-              id="ck-file-jar"
-              v-model="fileJarName"
-              class="pe-input pe-mono"
-              type="text"
-              :placeholder="defaultJarName"
-            >
-          </div>
-          <div>
-            <label
-              class="pe-label"
-              for="ck-file-site"
-            >Site scope (optional)</label>
-            <input
-              id="ck-file-site"
-              v-model="fileSite"
-              class="pe-input pe-mono"
-              type="text"
-              list="ck-site-options"
-              placeholder="auto from filename, reddit, instagram, x.com"
-            >
-          </div>
-        </div>
-        <div class="ck-paste-actions">
-          <button
-            type="button"
-            class="pe-btn-primary pe-btn-sm"
-            :disabled="!selectedFile || importingFile"
-            @click="importCookieFile"
-          >
-            <PeIcon
-              name="upload"
-              :size="13"
-            />
-            <span>{{ importingFile ? "Importing..." : "Import file" }}</span>
-          </button>
-          <button
-            type="button"
-            class="pe-btn-ghost pe-btn-sm"
-            @click="drawerOpen = false"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
+      <datalist id="ck-site-options">
+        <option value="reddit" />
+        <option value="instagram" />
+        <option value="twitter" />
+        <option value="youtube" />
+        <option value="tiktok" />
+        <option value="facebook" />
+        <option value="patreon" />
+        <option value="x.com" />
+        <option value="all" />
+      </datalist>
 
-      <div
-        v-else
-        class="ck-import-box"
-      >
-        <label
-          class="pe-label"
-          for="ck-paste"
-        >Paste Netscape cookies.txt (7 tab-separated columns)</label>
-        <textarea
-          id="ck-paste"
-          v-model="pasteText"
-          class="pe-input pe-mono"
-          rows="4"
-          placeholder="# Netscape HTTP Cookie File..."
-        />
-        <div class="ck-import-fields">
-          <div>
-            <label
-              class="pe-label"
-              for="ck-paste-jar"
-            >Save as jar filename</label>
-            <input
-              id="ck-paste-jar"
-              v-model="pasteJarName"
-              class="pe-input pe-mono"
-              type="text"
-              :placeholder="defaultJarName"
-            >
-          </div>
-          <div>
-            <label
-              class="pe-label"
-              for="ck-paste-site"
-            >Site scope (optional)</label>
-            <input
-              id="ck-paste-site"
-              v-model="pasteSite"
-              class="pe-input pe-mono"
-              type="text"
-              list="ck-site-options"
-              placeholder="auto from filename, reddit, instagram, x.com"
-            >
-          </div>
-        </div>
-        <datalist id="ck-site-options">
-          <option value="reddit" />
-          <option value="instagram" />
-          <option value="twitter" />
-          <option value="youtube" />
-          <option value="tiktok" />
-          <option value="facebook" />
-          <option value="patreon" />
-          <option value="x.com" />
-          <option value="all" />
-        </datalist>
-        <div class="ck-paste-actions">
-          <button
-            type="button"
-            class="pe-btn-primary pe-btn-sm"
-            :disabled="!pasteText.trim() || importing"
-            @click="importPastedText"
-          >
-            <PeIcon
-              name="upload"
-              :size="13"
-            />
-            <span>{{ importing ? "Importing..." : "Import text" }}</span>
-          </button>
-          <button
-            type="button"
-            class="pe-btn-ghost pe-btn-sm"
-            @click="drawerOpen = false"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
       <div
         v-if="drawerTab !== 'single'"
         class="ck-hint"
       >
-        Any filename works. A filename like reddit.txt or instagram-cookies.txt scopes that jar to the site; cookies are still only sent to their own domains.
+        A filename like reddit.txt or instagram-cookies.txt scopes that jar to the site; cookies are always restricted to their own domains.
       </div>
     </div>
 
@@ -676,8 +729,33 @@ async function clearJar(): Promise<void> {
         v-else-if="jars.length === 0"
         icon="cookies"
         title="Cookie jar is empty"
-        hint="Use Add / Import in the toolbar to upload a cookie file, paste an export, or add a cookie for authenticated extractors."
-      />
+        hint="Import a Netscape cookies.txt file from your browser for authenticated extractors like X / Twitter, Instagram, or Reddit."
+      >
+        <template #actions>
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            @click="openDrawer('file')"
+          >
+            <PeIcon
+              name="file"
+              :size="13"
+            />
+            <span>Import cookie file</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            @click="openDrawer('paste')"
+          >
+            <PeIcon
+              name="upload"
+              :size="13"
+            />
+            <span>Paste export</span>
+          </button>
+        </template>
+      </PeEmpty>
       <table
         v-else
         class="pe-table"
@@ -750,7 +828,7 @@ async function clearJar(): Promise<void> {
               <button
                 type="button"
                 class="pe-btn-destructive pe-btn-xs"
-                @click="removeJar(entry.name)"
+                @click="jarPendingDelete = entry.name"
               >
                 <PeIcon
                   name="trash"
@@ -764,49 +842,70 @@ async function clearJar(): Promise<void> {
       </table>
     </div>
 
-    <Teleport to="#pe-inspector-content">
+    <Teleport
+      v-if="showInspectorPortal && selectedJar"
+      to="#pe-inspector-content"
+    >
       <div class="pe-insp-body">
-        <template v-if="selectedJar">
-          <div class="pe-insp-header">
-            <span class="pe-insp-header-title">
-              <PeIcon
-                name="cookies"
-                :size="14"
-              />
-              <span class="pe-mono">{{ selectedJar.name }}</span>
-            </span>
-          </div>
-          <div class="pe-kv-grid ck-insp-kv">
-            <span class="pe-kv-k">Scope</span>
-            <span class="pe-kv-v">{{ selectedJar.site || "All sites" }}</span>
-            <span class="pe-kv-k">Entries</span>
-            <span class="pe-kv-v pe-tabular">{{ selectedJar.total }}</span>
-            <span class="pe-kv-k">Expiry</span>
-            <span
-              class="pe-kv-v pe-tabular"
-              :style="{ color: isExpired(soonestExpiry(selectedJar)) ? 'var(--err)' : 'var(--ok)' }"
-            >{{ expiryLabel(soonestExpiry(selectedJar)) }}</span>
-            <span class="pe-kv-k">Values</span>
-            <span class="pe-kv-v">Write-only (redacted)</span>
-          </div>
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="cookies"
+              :size="14"
+            />
+            <span class="pe-mono">{{ selectedJar.name }}</span>
+          </span>
+        </div>
+        <div class="pe-kv-grid ck-insp-kv">
+          <span class="pe-kv-k">Scope</span>
+          <span class="pe-kv-v">{{ selectedJar.site || "All sites" }}</span>
+          <span class="pe-kv-k">Entries</span>
+          <span class="pe-kv-v pe-tabular">{{ selectedJar.total }}</span>
+          <span class="pe-kv-k">Expiry</span>
+          <span
+            class="pe-kv-v pe-tabular"
+            :style="{ color: isExpired(soonestExpiry(selectedJar)) ? 'var(--err)' : 'var(--ok)' }"
+          >{{ expiryLabel(soonestExpiry(selectedJar)) }}</span>
+          <span class="pe-kv-k">Values</span>
+          <span class="pe-kv-v">Write-only (redacted)</span>
+        </div>
 
-          <div class="pe-insp-section-title">
-            <span>Domains</span>
-            <span class="pe-tabular ck-muted">{{ selectedJar.domains.length }}</span>
-          </div>
-          <div class="ck-domain-list">
-            <div
-              v-for="domain in selectedJar.domains"
-              :key="domain.domain"
-              class="ck-domain-block"
-            >
-              <div class="ck-domain-head">
-                <span class="pe-mono pe-truncate">{{ domain.domain }}</span>
-                <span class="pe-tabular ck-muted">{{ domain.count }}</span>
+        <div class="pe-insp-section-title">
+          <span>Domains</span>
+          <span class="pe-tabular ck-muted">{{ selectedJar.domains.length }}</span>
+        </div>
+        <div class="ck-domain-list">
+          <div
+            v-for="domain in selectedJar.domains"
+            :key="domain.domain"
+            class="ck-domain-block"
+          >
+            <div class="ck-domain-head">
+              <span class="pe-mono pe-truncate">{{ domain.domain }}</span>
+              <span class="pe-tabular ck-muted">{{ domain.count }}</span>
+              <button
+                type="button"
+                class="pe-btn-ghost pe-btn-xs"
+                @click="removeDomain(domain.domain, selectedJar.name)"
+              >
+                <PeIcon
+                  name="trash"
+                  :size="11"
+                />
+                <span>Remove</span>
+              </button>
+            </div>
+            <div class="ck-name-list">
+              <div
+                v-for="(cname, idx) in domain.names ?? []"
+                :key="`${domain.domain}-${cname}-${idx}`"
+                class="ck-name-row"
+              >
+                <span class="pe-mono pe-truncate">{{ cname }}</span>
                 <button
                   type="button"
                   class="pe-btn-ghost pe-btn-xs"
-                  @click="removeDomain(domain.domain, selectedJar.name)"
+                  @click="removeSingleCookie(domain.domain, cname, selectedJar.name)"
                 >
                   <PeIcon
                     name="trash"
@@ -815,57 +914,50 @@ async function clearJar(): Promise<void> {
                   <span>Remove</span>
                 </button>
               </div>
-              <div class="ck-name-list">
-                <div
-                  v-for="(cname, idx) in domain.names ?? []"
-                  :key="`${domain.domain}-${cname}-${idx}`"
-                  class="ck-name-row"
-                >
-                  <span class="pe-mono pe-truncate">{{ cname }}</span>
-                  <button
-                    type="button"
-                    class="pe-btn-ghost pe-btn-xs"
-                    @click="removeSingleCookie(domain.domain, cname, selectedJar.name)"
-                  >
-                    <PeIcon
-                      name="trash"
-                      :size="11"
-                    />
-                    <span>Remove</span>
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
-        </template>
-        <template v-else>
-          <div class="pe-insp-header">
-            <span class="pe-insp-header-title">
-              <PeIcon
-                name="cookies"
-                :size="14"
-              />
-              <span>Cookie jar</span>
-            </span>
-          </div>
-          <div class="pe-kv-grid ck-insp-kv">
-            <span class="pe-kv-k">Stored</span>
-            <span class="pe-kv-v pe-tabular">{{ jar?.total ?? 0 }}</span>
-            <span class="pe-kv-k">Jars</span>
-            <span class="pe-kv-v pe-tabular">{{ jars.length }}</span>
-            <span class="pe-kv-k">Values</span>
-            <span class="pe-kv-v">Write-only (redacted)</span>
-          </div>
-          <div
-            class="ck-muted"
-            style="font-size: 12px; line-height: 1.5"
-          >
-            Cookie values are stored in the server Netscape jar files and never echoed back by the API.
-          </div>
-        </template>
+        </div>
       </div>
     </Teleport>
 
+    <!-- Delete single jar confirmation -->
+    <PeDialog
+      :open="jarPendingDelete !== null"
+      @update:open="jarPendingDelete = null"
+    >
+      <template #title>
+        Remove cookie jar
+      </template>
+      <template #description>
+        Confirm deletion of a stored cookie jar file.
+      </template>
+      <p style="margin: 0">
+        Remove cookie jar <strong class="pe-mono">{{ jarPendingDelete }}</strong> and all cookies stored in it?
+      </p>
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="jarPendingDelete = null"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="pe-btn-destructive pe-btn-sm"
+          :disabled="deletingJar"
+          @click="confirmRemoveJar"
+        >
+          <PeIcon
+            name="trash"
+            :size="13"
+          />
+          <span>{{ deletingJar ? "Removing..." : "Remove jar" }}</span>
+        </button>
+      </template>
+    </PeDialog>
+
+    <!-- Clear all cookies confirmation -->
     <PeDialog
       :open="clearDialogOpen"
       @update:open="clearDialogOpen = $event"
@@ -912,6 +1004,29 @@ async function clearJar(): Promise<void> {
   min-height: 0;
 }
 
+.ck-subbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.ck-summary {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.ck-subbar-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .ck-drawer {
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-elevated);
@@ -925,6 +1040,22 @@ async function clearJar(): Promise<void> {
   gap: 16px;
   border-bottom: 1px solid var(--hairline);
   margin-bottom: 12px;
+}
+
+.ck-drop {
+  padding: 12px;
+  border: 1px dashed var(--btn-border);
+  border-radius: 4px;
+  background: var(--bg-chrome);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ck-drop--active {
+  border-color: var(--accent);
+  background: var(--bg-selected);
 }
 
 .ck-form {
@@ -942,12 +1073,6 @@ async function clearJar(): Promise<void> {
 .ck-import-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.ck-import-row {
-  display: flex;
-  align-items: center;
   gap: 10px;
 }
 

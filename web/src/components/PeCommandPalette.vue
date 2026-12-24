@@ -15,12 +15,17 @@ interface CommandItem {
 const {
   cmdOpen,
   inspectorOpen,
+  inspectorPortalCount,
   density,
   theme,
   jobs,
   triggerSystemDoctor,
   triggerVaultVerify,
   setView,
+  setActivityTab,
+  setSubscriptionsTab,
+  setLibraryTab,
+  setSettingsTab,
   toggleInspector,
   toggleDensity,
   toggleTheme,
@@ -41,12 +46,93 @@ const commands = computed<CommandItem[]>(() => {
       run: () => setView(v.id),
     })),
     {
-      id: "view-inspector",
-      label: `${inspectorOpen.value ? "Hide" : "Show"} right inspector`,
-      category: "View",
-      icon: "inspector",
-      run: () => toggleInspector(),
+      id: "tab-act-jobs",
+      label: "Activity: Live Jobs",
+      category: "Workspace",
+      icon: "jobs",
+      run: () => setActivityTab("jobs"),
     },
+    {
+      id: "tab-act-sessions",
+      label: "Activity: Resumable Sessions",
+      category: "Workspace",
+      icon: "sessions",
+      run: () => setActivityTab("sessions"),
+    },
+    {
+      id: "tab-act-history",
+      label: "Activity: History",
+      category: "Workspace",
+      icon: "history",
+      run: () => setActivityTab("history"),
+    },
+    {
+      id: "tab-sub-collections",
+      label: "Subscriptions: Collections",
+      category: "Workspace",
+      icon: "collections",
+      run: () => setSubscriptionsTab("collections"),
+    },
+    {
+      id: "tab-sub-watches",
+      label: "Subscriptions: Watches",
+      category: "Workspace",
+      icon: "watches",
+      run: () => setSubscriptionsTab("watches"),
+    },
+    {
+      id: "tab-lib-downloads",
+      label: "Library: Downloads",
+      category: "Workspace",
+      icon: "folder",
+      run: () => setLibraryTab("downloads"),
+    },
+    {
+      id: "tab-lib-vault",
+      label: "Library: Vault Archive",
+      category: "Workspace",
+      icon: "library",
+      run: () => setLibraryTab("vault"),
+    },
+    {
+      id: "tab-lib-backups",
+      label: "Library: Vault Backups",
+      category: "Workspace",
+      icon: "archive",
+      run: () => setLibraryTab("backups"),
+    },
+    {
+      id: "tab-set-cookies",
+      label: "Settings: Cookies",
+      category: "Configure",
+      icon: "cookies",
+      run: () => setSettingsTab("cookies"),
+    },
+    {
+      id: "tab-set-integrations",
+      label: "Settings: Integrations (slskd)",
+      category: "Configure",
+      icon: "soulseek",
+      run: () => setSettingsTab("integrations"),
+    },
+    {
+      id: "tab-set-system",
+      label: "Settings: System & Diagnostics",
+      category: "Configure",
+      icon: "system",
+      run: () => setSettingsTab("system"),
+    },
+    ...(inspectorPortalCount.value > 0
+      ? [
+          {
+            id: "view-inspector",
+            label: `${inspectorOpen.value ? "Hide" : "Show"} right inspector`,
+            category: "View",
+            icon: "inspector" as IconName,
+            run: () => toggleInspector(),
+          },
+        ]
+      : []),
     {
       id: "view-density",
       label: `Switch table density to ${density.value === "compact" ? "Comfortable" : "Compact"}`,
@@ -67,7 +153,7 @@ const commands = computed<CommandItem[]>(() => {
       category: "Action",
       icon: "stethoscope",
       run: () => {
-        setView("system");
+        setSettingsTab("system");
         triggerSystemDoctor.value++;
       },
     },
@@ -77,7 +163,7 @@ const commands = computed<CommandItem[]>(() => {
       category: "Action",
       icon: "shield",
       run: () => {
-        setView("library");
+        setLibraryTab("vault");
         triggerVaultVerify.value++;
       },
     },
@@ -166,7 +252,7 @@ function onKeyDown(e: KeyboardEvent): void {
           v-model="query"
           class="pe-cmd-input"
           type="text"
-          placeholder="Type a command, view, or job ID..."
+          placeholder="Type a workspace, tab, action, or job ID..."
           aria-label="Filter commands"
           @keydown="onKeyDown"
         >

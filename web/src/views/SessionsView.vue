@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, ref } from "vue";
 import { api } from "../api/client";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
@@ -12,7 +12,7 @@ import {
   statusLabel,
 } from "../composables/useFormat";
 
-useViewInspector();
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 interface SessionEntry {
   url: string;
@@ -57,6 +57,9 @@ const selected = computed<SessionRecord | null>(() => {
   }
   return filtered.value[0] ?? null;
 });
+
+const showInspectorPortal = computed(() => Boolean(props.active && selected.value));
+useViewInspector(showInspectorPortal);
 
 function sessionCounts(s: SessionRecord) {
   let succeeded = 0;
@@ -103,6 +106,10 @@ onMounted(() => {
   void load();
 });
 
+onActivated(() => {
+  void load();
+});
+
 async function runAction(kind: "resume" | "retry" | "delete", name: string): Promise<void> {
   actingKey.value = `${name}:${kind}`;
   actionError.value = "";
@@ -140,7 +147,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
 
 <template>
   <div class="ses-root">
-    <Teleport to="#pe-toolbar-controls">
+    <div class="ses-subbar">
       <div class="pe-search-wrap ses-search">
         <PeIcon
           name="search"
@@ -169,7 +176,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
       </div>
       <button
         type="button"
-        class="pe-btn-secondary pe-btn-sm"
+        class="pe-btn-secondary pe-btn-sm ses-refresh"
         @click="load"
       >
         <PeIcon
@@ -178,7 +185,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
         />
         <span>Refresh</span>
       </button>
-    </Teleport>
+    </div>
 
     <div
       v-if="actionError"
@@ -227,10 +234,10 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
         @click="openJobInJobsView(startedJob.jobId)"
       >
         <PeIcon
-          name="external"
+          name="jobs"
           :size="12"
         />
-        <span>Open Jobs</span>
+        <span>View live job</span>
       </button>
     </div>
 
@@ -250,7 +257,7 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
         v-else-if="sessions.length === 0"
         icon="sessions"
         title="No resumable sessions"
-        hint="Sessions are persisted automatically whenever you start a download job."
+        hint="Sessions are saved automatically whenever you start a download job so interrupted or failed URLs can be resumed."
       />
       <table
         v-else
@@ -342,9 +349,10 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
             >
               <div class="ses-actions">
                 <button
+                  v-if="sessionCounts(s).pending > 0 || sessionCounts(s).failed > 0"
                   type="button"
                   class="pe-btn-secondary pe-btn-xs"
-                  :disabled="actingKey === `${s.name}:resume` || (sessionCounts(s).pending === 0 && sessionCounts(s).failed === 0)"
+                  :disabled="actingKey === `${s.name}:resume`"
                   @click="runAction('resume', s.name)"
                 >
                   <PeIcon
@@ -354,9 +362,10 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
                   <span>Resume</span>
                 </button>
                 <button
+                  v-if="sessionCounts(s).failed > 0"
                   type="button"
                   class="pe-btn-ghost pe-btn-xs"
-                  :disabled="actingKey === `${s.name}:retry` || sessionCounts(s).failed === 0"
+                  :disabled="actingKey === `${s.name}:retry`"
                   @click="runAction('retry', s.name)"
                 >
                   <PeIcon
@@ -392,78 +401,73 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
       </table>
     </div>
 
-    <Teleport to="#pe-inspector-content">
+    <Teleport
+      v-if="showInspectorPortal && selected"
+      to="#pe-inspector-content"
+    >
       <div class="pe-insp-body">
-        <template v-if="selected">
-          <div class="pe-insp-header">
-            <span class="pe-insp-header-title">
-              <PeIcon
-                name="sessions"
-                :size="14"
-              />
-              <span class="pe-mono">{{ selected.name }}</span>
-            </span>
-          </div>
-          <div class="pe-kv-grid ses-insp-kv">
-            <span class="pe-kv-k">Status</span>
-            <span class="pe-kv-v">
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(sessionStatus(selected)) }"
-              >
-                <span
-                  class="pe-status-sq"
-                  :style="{ background: statusColorVar(sessionStatus(selected)) }"
-                />
-                <span>{{ statusLabel(sessionStatus(selected)) }}</span>
-              </span>
-            </span>
-            <span class="pe-kv-k">Total URLs</span>
-            <span class="pe-kv-v pe-tabular">{{ sessionCounts(selected).total }}</span>
-            <span class="pe-kv-k">Succeeded</span>
-            <span class="pe-kv-v pe-tabular">{{ sessionCounts(selected).succeeded }}</span>
-            <span class="pe-kv-k">Failed</span>
-            <span class="pe-kv-v pe-tabular">{{ sessionCounts(selected).failed }}</span>
-            <span class="pe-kv-k">Created</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
-            <span class="pe-kv-k">Updated</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.updatedAt) }}</span>
-          </div>
-
-          <div class="pe-insp-section-title">
-            <span>Session URLs</span>
-            <span class="pe-tabular ses-muted">{{ selected.entries.length }}</span>
-          </div>
-          <div class="ses-entry-list">
-            <div
-              v-for="e in selected.entries"
-              :key="e.url"
-              class="ses-entry-item"
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="sessions"
+              :size="14"
+            />
+            <span class="pe-mono">{{ selected.name }}</span>
+          </span>
+        </div>
+        <div class="pe-kv-grid ses-insp-kv">
+          <span class="pe-kv-k">Status</span>
+          <span class="pe-kv-v">
+            <span
+              class="pe-status-inline"
+              :style="{ color: statusColorVar(sessionStatus(selected)) }"
             >
-              <div class="pe-mono ses-entry-url">
-                {{ e.url }}
-              </div>
-              <div class="ses-entry-meta">
-                <span :style="{ color: statusColorVar(e.status) }">{{ statusLabel(e.status) }}</span>
-                <span
-                  v-if="e.attempts"
-                  class="pe-tabular ses-muted"
-                >attempts: {{ e.attempts }}</span>
-              </div>
-              <div
-                v-if="e.lastError"
-                class="pe-mono ses-entry-err"
-              >
-                {{ e.lastError }}
-              </div>
+              <span
+                class="pe-status-sq"
+                :style="{ background: statusColorVar(sessionStatus(selected)) }"
+              />
+              <span>{{ statusLabel(sessionStatus(selected)) }}</span>
+            </span>
+          </span>
+          <span class="pe-kv-k">Total URLs</span>
+          <span class="pe-kv-v pe-tabular">{{ sessionCounts(selected).total }}</span>
+          <span class="pe-kv-k">Succeeded</span>
+          <span class="pe-kv-v pe-tabular">{{ sessionCounts(selected).succeeded }}</span>
+          <span class="pe-kv-k">Failed</span>
+          <span class="pe-kv-v pe-tabular">{{ sessionCounts(selected).failed }}</span>
+          <span class="pe-kv-k">Created</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
+          <span class="pe-kv-k">Updated</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.updatedAt) }}</span>
+        </div>
+
+        <div class="pe-insp-section-title">
+          <span>Session URLs</span>
+          <span class="pe-tabular ses-muted">{{ selected.entries.length }}</span>
+        </div>
+        <div class="ses-entry-list">
+          <div
+            v-for="e in selected.entries"
+            :key="e.url"
+            class="ses-entry-item"
+          >
+            <div class="pe-mono ses-entry-url">
+              {{ e.url }}
+            </div>
+            <div class="ses-entry-meta">
+              <span :style="{ color: statusColorVar(e.status) }">{{ statusLabel(e.status) }}</span>
+              <span
+                v-if="e.attempts"
+                class="pe-tabular ses-muted"
+              >attempts: {{ e.attempts }}</span>
+            </div>
+            <div
+              v-if="e.lastError"
+              class="pe-mono ses-entry-err"
+            >
+              {{ e.lastError }}
             </div>
           </div>
-        </template>
-        <div
-          v-else
-          class="ses-muted"
-        >
-          No session selected.
         </div>
       </div>
     </Teleport>
@@ -478,8 +482,22 @@ async function runAction(kind: "resume" | "retry" | "delete", name: string): Pro
   min-height: 0;
 }
 
+.ses-subbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .ses-search {
-  width: 200px;
+  width: 220px;
+}
+
+.ses-refresh {
+  margin-left: auto;
 }
 
 .ses-strip {

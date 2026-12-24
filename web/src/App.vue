@@ -6,58 +6,47 @@ import PeIcon from "./components/PeIcon.vue";
 import PeState from "./components/PeState.vue";
 import PeUnlockScreen from "./components/PeUnlockScreen.vue";
 import { useAppState } from "./composables/useAppState";
-import { formatBytes, formatTimestamp, formatUptime, statusColorVar, statusLabel } from "./composables/useFormat";
+import { formatBytes, formatUptime } from "./composables/useFormat";
+import ActivityView from "./views/ActivityView.vue";
 import CaptureView from "./views/CaptureView.vue";
-import CollectionsView from "./views/CollectionsView.vue";
-import CookiesView from "./views/CookiesView.vue";
 import EncodeView from "./views/EncodeView.vue";
-import HistoryView from "./views/HistoryView.vue";
-import JobsView from "./views/JobsView.vue";
 import LibraryView from "./views/LibraryView.vue";
-import SessionsView from "./views/SessionsView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import SoulseekView from "./views/SoulseekView.vue";
-import SystemView from "./views/SystemView.vue";
+import SubscriptionsView from "./views/SubscriptionsView.vue";
 import TorrentView from "./views/TorrentView.vue";
-import WatchesView from "./views/WatchesView.vue";
 import { NAV_GROUPS, viewMeta, type ViewId } from "./views/views";
 
 const VIEW_COMPONENTS: Record<ViewId, Component> = {
   capture: CaptureView,
-  jobs: JobsView,
-  watches: WatchesView,
+  activity: ActivityView,
+  subscriptions: SubscriptionsView,
   library: LibraryView,
-  collections: CollectionsView,
-  history: HistoryView,
-  sessions: SessionsView,
   torrent: TorrentView,
   soulseek: SoulseekView,
   encode: EncodeView,
-  cookies: CookiesView,
   settings: SettingsView,
-  system: SystemView,
 };
 
 const {
   activeView,
   theme,
   inspectorOpen,
+  inspectorWidth,
   inspectorPortalCount,
   sidebarOpen,
   cmdOpen,
   health,
   serverConnected,
-  tools,
-  subsystems,
   degradedSubsystems,
-  jobs,
   activeJobsCount,
-  selectedJobId,
   vaultSummary,
   setView,
+  setActivityTab,
+  setLibraryTab,
+  setSettingsTab,
   toggleTheme,
   toggleInspector,
-  openJobInJobsView,
   refreshHealth,
   refreshShellData,
   startBackgroundSync,
@@ -70,14 +59,53 @@ const bootState = ref<"loading" | "error" | "ready">("ready");
 const bootMessage = ref("");
 
 const currentNav = computed(() => viewMeta(activeView.value));
+const hasInspector = computed(() => inspectorPortalCount.value > 0);
+const showInspector = computed(() => hasInspector.value && inspectorOpen.value);
+
 const shortVersion = computed(() => {
   const v = health.value?.version ?? "";
   if (!v) return "";
   return v.split("-")[0];
 });
-const selectedJob = computed(
-  () => jobs.value.find((j) => j.jobId === selectedJobId.value) ?? jobs.value[0] ?? null,
-);
+
+// Resizable right inspector splitter
+const draggingInspector = ref(false);
+let dragStartX = 0;
+let dragStartW = 320;
+
+function onInspectorPointerDown(e: PointerEvent): void {
+  if (e.button !== 0) return;
+  const target = e.currentTarget as HTMLElement | null;
+  target?.setPointerCapture(e.pointerId);
+  draggingInspector.value = true;
+  dragStartX = e.clientX;
+  dragStartW = inspectorWidth.value;
+  document.body.style.userSelect = "none";
+  document.body.style.cursor = "ew-resize";
+}
+
+function onInspectorPointerMove(e: PointerEvent): void {
+  if (!draggingInspector.value) return;
+  const delta = dragStartX - e.clientX;
+  inspectorWidth.value = Math.min(480, Math.max(260, Math.round(dragStartW + delta)));
+}
+
+function finishInspectorDrag(e?: PointerEvent): void {
+  if (!draggingInspector.value) return;
+  draggingInspector.value = false;
+  if (e) {
+    const target = e.currentTarget as HTMLElement | null;
+    if (target?.hasPointerCapture(e.pointerId)) {
+      target.releasePointerCapture(e.pointerId);
+    }
+  }
+  document.body.style.userSelect = "";
+  document.body.style.cursor = "";
+}
+
+function resetInspectorWidth(): void {
+  inspectorWidth.value = 320;
+}
 
 async function bootShell(): Promise<void> {
   bootState.value = "loading";
@@ -99,9 +127,13 @@ function handleUnlocked(): void {
 
 function onGlobalKeyDown(e: KeyboardEvent): void {
   if (!unlocked.value) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === "k") {
     e.preventDefault();
     cmdOpen.value = !cmdOpen.value;
+  } else if (mod && e.key.toLowerCase() === "i" && hasInspector.value) {
+    e.preventDefault();
+    toggleInspector();
   } else if (e.key === "Escape") {
     cmdOpen.value = false;
     sidebarOpen.value = false;
@@ -128,6 +160,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onGlobalKeyDown);
+  if (draggingInspector.value) finishInspectorDrag();
   stopBackgroundSync();
 });
 </script>
@@ -151,7 +184,6 @@ onBeforeUnmount(() => {
     v-else
     class="pe-shell"
   >
-    <!-- Main middle area: Fixed Sidebar + Center Workspace + Collapsible Inspector -->
     <div class="pe-middle">
       <div
         v-if="sidebarOpen"
@@ -160,7 +192,6 @@ onBeforeUnmount(() => {
         @keydown.esc="sidebarOpen = false"
       />
 
-      <!-- Fixed 208px Left Sidebar -->
       <aside :class="['pe-sidebar', { 'pe-sidebar--open': sidebarOpen }]">
         <div class="pe-sidebar-head">
           <span class="pe-brand-wrap">
@@ -204,7 +235,7 @@ onBeforeUnmount(() => {
                 <span>{{ item.label }}</span>
               </span>
               <span
-                v-if="item.id === 'jobs' && activeJobsCount > 0"
+                v-if="item.id === 'activity' && activeJobsCount > 0"
                 class="pe-tabular pe-nav-badge"
                 aria-hidden="true"
               >
@@ -215,7 +246,6 @@ onBeforeUnmount(() => {
         </nav>
       </aside>
 
-      <!-- Center Column: 42px Top Toolbar + Active View + Collapsible 320px Inspector -->
       <div class="pe-center-col">
         <header class="pe-toolbar">
           <div class="pe-toolbar-left">
@@ -261,19 +291,22 @@ onBeforeUnmount(() => {
               <span>Command</span>
               <kbd class="pe-kbd">Ctrl K</kbd>
             </button>
-            <span class="pe-toolbar-sep" />
-            <button
-              type="button"
-              :class="['pe-btn-ghost pe-btn-sm pe-insp-toggle', { 'pe-insp-toggle--active': inspectorOpen }]"
-              :aria-pressed="inspectorOpen"
-              @click="toggleInspector"
-            >
-              <PeIcon
-                name="inspector"
-                :size="14"
-              />
-              <span>Inspector</span>
-            </button>
+            <template v-if="hasInspector">
+              <span class="pe-toolbar-sep" />
+              <button
+                type="button"
+                :class="['pe-btn-ghost pe-btn-sm pe-insp-toggle', { 'pe-insp-toggle--active': inspectorOpen }]"
+                :aria-pressed="inspectorOpen"
+                title="Toggle inspector (Ctrl+I)"
+                @click="toggleInspector"
+              >
+                <PeIcon
+                  name="inspector"
+                  :size="14"
+                />
+                <span>Inspector</span>
+              </button>
+            </template>
           </div>
         </header>
 
@@ -284,156 +317,47 @@ onBeforeUnmount(() => {
               :message="bootMessage"
               @retry="bootShell"
             >
-              <component :is="VIEW_COMPONENTS[activeView]" />
+              <KeepAlive>
+                <component
+                  :is="VIEW_COMPONENTS[activeView]"
+                  :key="activeView"
+                />
+              </KeepAlive>
             </PeState>
           </main>
 
-          <!-- Collapsible 320px Right Inspector (teleport target stays mounted) -->
           <aside
-            v-show="inspectorOpen"
-            class="pe-inspector"
+            v-show="showInspector"
+            :class="['pe-inspector', { 'pe-inspector--dragging': draggingInspector }]"
             aria-label="Inspector"
           >
+            <div
+              class="pe-inspector-splitter"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize inspector"
+              title="Drag to resize inspector (double-click to reset)"
+              @pointerdown="onInspectorPointerDown"
+              @pointermove="onInspectorPointerMove"
+              @pointerup="finishInspectorDrag"
+              @pointercancel="finishInspectorDrag"
+              @dblclick="resetInspectorWidth"
+            />
             <div
               id="pe-inspector-content"
               class="pe-inspector-slot"
             />
-
-            <!-- Default real-data inspector shown when active view does not mount its own -->
-            <div
-              v-if="inspectorPortalCount === 0"
-              class="pe-insp-body"
-            >
-              <template v-if="selectedJob">
-                <div class="pe-insp-header">
-                  <span class="pe-insp-header-title">
-                    <PeIcon
-                      name="jobs"
-                      :size="14"
-                    />
-                    <span>Selected operation</span>
-                  </span>
-                </div>
-                <div class="pe-insp-op-name">
-                  {{ selectedJob.urls[0] ?? selectedJob.jobId }}
-                </div>
-                <div class="pe-kv-grid pe-insp-kv">
-                  <span class="pe-kv-k">Job ID</span>
-                  <span class="pe-kv-v pe-mono">{{ selectedJob.jobId }}</span>
-                  <span class="pe-kv-k">Status</span>
-                  <span class="pe-kv-v">
-                    <span
-                      class="pe-status-inline"
-                      :style="{ color: statusColorVar(selectedJob.status) }"
-                    >
-                      <span
-                        class="pe-status-sq"
-                        :style="{ background: statusColorVar(selectedJob.status) }"
-                      />
-                      <span>{{ statusLabel(selectedJob.status) }}</span>
-                    </span>
-                  </span>
-                  <span class="pe-kv-k">Stage</span>
-                  <span class="pe-kv-v">{{ statusLabel(selectedJob.stage) }}</span>
-                  <span class="pe-kv-k">Written</span>
-                  <span class="pe-kv-v pe-tabular">{{ formatBytes(selectedJob.bytesWritten) }}</span>
-                  <span class="pe-kv-k">Created</span>
-                  <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selectedJob.createdAt) }}</span>
-                </div>
-                <div class="pe-insp-actions">
-                  <button
-                    type="button"
-                    class="pe-btn-secondary pe-btn-sm"
-                    @click="openJobInJobsView(selectedJob.jobId)"
-                  >
-                    <PeIcon
-                      name="external"
-                      :size="13"
-                    />
-                    <span>Inspect in Jobs</span>
-                  </button>
-                </div>
-              </template>
-
-              <template v-else>
-                <div class="pe-insp-header">
-                  <span class="pe-insp-header-title">
-                    <PeIcon
-                      name="system"
-                      :size="14"
-                    />
-                    <span>Engine status</span>
-                  </span>
-                </div>
-                <div class="pe-kv-grid pe-insp-kv">
-                  <span class="pe-kv-k">Endpoint</span>
-                  <span class="pe-kv-v pe-mono">{{ health?.listenAddr || "localhost:8791" }}</span>
-                  <span class="pe-kv-k">Version</span>
-                  <span class="pe-kv-v pe-tabular">{{ health?.version || "—" }}</span>
-                  <span class="pe-kv-k">Uptime</span>
-                  <span class="pe-kv-v pe-tabular">{{ formatUptime(health?.uptimeSeconds) }}</span>
-                </div>
-
-                <div
-                  v-if="subsystems.length"
-                  class="pe-insp-section"
-                >
-                  <div class="pe-insp-section-title">
-                    Subsystems
-                  </div>
-                  <div class="pe-kv-grid">
-                    <template
-                      v-for="sub in subsystems"
-                      :key="sub.subsystem"
-                    >
-                      <span class="pe-kv-k">{{ sub.subsystem }}</span>
-                      <span class="pe-kv-v">
-                        <span
-                          class="pe-status-inline"
-                          :style="{ color: statusColorVar(sub.state) }"
-                        >
-                          <span
-                            class="pe-status-sq"
-                            :style="{ background: statusColorVar(sub.state) }"
-                          />
-                          <span>{{ statusLabel(sub.state) }}</span>
-                        </span>
-                      </span>
-                    </template>
-                  </div>
-                </div>
-
-                <div
-                  v-if="tools.length"
-                  class="pe-insp-section"
-                >
-                  <div class="pe-insp-section-title">
-                    Tools
-                  </div>
-                  <div class="pe-kv-grid">
-                    <template
-                      v-for="tool in tools"
-                      :key="tool.name"
-                    >
-                      <span class="pe-kv-k">{{ tool.name }}</span>
-                      <span
-                        class="pe-kv-v"
-                        :style="{ color: tool.available ? 'var(--ok)' : tool.required ? 'var(--err)' : 'var(--text-3)' }"
-                      >{{ tool.available ? "Available" : "Missing" }}</span>
-                    </template>
-                  </div>
-                </div>
-              </template>
-            </div>
           </aside>
         </div>
       </div>
     </div>
 
-    <!-- Persistent 26px Bottom Status Bar -->
     <footer class="pe-statusbar pe-tabular">
       <div class="pe-statusbar-group">
-        <span class="pe-conn-readout">
+        <span
+          class="pe-conn-readout"
+          :title="health?.listenAddr || 'localhost:8791'"
+        >
           <span
             class="pe-status-sq"
             :style="{ background: serverConnected ? 'var(--ok)' : 'var(--err)' }"
@@ -444,13 +368,19 @@ onBeforeUnmount(() => {
           </span>
         </span>
         <span class="pe-status-sep" />
-        <span>Active jobs: <strong class="pe-status-strong">{{ activeJobsCount }}</strong></span>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-status-btn"
+          @click="setActivityTab('jobs')"
+        >
+          <span>Active jobs: <strong class="pe-status-strong">{{ activeJobsCount }}</strong></span>
+        </button>
         <template v-if="degradedSubsystems.length > 0">
           <span class="pe-status-sep" />
           <button
             type="button"
             class="pe-btn-ghost pe-status-btn pe-status-warn"
-            @click="setView('system')"
+            @click="setSettingsTab('system')"
           >
             <PeIcon
               name="alert"
@@ -462,16 +392,18 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="pe-statusbar-group">
-        <span
+        <button
           v-if="vaultSummary !== null"
-          class="pe-status-meta"
+          type="button"
+          class="pe-btn-ghost pe-status-btn pe-status-meta"
+          @click="setLibraryTab('vault')"
         >
           <PeIcon
             name="hard-drive"
             :size="11"
           />
           <span>Vault {{ formatBytes(vaultSummary.totalBytes) }}</span>
-        </span>
+        </button>
         <span
           v-if="vaultSummary !== null && health"
           class="pe-status-sep pe-status-meta"
@@ -532,7 +464,6 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-/* Left Sidebar (208px fixed) */
 .pe-sidebar {
   width: var(--pe-sidebar-w);
   flex-shrink: 0;
@@ -591,7 +522,7 @@ onBeforeUnmount(() => {
 }
 
 .pe-nav-group {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .pe-nav-item-main {
@@ -611,7 +542,6 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-/* Center Column */
 .pe-center-col {
   flex: 1;
   min-width: 0;
@@ -620,7 +550,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* Top Toolbar (42px) */
 .pe-toolbar {
   height: var(--pe-toolbar-h);
   flex-shrink: 0;
@@ -640,6 +569,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-width: 0;
   flex: 1;
+  height: 100%;
 }
 
 .pe-toolbar-heading {
@@ -665,11 +595,17 @@ onBeforeUnmount(() => {
 .pe-toolbar-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
+  height: 100%;
   padding-left: 10px;
   border-left: 1px solid var(--hairline);
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pe-toolbar-controls::-webkit-scrollbar {
+  display: none;
 }
 
 .pe-toolbar-controls:empty {
@@ -724,7 +660,6 @@ onBeforeUnmount(() => {
   color: var(--text-1);
 }
 
-/* Workspace + Right Inspector */
 .pe-workspace {
   flex: 1;
   display: flex;
@@ -743,6 +678,7 @@ onBeforeUnmount(() => {
 }
 
 .pe-inspector {
+  position: relative;
   width: var(--pe-inspector-w);
   flex-shrink: 0;
   border-left: 1px solid var(--hairline);
@@ -750,6 +686,32 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.pe-inspector-splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 6;
+}
+
+.pe-inspector-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background-color 110ms ease;
+}
+
+.pe-inspector-splitter:hover::after,
+.pe-inspector--dragging .pe-inspector-splitter::after {
+  background: var(--accent);
 }
 
 .pe-inspector-slot {
@@ -763,27 +725,6 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.pe-insp-op-name {
-  font-weight: 500;
-  margin-bottom: 12px;
-  word-break: break-word;
-}
-
-.pe-insp-kv {
-  margin-bottom: 14px;
-}
-
-.pe-insp-section {
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-
-.pe-insp-actions {
-  margin-top: 12px;
-}
-
-/* Bottom Status Bar (26px) */
 .pe-statusbar {
   height: var(--pe-statusbar-h);
   flex-shrink: 0;
@@ -802,7 +743,7 @@ onBeforeUnmount(() => {
 .pe-statusbar-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   white-space: nowrap;
 }
@@ -847,7 +788,6 @@ onBeforeUnmount(() => {
   color: var(--text-3);
 }
 
-/* Responsive narrow viewport adaptation: zero horizontal overflow */
 @media (max-width: 960px) {
   .pe-menu-btn {
     display: inline-flex;
@@ -884,6 +824,10 @@ onBeforeUnmount(() => {
     z-index: 25;
     width: min(320px, 100%);
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.36);
+  }
+
+  .pe-inspector-splitter {
+    display: none;
   }
 
   .pe-toolbar {

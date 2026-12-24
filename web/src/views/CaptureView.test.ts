@@ -145,7 +145,7 @@ function ok(data: unknown, status = 200) {
 
 beforeEach(() => {
   const target = document.createElement("div");
-  target.id = "pe-inspector-content";
+  target.id = "pe-toolbar-controls";
   document.body.appendChild(target);
   getMock.mockImplementation((path: string) => {
     if (path === "/api/v1/extractors") return Promise.resolve(ok({ extractors }));
@@ -188,52 +188,49 @@ async function mountCapture() {
   return wrapper;
 }
 
-describe("CaptureView extractor selection", () => {
-  it("renders extractor tabs and switches to extractor-specific options", async () => {
+describe("CaptureView unified inline composer", () => {
+  it("renders inline options and auto-detects X / Twitter from the URL", async () => {
     const wrapper = await mountCapture();
-    const tabs = wrapper.findAll(".cap-ext-tab").map((tab) => tab.text());
-    expect(tabs).toEqual(["General", "X / Twitter", "Reddit", "Instagram", "Album"]);
-
-    expect(wrapper.text()).toContain("General options");
     expect(wrapper.text()).toContain("Quality");
     expect(wrapper.text()).toContain("Audio only");
 
-    await wrapper
-      .findAll(".cap-ext-tab")
-      .find((tab) => tab.text() === "X / Twitter")!
-      .trigger("click");
-
-    expect(wrapper.find(".cap-ext-tab--active").text()).toBe("X / Twitter");
-    expect(wrapper.text()).toContain("X / Twitter options");
-    expect(wrapper.text()).toContain("Post limit");
-    expect(wrapper.text()).toContain("Save post text");
-    expect(wrapper.text()).not.toContain("General options");
-    expect(wrapper.text()).toContain("Missing cookie: ct0");
-  });
-
-  it("warns on a URL mismatch and offers the detected native extractor", async () => {
-    const wrapper = await mountCapture();
     const input = wrapper.get('input[aria-label="URL to capture"]');
     await input.setValue("https://x.com/example");
-    expect(wrapper.text()).toContain("This URL matches the X / Twitter extractor.");
 
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Use X / Twitter")!
-      .trigger("click");
-    expect(wrapper.find(".cap-ext-tab--active").text()).toBe("X / Twitter");
+    expect(wrapper.text()).toContain("Auto (X / Twitter)");
+    expect(wrapper.text()).toContain("Post limit");
+    expect(wrapper.text()).toContain("Save post text");
+    expect(wrapper.text()).toContain("X / Twitter needs cookie: ct0");
+  });
 
-    await input.setValue("https://www.reddit.com/r/golang");
-    expect(wrapper.text()).toContain("This URL doesn't match the X / Twitter extractor.");
-    expect(wrapper.get('button.pe-btn-primary').attributes("disabled")).toBeDefined();
+  it("opens in-place quick cookie import dialog without leaving Capture", async () => {
+    const wrapper = await mountCapture();
+    await wrapper.get('input[aria-label="URL to capture"]').setValue("https://x.com/example");
+
+    const importBtn = wrapper.findAll("button").find((b) => b.text() === "Import cookies");
+    expect(importBtn).toBeDefined();
+    await importBtn!.trigger("click");
+
+    expect(wrapper.find(".pe-dialog-stub").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Import cookies");
+  });
+
+  it("warns on mismatch when an explicit extractor is forced and offers Switch to Auto", async () => {
+    const wrapper = await mountCapture();
+    await wrapper.get('select[aria-label="Extractor"]').setValue("twitter");
+    await wrapper.get('input[aria-label="URL to capture"]').setValue("https://www.reddit.com/r/golang");
+
+    expect(wrapper.text()).toContain("URL doesn't match the forced X / Twitter extractor.");
+    expect(wrapper.get("button.pe-btn-primary").attributes("disabled")).toBeDefined();
+
+    await wrapper.findAll("button").find((b) => b.text() === "Switch to Auto")!.trigger("click");
+    expect(wrapper.text()).not.toContain("URL doesn't match");
+    expect(wrapper.text()).toContain("Auto (Reddit)");
+    expect(wrapper.get("button.pe-btn-primary").attributes("disabled")).toBeUndefined();
   });
 
   it("submits only the active extractor's options", async () => {
     const wrapper = await mountCapture();
-    await wrapper
-      .findAll(".cap-ext-tab")
-      .find((tab) => tab.text() === "X / Twitter")!
-      .trigger("click");
     await wrapper.get('input[aria-label="URL to capture"]').setValue("https://x.com/example");
     await wrapper.get("#cap-opt-maxItems").setValue("25");
     await wrapper.get('input[type="checkbox"]').setValue(true);
@@ -258,21 +255,31 @@ describe("CaptureView extractor selection", () => {
 });
 
 describe("CaptureView download folder", () => {
-  function mockFolders(entriesByDir: Record<string, unknown[]>): void {
-    getMock.mockImplementation((path: string, opts?: { params?: { query?: { dir?: string } } }) => {
-      if (path === "/api/v1/extractors") return Promise.resolve(ok({ extractors }));
-      if (path === "/api/v1/settings") {
-        return Promise.resolve(ok({ quality: "best", concurrency: 4, outputLayout: "flat" }));
-      }
-      if (path === "/api/v1/cookies") {
-        return Promise.resolve(ok({ total: 0, domains: [] }));
-      }
-      if (path === "/api/v1/files") {
-        const dir = opts?.params?.query?.dir ?? "";
-        return Promise.resolve(ok({ root: "downloads", entries: entriesByDir[dir] ?? [] }));
-      }
-      return Promise.resolve(ok({}));
-    });
+  function mockFolders(
+    entriesByDir: Record<string, unknown[]>,
+    roots: { id: string; label: string; default?: boolean }[] = [
+      { id: "downloads", label: "Downloads", default: true },
+    ],
+  ): void {
+    getMock.mockImplementation(
+      (path: string, opts?: { params?: { query?: { root?: string; dir?: string } } }) => {
+        if (path === "/api/v1/extractors") return Promise.resolve(ok({ extractors }));
+        if (path === "/api/v1/settings") {
+          return Promise.resolve(ok({ quality: "best", concurrency: 4, outputLayout: "flat" }));
+        }
+        if (path === "/api/v1/cookies") {
+          return Promise.resolve(ok({ total: 0, domains: [] }));
+        }
+        if (path === "/api/v1/files/roots") return Promise.resolve(ok({ roots }));
+        if (path === "/api/v1/files") {
+          const root = opts?.params?.query?.root ?? "downloads";
+          const dir = opts?.params?.query?.dir ?? "";
+          const key = root === "downloads" ? dir : `${root}:${dir}`;
+          return Promise.resolve(ok({ root, entries: entriesByDir[key] ?? [] }));
+        }
+        return Promise.resolve(ok({}));
+      },
+    );
   }
 
   it("submits the selected folder and browses nested directories", async () => {
@@ -300,7 +307,7 @@ describe("CaptureView download folder", () => {
       .findAll("button")
       .find((button) => button.text() === "Download here")!
       .trigger("click");
-    expect(wrapper.text()).toContain("Download root / movies");
+    expect(wrapper.text()).toContain("Downloads / movies");
 
     await wrapper.get("button.pe-btn-primary").trigger("click");
     await flushPromises();
@@ -334,7 +341,7 @@ describe("CaptureView download folder", () => {
 
     expect(postMock).toHaveBeenCalledWith(
       "/api/v1/files/folders",
-      expect.objectContaining({ body: { name: "new folder" } }),
+      expect.objectContaining({ body: { parent: "downloads", name: "new folder" } }),
     );
     expect(wrapper.findAll(".cap-folder-crumb").map((crumb) => crumb.text())).toContain("new folder");
 
@@ -348,6 +355,43 @@ describe("CaptureView download folder", () => {
       "/api/v1/jobs",
       expect.objectContaining({
         body: expect.objectContaining({ folderId: "dir-new" }),
+      }),
+    );
+  });
+
+  it("switches to an extra configured host root", async () => {
+    mockFolders(
+      { "media:": [{ id: "dir-host-movies", name: "Movies", isDir: true }] },
+      [
+        { id: "downloads", label: "Downloads", default: true },
+        { id: "media", label: "media" },
+      ],
+    );
+    const wrapper = await mountCapture();
+    await wrapper.get('input[aria-label="URL to capture"]').setValue("https://example.com/v");
+
+    await wrapper.get('button[aria-label="Choose folder"]').trigger("click");
+    await flushPromises();
+    const locations = wrapper.get('[aria-label="Download locations"]');
+    await locations
+      .findAll(".cap-folder-root")
+      .find((button) => button.text() === "media")!
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Movies");
+
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Download here")!
+      .trigger("click");
+    expect(wrapper.text()).toContain("media");
+
+    await wrapper.get("button.pe-btn-primary").trigger("click");
+    await flushPromises();
+    expect(postMock).toHaveBeenCalledWith(
+      "/api/v1/jobs",
+      expect.objectContaining({
+        body: expect.objectContaining({ folderId: "media" }),
       }),
     );
   });

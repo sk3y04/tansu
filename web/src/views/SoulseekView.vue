@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, ref } from "vue";
 import { api } from "../api/client";
+import PeDialog from "../components/PeDialog.vue";
+import PeDock from "../components/PeDock.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
 import PeSelect from "../components/PeSelect.vue";
 import PeState from "../components/PeState.vue";
-import { useViewInspector } from "../composables/useAppState";
+import { useAppState, useViewInspector } from "../composables/useAppState";
 import { useCopy } from "../composables/useCopy";
 import {
   apiErrorMessage,
@@ -14,8 +16,6 @@ import {
   statusColorVar,
   statusLabel,
 } from "../composables/useFormat";
-
-useViewInspector();
 
 interface SoulseekHealth {
   state: string;
@@ -68,10 +68,13 @@ interface SoulseekWatch {
   lastReconcileAt?: string;
 }
 
+const { activeView } = useAppState();
 const { copiedKey, copy } = useCopy();
+const isActive = computed(() => activeView.value === "soulseek");
 
 const health = ref<SoulseekHealth | null>(null);
 const settings = ref<SoulseekSettings | null>(null);
+const connectionDialogOpen = ref(false);
 const formBaseUrl = ref("");
 const formApiKey = ref("");
 const formDownloadsRoot = ref("");
@@ -116,6 +119,19 @@ const dockTab = ref<"jobs" | "shares" | "watch">("jobs");
 const notice = ref("");
 const errorBanner = ref("");
 
+const isConfigured = computed(() => Boolean(settings.value?.enabled && settings.value?.apiKeyConfigured));
+
+const healthLabel = computed(() => {
+  if (!health.value) return "Checking...";
+  if (!settings.value?.enabled) return "Not configured";
+  return statusLabel(health.value.state);
+});
+
+const healthColor = computed(() => {
+  if (!settings.value?.enabled) return "var(--text-3)";
+  return statusColorVar(health.value?.state);
+});
+
 function extensionOf(f: SearchFile): string {
   if (f.extensions) return f.extensions.replace(/^\./, "").toUpperCase();
   const ext = f.filename.split(".").pop() ?? "";
@@ -144,6 +160,9 @@ const selectedFile = computed<SearchFile | null>(() => {
   }
   return filteredFiles.value[0] ?? null;
 });
+
+const showInspectorPortal = computed(() => Boolean(isActive.value && selectedFile.value));
+useViewInspector(showInspectorPortal);
 
 async function loadAll(): Promise<void> {
   jobsLoading.value = jobs.value.length === 0;
@@ -186,6 +205,10 @@ onMounted(() => {
   void loadAll();
 });
 
+onActivated(() => {
+  void loadAll();
+});
+
 async function runSearch(): Promise<void> {
   const q = query.value.trim();
   if (!q || searching.value) return;
@@ -223,6 +246,7 @@ async function saveSettings(): Promise<void> {
     return;
   }
   formApiKey.value = "";
+  connectionDialogOpen.value = false;
   notice.value = "Saved slskd connection settings.";
   await loadAll();
 }
@@ -264,27 +288,35 @@ async function saveWatch(): Promise<void> {
 
 <template>
   <div class="slsk-root">
-    <Teleport to="#pe-toolbar-controls">
-      <div
-        v-if="health"
-        class="slsk-health-bar"
+    <Teleport
+      v-if="isActive"
+      to="#pe-toolbar-controls"
+    >
+      <span
+        class="pe-status-inline slsk-health-bar"
+        :style="{ color: healthColor }"
+        :title="health?.detail || ''"
       >
         <span
-          class="slsk-health-sq"
-          :style="{ background: statusColorVar(health.state) }"
+          class="pe-status-sq"
+          :style="{ background: healthColor }"
         />
-        <span :style="{ color: statusColorVar(health.state) }">
-          slskd: {{ statusLabel(health.state) }}
-        </span>
-        <span
-          v-if="health.detail"
-          class="slsk-muted pe-truncate"
-          style="max-width: 240px"
-        >{{ health.detail }}</span>
-      </div>
+        <span>slskd: {{ healthLabel }}</span>
+      </span>
       <button
         type="button"
         class="pe-btn-secondary pe-btn-sm"
+        @click="connectionDialogOpen = true"
+      >
+        <PeIcon
+          name="sliders"
+          :size="13"
+        />
+        <span>Connection</span>
+      </button>
+      <button
+        type="button"
+        class="pe-btn-ghost pe-btn-sm"
         @click="loadAll"
       >
         <PeIcon
@@ -393,9 +425,30 @@ async function saveWatch(): Promise<void> {
       <PeEmpty
         v-if="!results"
         icon="soulseek"
-        title="Search Soulseek via slskd"
-        hint="Configure slskd in the right inspector and run a search above. Direct transfer enqueueing from search is currently available via the tansu soulseek CLI."
-      />
+        :title="isConfigured ? 'Search Soulseek via slskd' : 'Connect an external slskd instance'"
+        :hint="
+          isConfigured
+            ? 'Enter a track, artist, or album query above to browse peer results. Direct transfer queueing from search is available via the tansu soulseek CLI.'
+            : 'Configure your slskd URL and API key to search peers, monitor transfers, and reconcile shares.'
+        "
+      >
+        <template
+          v-if="!isConfigured"
+          #actions
+        >
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            @click="connectionDialogOpen = true"
+          >
+            <PeIcon
+              name="sliders"
+              :size="13"
+            />
+            <span>Configure slskd</span>
+          </button>
+        </template>
+      </PeEmpty>
       <PeEmpty
         v-else-if="filteredFiles.length === 0"
         icon="search"
@@ -414,9 +467,9 @@ async function saveWatch(): Promise<void> {
             </th>
             <th
               class="pe-num-col"
-              style="width: 164px"
+              style="width: 108px"
             >
-              Size (bytes)
+              Size
             </th>
             <th style="width: 82px">
               Format
@@ -443,9 +496,11 @@ async function saveWatch(): Promise<void> {
               {{ f.filename }}
             </td>
             <td>{{ f.username || "—" }}</td>
-            <td class="pe-num-col">
-              <span>{{ formatBytes(f.size) }}</span>
-              <span class="slsk-bytes-raw"> ({{ f.size.toLocaleString() }})</span>
+            <td
+              class="pe-num-col"
+              :title="`${f.size.toLocaleString()} bytes`"
+            >
+              {{ formatBytes(f.size) }}
             </td>
             <td class="slsk-muted">
               {{ extensionOf(f) || "—" }}
@@ -458,392 +513,411 @@ async function saveWatch(): Promise<void> {
       </table>
     </div>
 
-    <!-- Docked Bottom Tabbed Pane (240px): Jobs / Curated Shares / Reconcile Watch -->
-    <div class="pe-dock">
-      <div class="pe-dock-bar">
-        <div class="pe-dock-tabs">
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': dockTab === 'jobs' }]"
-            @click="dockTab = 'jobs'"
-          >
-            <PeIcon
-              name="jobs"
-              :size="13"
-            />
-            <span>Jobs</span>
-            <span class="pe-tab-count">{{ jobs.length }}</span>
-          </button>
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': dockTab === 'shares' }]"
-            @click="dockTab = 'shares'"
-          >
-            <PeIcon
-              name="folder"
-              :size="13"
-            />
-            <span>Curated shares</span>
-            <span class="pe-tab-count">{{ shares.length }}</span>
-          </button>
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': dockTab === 'watch' }]"
-            @click="dockTab = 'watch'"
-          >
-            <PeIcon
-              name="watches"
-              :size="13"
-            />
-            <span>Reconcile watch</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="pe-dock-body">
-        <!-- Jobs Tab -->
-        <template v-if="dockTab === 'jobs'">
-          <PeState
-            v-if="jobsLoading"
-            state="loading"
-            message="Loading Soulseek jobs..."
+    <!-- Resizable Docked Bottom Tabbed Pane: Jobs / Curated Shares / Reconcile Watch -->
+    <PeDock
+      storage-key="pe.dock.soulseek"
+      :default-height="230"
+    >
+      <template #tabs>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'jobs' }]"
+          @click="dockTab = 'jobs'"
+        >
+          <PeIcon
+            name="jobs"
+            :size="13"
           />
-          <div
-            v-else-if="jobs.length === 0"
-            class="slsk-dock-empty"
-          >
-            No durable Soulseek download jobs recorded.
-          </div>
-          <table
-            v-else
-            class="pe-table"
-          >
-            <thead>
-              <tr>
-                <th style="width: 150px">
-                  Job ID
-                </th>
-                <th>Query</th>
-                <th
-                  class="pe-num-col"
-                  style="width: 72px"
-                >
-                  Files
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 96px"
-                >
-                  Size
-                </th>
-                <th style="width: 108px">
-                  State
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 148px"
-                >
-                  Created
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 84px"
-                >
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="j in jobs"
-                :key="j.id"
-              >
-                <td class="pe-mono slsk-muted pe-truncate">
-                  {{ j.id }}
-                </td>
-                <td class="pe-truncate">
-                  {{ j.query || "—" }}
-                </td>
-                <td class="pe-num-col">
-                  {{ j.fileCount ?? 0 }}
-                </td>
-                <td class="pe-num-col">
-                  {{ formatBytes(j.bytesTotal) }}
-                </td>
-                <td>
-                  <span
-                    class="pe-status-inline"
-                    :style="{ color: statusColorVar(j.state) }"
-                  >
-                    <span
-                      class="pe-status-sq"
-                      :style="{ background: statusColorVar(j.state) }"
-                    />
-                    <span>{{ statusLabel(j.state) }}</span>
-                  </span>
-                </td>
-                <td class="pe-num-col slsk-muted">
-                  {{ formatTimestamp(j.createdAt) }}
-                </td>
-                <td class="pe-num-col">
-                  <button
-                    type="button"
-                    class="pe-btn-destructive pe-btn-xs"
-                    :disabled="cancellingId === j.id"
-                    @click="cancelJob(j.id)"
-                  >
-                    <PeIcon
-                      name="ban"
-                      :size="11"
-                    />
-                    <span>Cancel</span>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
+          <span>Jobs</span>
+          <span class="pe-tab-count">{{ jobs.length }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'shares' }]"
+          @click="dockTab = 'shares'"
+        >
+          <PeIcon
+            name="folder"
+            :size="13"
+          />
+          <span>Curated shares</span>
+          <span class="pe-tab-count">{{ shares.length }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': dockTab === 'watch' }]"
+          @click="dockTab = 'watch'"
+        >
+          <PeIcon
+            name="watches"
+            :size="13"
+          />
+          <span>Reconcile watch</span>
+        </button>
+      </template>
 
-        <!-- Curated Shares Tab -->
-        <template v-else-if="dockTab === 'shares'">
-          <div
-            v-if="shares.length === 0"
-            class="slsk-dock-empty"
-          >
-            No curated Soulseek shares configured.
-          </div>
-          <table
-            v-else
-            class="pe-table"
-          >
-            <thead>
-              <tr>
-                <th>Alias folder</th>
-                <th>Rule ID</th>
-                <th
-                  class="pe-num-col"
-                  style="width: 90px"
-                >
-                  Files
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="sh in shares"
-                :key="sh.name + (sh.directory ?? '')"
-              >
-                <td style="font-weight: 500">
-                  {{ sh.name }}
-                </td>
-                <td class="pe-mono slsk-muted">
-                  {{ sh.directory || "—" }}
-                </td>
-                <td class="pe-num-col">
-                  {{ sh.fileCount ?? 0 }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
-
-        <!-- Reconcile Watch Tab -->
+      <template v-if="dockTab === 'jobs'">
+        <PeState
+          v-if="jobsLoading"
+          state="loading"
+          message="Loading Soulseek jobs..."
+        />
         <div
+          v-else-if="jobs.length === 0"
+          class="slsk-dock-empty"
+        >
+          No durable Soulseek download jobs recorded.
+        </div>
+        <table
           v-else
-          class="slsk-watch-pad"
+          class="pe-table"
         >
-          <div class="slsk-watch-row">
-            <label class="pe-switch-row">
-              <input
-                v-model="watchEnabled"
-                type="checkbox"
-                role="switch"
-                class="pe-switch"
+          <thead>
+            <tr>
+              <th style="width: 150px">
+                Job ID
+              </th>
+              <th>Query</th>
+              <th
+                class="pe-num-col"
+                style="width: 72px"
               >
-              <span>Enable reconcile watch</span>
-            </label>
-            <div class="slsk-watch-interval">
-              <label
-                class="pe-label"
-                for="slsk-interval"
-                style="margin: 0"
-              >Interval (seconds)</label>
-              <input
-                id="slsk-interval"
-                v-model.number="watchInterval"
-                class="pe-input pe-input-sm pe-tabular"
-                style="width: 88px"
-                type="number"
-                min="10"
+                Files
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 96px"
               >
-            </div>
-            <button
-              type="button"
-              class="pe-btn-primary pe-btn-sm"
-              :disabled="savingWatch"
-              @click="saveWatch"
+                Size
+              </th>
+              <th style="width: 108px">
+                State
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 148px"
+              >
+                Created
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 84px"
+              >
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="j in jobs"
+              :key="j.id"
             >
-              <PeIcon
-                name="save"
-                :size="13"
-              />
-              <span>{{ savingWatch ? "Saving..." : "Save" }}</span>
-            </button>
-          </div>
-          <div
-            v-if="watchCfg?.lastReconcileAt"
-            class="slsk-muted pe-tabular"
-            style="font-size: 12px; margin-top: 10px"
-          >
-            Last reconcile: {{ formatTimestamp(watchCfg.lastReconcileAt) }}
-          </div>
-        </div>
-      </div>
-    </div>
+              <td class="pe-mono slsk-muted pe-truncate">
+                {{ j.id }}
+              </td>
+              <td class="pe-truncate">
+                {{ j.query || "—" }}
+              </td>
+              <td class="pe-num-col">
+                {{ j.fileCount ?? 0 }}
+              </td>
+              <td class="pe-num-col">
+                {{ formatBytes(j.bytesTotal) }}
+              </td>
+              <td>
+                <span
+                  class="pe-status-inline"
+                  :style="{ color: statusColorVar(j.state) }"
+                >
+                  <span
+                    class="pe-status-sq"
+                    :style="{ background: statusColorVar(j.state) }"
+                  />
+                  <span>{{ statusLabel(j.state) }}</span>
+                </span>
+              </td>
+              <td class="pe-num-col slsk-muted">
+                {{ formatTimestamp(j.createdAt) }}
+              </td>
+              <td class="pe-num-col">
+                <button
+                  type="button"
+                  class="pe-btn-destructive pe-btn-xs"
+                  :disabled="cancellingId === j.id"
+                  @click="cancelJob(j.id)"
+                >
+                  <PeIcon
+                    name="ban"
+                    :size="11"
+                  />
+                  <span>Cancel</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
 
-    <!-- Contextual Right Inspector: slskd Connection + Selected Search Result -->
-    <Teleport to="#pe-inspector-content">
-      <div class="pe-insp-body">
-        <div class="pe-insp-header">
-          <span class="pe-insp-header-title">
-            <PeIcon
-              name="soulseek"
-              :size="14"
-            />
-            <span>slskd connection</span>
-          </span>
-        </div>
-        <form
-          class="pe-form-stack"
-          @submit.prevent="saveSettings"
+      <template v-else-if="dockTab === 'shares'">
+        <div
+          v-if="shares.length === 0"
+          class="slsk-dock-empty"
         >
-          <div>
-            <label
-              class="pe-label"
-              for="slsk-base-url"
-            >Base URL</label>
-            <input
-              id="slsk-base-url"
-              v-model="formBaseUrl"
-              class="pe-input pe-mono"
-              type="url"
-              placeholder="http://127.0.0.1:5030"
+          No curated Soulseek shares configured.
+        </div>
+        <table
+          v-else
+          class="pe-table"
+        >
+          <thead>
+            <tr>
+              <th>Alias folder</th>
+              <th>Rule ID</th>
+              <th
+                class="pe-num-col"
+                style="width: 90px"
+              >
+                Files
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="sh in shares"
+              :key="sh.name + (sh.directory ?? '')"
             >
-          </div>
-          <div>
-            <label
-              class="pe-label"
-              for="slsk-api-key"
-            >API key (write-only)</label>
-            <input
-              id="slsk-api-key"
-              v-model="formApiKey"
-              class="pe-input pe-mono"
-              type="password"
-              autocomplete="off"
-              :placeholder="settings?.apiKeyConfigured ? 'Stored (type to replace)' : 'Not configured'"
-            >
-          </div>
-          <div>
-            <label
-              class="pe-label"
-              for="slsk-dl-root"
-            >slskd downloads root</label>
-            <input
-              id="slsk-dl-root"
-              v-model="formDownloadsRoot"
-              class="pe-input pe-mono"
-              type="text"
-              placeholder="/downloads"
-            >
-          </div>
+              <td style="font-weight: 500">
+                {{ sh.name }}
+              </td>
+              <td class="pe-mono slsk-muted">
+                {{ sh.directory || "—" }}
+              </td>
+              <td class="pe-num-col">
+                {{ sh.fileCount ?? 0 }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
+      <div
+        v-else
+        class="slsk-watch-pad"
+      >
+        <div class="slsk-watch-row">
           <label class="pe-switch-row">
             <input
-              v-model="formEnabled"
+              v-model="watchEnabled"
               type="checkbox"
               role="switch"
               class="pe-switch"
             >
-            <span :class="['pe-switch-label', { 'pe-switch-label--on': formEnabled }]">
-              {{ formEnabled ? "Enabled" : "Disabled" }}
-            </span>
+            <span>Enable reconcile watch</span>
           </label>
-          <div>
-            <button
-              type="submit"
-              class="pe-btn-primary pe-btn-sm"
-              :disabled="savingSettings"
-            >
-              <PeIcon
-                name="save"
-                :size="13"
-              />
-              <span>{{ savingSettings ? "Saving..." : "Save connection" }}</span>
-            </button>
-          </div>
-        </form>
-
-        <div
-          v-if="health?.warnings?.length"
-          class="slsk-insp-section"
-        >
-          <div class="pe-label">
-            Health warnings
-          </div>
-          <div
-            v-for="(w, idx) in health.warnings"
-            :key="idx"
-            class="slsk-warn-line"
-          >
-            {{ w }}
-          </div>
-        </div>
-
-        <div
-          v-if="selectedFile"
-          class="slsk-insp-section"
-        >
-          <div class="pe-label">
-            Selected search result
-          </div>
-          <div
-            class="pe-kv-grid"
-            style="margin-bottom: 10px"
-          >
-            <span class="pe-kv-k">User</span>
-            <span class="pe-kv-v">{{ selectedFile.username || "—" }}</span>
-            <span class="pe-kv-k">Size</span>
-            <span class="pe-kv-v pe-tabular">{{ formatBytes(selectedFile.size) }}</span>
-            <span class="pe-kv-k">Format</span>
-            <span class="pe-kv-v">{{ extensionOf(selectedFile) || "—" }}</span>
-            <span class="pe-kv-k">Bitrate</span>
-            <span class="pe-kv-v pe-tabular">
-              {{ selectedFile.bitRate ? `${selectedFile.bitRate} kbps` : "—" }}
-            </span>
-          </div>
-          <div class="pe-label-row">
-            <span
+          <div class="slsk-watch-interval">
+            <label
               class="pe-label"
+              for="slsk-interval"
               style="margin: 0"
-            >Remote path</span>
-            <button
-              type="button"
-              :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'slsk-path' }]"
-              @click="copy('slsk-path', selectedFile.filename)"
+            >Interval (seconds)</label>
+            <input
+              id="slsk-interval"
+              v-model.number="watchInterval"
+              class="pe-input pe-input-sm pe-tabular"
+              style="width: 88px"
+              type="number"
+              min="10"
             >
-              <PeIcon
-                :name="copiedKey === 'slsk-path' ? 'check' : 'copy'"
-                :size="11"
-              />
-              <span>{{ copiedKey === "slsk-path" ? "Copied" : "Copy" }}</span>
-            </button>
           </div>
-          <div class="pe-mono-box">
-            {{ selectedFile.filename }}
-          </div>
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            :disabled="savingWatch"
+            @click="saveWatch"
+          >
+            <PeIcon
+              name="save"
+              :size="13"
+            />
+            <span>{{ savingWatch ? "Saving..." : "Save" }}</span>
+          </button>
+        </div>
+        <div
+          v-if="watchCfg?.lastReconcileAt"
+          class="slsk-muted pe-tabular"
+          style="font-size: 12px; margin-top: 10px"
+        >
+          Last reconcile: {{ formatTimestamp(watchCfg.lastReconcileAt) }}
+        </div>
+      </div>
+    </PeDock>
+
+    <!-- Contextual Right Inspector (only when a search result is selected) -->
+    <Teleport
+      v-if="showInspectorPortal && selectedFile"
+      to="#pe-inspector-content"
+    >
+      <div class="pe-insp-body">
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="audio"
+              :size="14"
+            />
+            <span>Selected file</span>
+          </span>
+        </div>
+        <div
+          class="pe-kv-grid"
+          style="margin-bottom: 12px"
+        >
+          <span class="pe-kv-k">User</span>
+          <span class="pe-kv-v">{{ selectedFile.username || "—" }}</span>
+          <span class="pe-kv-k">Size</span>
+          <span class="pe-kv-v pe-tabular">{{ formatBytes(selectedFile.size) }}</span>
+          <span class="pe-kv-k">Format</span>
+          <span class="pe-kv-v">{{ extensionOf(selectedFile) || "—" }}</span>
+          <span class="pe-kv-k">Bitrate</span>
+          <span class="pe-kv-v pe-tabular">
+            {{ selectedFile.bitRate ? `${selectedFile.bitRate} kbps` : "—" }}
+          </span>
+        </div>
+        <div class="pe-label-row">
+          <span
+            class="pe-label"
+            style="margin: 0"
+          >Remote path</span>
+          <button
+            type="button"
+            :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'slsk-path' }]"
+            @click="copy('slsk-path', selectedFile.filename)"
+          >
+            <PeIcon
+              :name="copiedKey === 'slsk-path' ? 'check' : 'copy'"
+              :size="11"
+            />
+            <span>{{ copiedKey === "slsk-path" ? "Copied" : "Copy" }}</span>
+          </button>
+        </div>
+        <div class="pe-mono-box">
+          {{ selectedFile.filename }}
         </div>
       </div>
     </Teleport>
+
+    <!-- slskd Connection Dialog (keeps setup accessible on every screen size) -->
+    <PeDialog v-model:open="connectionDialogOpen">
+      <template #title>
+        slskd connection
+      </template>
+      <template #description>
+        Configure the external slskd instance used for Soulseek search and transfer reconciliation.
+      </template>
+
+      <div
+        v-if="health?.detail"
+        class="pe-mono-box"
+        :style="{ color: healthColor }"
+      >
+        {{ health.detail }}
+      </div>
+
+      <form
+        id="slsk-conn-form"
+        class="pe-form-stack"
+        @submit.prevent="saveSettings"
+      >
+        <div>
+          <label
+            class="pe-label"
+            for="slsk-base-url"
+          >Base URL</label>
+          <input
+            id="slsk-base-url"
+            v-model="formBaseUrl"
+            class="pe-input pe-mono"
+            type="url"
+            placeholder="http://127.0.0.1:5030"
+          >
+        </div>
+        <div>
+          <label
+            class="pe-label"
+            for="slsk-api-key"
+          >API key (write-only)</label>
+          <input
+            id="slsk-api-key"
+            v-model="formApiKey"
+            class="pe-input pe-mono"
+            type="password"
+            autocomplete="off"
+            :placeholder="settings?.apiKeyConfigured ? 'Stored (type to replace)' : 'Not configured'"
+          >
+        </div>
+        <div>
+          <label
+            class="pe-label"
+            for="slsk-dl-root"
+          >slskd downloads root</label>
+          <input
+            id="slsk-dl-root"
+            v-model="formDownloadsRoot"
+            class="pe-input pe-mono"
+            type="text"
+            placeholder="/downloads"
+          >
+        </div>
+        <label class="pe-switch-row">
+          <input
+            v-model="formEnabled"
+            type="checkbox"
+            role="switch"
+            class="pe-switch"
+          >
+          <span :class="['pe-switch-label', { 'pe-switch-label--on': formEnabled }]">
+            {{ formEnabled ? "Enabled" : "Disabled" }}
+          </span>
+        </label>
+      </form>
+
+      <div
+        v-if="health?.warnings?.length"
+        class="slsk-warn-block"
+      >
+        <div class="pe-label">
+          Warnings
+        </div>
+        <div
+          v-for="(w, idx) in health.warnings"
+          :key="idx"
+          class="slsk-warn-line"
+        >
+          {{ w }}
+        </div>
+      </div>
+
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="connectionDialogOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          form="slsk-conn-form"
+          class="pe-btn-primary pe-btn-sm"
+          :disabled="savingSettings"
+        >
+          <PeIcon
+            name="save"
+            :size="13"
+          />
+          <span>{{ savingSettings ? "Saving..." : "Save connection" }}</span>
+        </button>
+      </template>
+    </PeDialog>
   </div>
 </template>
 
@@ -856,17 +930,7 @@ async function saveWatch(): Promise<void> {
 }
 
 .slsk-health-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: 12px;
-}
-
-.slsk-health-sq {
-  width: 6px;
-  height: 6px;
-  display: inline-block;
-  flex-shrink: 0;
 }
 
 .slsk-filter-bar {
@@ -931,11 +995,6 @@ async function saveWatch(): Promise<void> {
   color: var(--text-2);
 }
 
-.slsk-bytes-raw {
-  font-size: 11px;
-  color: var(--text-3);
-}
-
 .slsk-dock-empty {
   padding: 14px;
   font-size: 12px;
@@ -959,9 +1018,8 @@ async function saveWatch(): Promise<void> {
   gap: 8px;
 }
 
-.slsk-insp-section {
-  margin-top: 14px;
-  padding-top: 12px;
+.slsk-warn-block {
+  padding-top: 8px;
   border-top: 1px solid var(--hairline);
 }
 

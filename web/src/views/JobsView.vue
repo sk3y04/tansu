@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
 import PeDialog from "../components/PeDialog.vue";
+import PeDock from "../components/PeDock.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
+import PeLogViewer from "../components/PeLogViewer.vue";
 import PeState from "../components/PeState.vue";
 import { useAppState, useViewInspector, type JobRecord } from "../composables/useAppState";
 import { useCopy } from "../composables/useCopy";
@@ -14,9 +16,10 @@ import {
   statusColorVar,
   statusLabel,
 } from "../composables/useFormat";
-import { useJobEvents, type JobEvent } from "../composables/useJobEvents";
+import { useJobEvents } from "../composables/useJobEvents";
+import { jobEventsToLogLines } from "../composables/useLogFormat";
 
-useViewInspector();
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 const STAGES = ["resolve", "collect", "process", "package", "complete"] as const;
 
@@ -24,6 +27,7 @@ const { jobs, selectedJobId, refreshJobs, setView } = useAppState();
 const { copiedKey, copy } = useCopy();
 
 const search = ref("");
+const statusFilter = ref<"all" | "active" | "failed" | "completed">("all");
 const detailTab = ref<"output" | "artifacts" | "manifest">("output");
 const initialLoading = ref(jobs.value.length === 0);
 const loadError = ref("");
@@ -50,30 +54,64 @@ onMounted(() => {
   void load();
 });
 
+onActivated(() => {
+  void load();
+});
+
+const statusCounts = computed(() => {
+  let active = 0;
+  let failed = 0;
+  let completed = 0;
+  for (const j of jobs.value) {
+    if (j.status === "running" || j.status === "queued") active++;
+    else if (j.status === "failed" || j.status === "cancelled") failed++;
+    else if (j.status === "completed") completed++;
+  }
+  return { all: jobs.value.length, active, failed, completed };
+});
+
 const filteredJobs = computed(() => {
   const q = search.value.trim().toLowerCase();
-  if (!q) return jobs.value;
-  return jobs.value.filter(
-    (j) =>
+  return jobs.value.filter((j) => {
+    if (statusFilter.value === "active" && j.status !== "running" && j.status !== "queued") {
+      return false;
+    }
+    if (statusFilter.value === "failed" && j.status !== "failed" && j.status !== "cancelled") {
+      return false;
+    }
+    if (statusFilter.value === "completed" && j.status !== "completed") {
+      return false;
+    }
+    if (!q) return true;
+    return (
       j.jobId.toLowerCase().includes(q) ||
       (j.session ?? "").toLowerCase().includes(q) ||
       j.status.toLowerCase().includes(q) ||
-      j.urls.some((u) => u.toLowerCase().includes(q)),
-  );
+      j.urls.some((u) => u.toLowerCase().includes(q))
+    );
+  });
 });
 
 const selected = computed<JobRecord | null>(() => {
   if (selectedJobId.value) {
-    const match = jobs.value.find((j) => j.jobId === selectedJobId.value);
+    const match = filteredJobs.value.find((j) => j.jobId === selectedJobId.value);
     if (match) return match;
   }
-  return filteredJobs.value[0] ?? jobs.value[0] ?? null;
+  return filteredJobs.value[0] ?? null;
 });
 
-const selectedId = computed<string | null>(() => selected.value?.jobId ?? null);
+const showInspectorPortal = computed(() => Boolean(props.active && selected.value));
+useViewInspector(showInspectorPortal);
+
+const selectedId = computed<string | null>(() =>
+  props.active ? (selected.value?.jobId ?? null) : null,
+);
 const { events, connected, ended } = useJobEvents(selectedId);
 
-// Refresh job snapshot immediately when SSE announces completion or cookie prompt
+const logLines = computed(() =>
+  jobEventsToLogLines(events.value, selected.value?.warnings, selected.value?.error),
+);
+
 watch(
   () => events.value.length,
   () => {
@@ -142,6 +180,16 @@ function selectJob(j: JobRecord): void {
   selectedJobId.value = j.jobId;
 }
 
+function onRowKeyDown(e: KeyboardEvent, idx: number): void {
+  if (e.key === "ArrowDown" && idx < filteredJobs.value.length - 1) {
+    e.preventDefault();
+    selectJob(filteredJobs.value[idx + 1]);
+  } else if (e.key === "ArrowUp" && idx > 0) {
+    e.preventDefault();
+    selectJob(filteredJobs.value[idx - 1]);
+  }
+}
+
 async function cancelJob(j: JobRecord): Promise<void> {
   actingJobId.value = j.jobId;
   actionError.value = "";
@@ -197,55 +245,12 @@ async function submitCookieConsent(): Promise<void> {
   cookieJob.value = null;
   await refreshJobs();
 }
-
-function formatEventPayload(ev: JobEvent): string {
-  const parts: string[] = [];
-  if (ev.stage) parts.push(`stage=${ev.stage}`);
-  if (ev.state) parts.push(`state=${ev.state}`);
-  if (ev.url) parts.push(ev.url);
-  if (ev.itemRef) parts.push(ev.itemRef);
-  if (typeof ev.written === "number" && ev.written > 0) {
-    parts.push(
-      ev.total ? `${formatBytes(ev.written)} / ${formatBytes(ev.total)}` : formatBytes(ev.written),
-    );
-  }
-  if (ev.reason) parts.push(ev.reason);
-  if (ev.detail) parts.push(ev.detail);
-  if (ev.domains?.length) parts.push(`domains=${ev.domains.join(",")}`);
-  if (ev.error) parts.push(`${ev.error.code ?? "error"}: ${ev.error.message ?? ""}`);
-  return parts.join(" ");
-}
-
-function formatEventLine(ev: JobEvent): string {
-  const time = ev.receivedAt ?? "--:--:--";
-  const seq = ev.sequence !== undefined ? `#${ev.sequence}` : "";
-  const kind = ev.kind ?? "event";
-  return [time, seq, `[${kind}]`, formatEventPayload(ev)].filter(Boolean).join(" ");
-}
-
-const fullOutputText = computed(() => {
-  const lines = events.value.map(formatEventLine);
-  for (const warn of selected.value?.warnings ?? []) {
-    lines.push(`[warning] ${warn}`);
-  }
-  if (selected.value?.error) {
-    lines.push(`[error] ${selected.value.error.code}: ${selected.value.error.message}`);
-  }
-  return lines.join("\n");
-});
-
-function eventLineColor(ev: JobEvent): string {
-  if (ev.error || ev.state === "failed") return "var(--err)";
-  if (ev.kind === "warning" || ev.kind === "cookie_consent" || ev.state === "cancelled") return "var(--warn)";
-  if (ev.kind === "item_done" || ev.state === "completed") return "var(--ok)";
-  return "var(--text-2)";
-}
 </script>
 
 <template>
   <div class="jobs-root">
-    <!-- Toolbar controls teleported into the 42px shell header -->
-    <Teleport to="#pe-toolbar-controls">
+    <!-- Filter & status bar -->
+    <div class="jobs-subbar">
       <div class="pe-search-wrap jobs-filter-wrap">
         <PeIcon
           name="search"
@@ -272,9 +277,49 @@ function eventLineColor(ev: JobEvent): string {
           />
         </button>
       </div>
+
+      <div
+        class="pe-seg-group"
+        role="group"
+        aria-label="Filter by status"
+      >
+        <button
+          type="button"
+          :class="['pe-seg-btn', { 'pe-seg-btn--active': statusFilter === 'all' }]"
+          @click="statusFilter = 'all'"
+        >
+          <span>All</span>
+          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.all }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-seg-btn', { 'pe-seg-btn--active': statusFilter === 'active' }]"
+          @click="statusFilter = 'active'"
+        >
+          <span>Active</span>
+          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.active }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-seg-btn', { 'pe-seg-btn--active': statusFilter === 'failed' }]"
+          @click="statusFilter = 'failed'"
+        >
+          <span>Failed</span>
+          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.failed }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-seg-btn', { 'pe-seg-btn--active': statusFilter === 'completed' }]"
+          @click="statusFilter = 'completed'"
+        >
+          <span>Completed</span>
+          <span class="pe-tabular jobs-seg-cnt">{{ statusCounts.completed }}</span>
+        </button>
+      </div>
+
       <button
         type="button"
-        class="pe-btn-secondary pe-btn-sm"
+        class="pe-btn-secondary pe-btn-sm jobs-refresh-btn"
         @click="load"
       >
         <PeIcon
@@ -283,7 +328,7 @@ function eventLineColor(ev: JobEvent): string {
         />
         <span>Refresh</span>
       </button>
-    </Teleport>
+    </div>
 
     <div
       v-if="actionError"
@@ -384,7 +429,7 @@ function eventLineColor(ev: JobEvent): string {
         </thead>
         <tbody>
           <tr
-            v-for="j in filteredJobs"
+            v-for="(j, idx) in filteredJobs"
             :key="j.jobId"
             :class="['jobs-row', { 'pe-row-selected': selected?.jobId === j.jobId }]"
             data-testid="job-row"
@@ -392,6 +437,7 @@ function eventLineColor(ev: JobEvent): string {
             @click="selectJob(j)"
             @keydown.enter.self="selectJob(j)"
             @keydown.space.prevent.self="selectJob(j)"
+            @keydown="onRowKeyDown($event, idx)"
           >
             <td class="jobs-cell-source pe-truncate">
               {{ jobPrimaryName(j) }}
@@ -483,291 +529,237 @@ function eventLineColor(ev: JobEvent): string {
               colspan="8"
               class="jobs-empty-cell"
             >
-              No jobs match "{{ search }}".
+              No jobs match the current filter.
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- Docked Bottom Detail Pane (240px): Output / Artifacts / Manifest -->
-    <div
+    <!-- Resizable Docked Bottom Detail Pane: Output / Artifacts / Manifest -->
+    <PeDock
       v-if="selected"
-      class="pe-dock"
-      data-testid="job-dock"
+      storage-key="pe.dock.jobs"
+      :default-height="260"
+      testid="job-dock"
     >
-      <div class="pe-dock-bar">
-        <div class="pe-dock-tabs">
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': detailTab === 'output' }]"
-            @click="detailTab = 'output'"
-          >
-            <PeIcon
-              name="terminal"
-              :size="13"
-            />
-            <span>Output</span>
-          </button>
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': detailTab === 'artifacts' }]"
-            @click="detailTab = 'artifacts'"
-          >
-            <PeIcon
-              name="package"
-              :size="13"
-            />
-            <span>Artifacts</span>
-            <span
-              v-if="selected.artifacts?.length"
-              class="pe-tab-count"
-            >{{ selected.artifacts.length }}</span>
-          </button>
-          <button
-            type="button"
-            :class="['pe-tab', { 'pe-tab-active': detailTab === 'manifest' }]"
-            @click="detailTab = 'manifest'"
-          >
-            <PeIcon
-              name="file-json"
-              :size="13"
-            />
-            <span>Manifest</span>
-          </button>
-        </div>
-
-        <div class="jobs-dock-meta">
-          <button
-            v-if="detailTab === 'output' && fullOutputText"
-            type="button"
-            :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'job-log' }]"
-            @click="copy('job-log', fullOutputText)"
-          >
-            <PeIcon
-              :name="copiedKey === 'job-log' ? 'check' : 'copy'"
-              :size="11"
-            />
-            <span>{{ copiedKey === "job-log" ? "Copied" : "Copy log" }}</span>
-          </button>
-          <span
-            v-if="selected.status === 'running' || selected.status === 'queued'"
-            class="pe-status-inline jobs-sse-state"
-            :style="{ color: connected ? 'var(--ok)' : 'var(--warn)' }"
-          >
-            <span
-              class="pe-status-sq"
-              :style="{ background: connected ? 'var(--ok)' : 'var(--warn)' }"
-            />
-            <span>{{ connected ? "SSE live" : "Reconnecting" }}</span>
-          </span>
-          <span
-            v-else-if="ended"
-            class="jobs-sse-state"
-          >
-            Stream closed
-          </span>
-          <span class="pe-mono jobs-dock-id">{{ selected.jobId }}</span>
-        </div>
-      </div>
-
-      <div class="pe-dock-body jobs-dock-body">
-        <!-- Output Tab (Live SSE Event Log + Warnings + Error) -->
-        <div
-          v-if="detailTab === 'output'"
-          class="jobs-output pe-mono"
+      <template #tabs>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': detailTab === 'output' }]"
+          @click="detailTab = 'output'"
         >
-          <div
-            v-for="(ev, idx) in events"
-            :key="ev.sequence ?? idx"
-            class="jobs-log-line"
-          >
-            <span class="jobs-log-ts">{{ ev.receivedAt ?? "--:--:--" }}</span>
-            <span
-              v-if="ev.sequence !== undefined"
-              class="jobs-log-seq"
-            >#{{ ev.sequence }}</span>
-            <span
-              class="jobs-log-kind"
-              :style="{ color: eventLineColor(ev) }"
-            >[{{ ev.kind ?? "event" }}]</span>
-            <span
-              class="jobs-log-msg"
-              :style="{ color: eventLineColor(ev) }"
-            >{{ formatEventPayload(ev) }}</span>
-          </div>
-          <div
-            v-for="(warn, i) in selected.warnings ?? []"
-            :key="`w-${i}`"
-            class="jobs-log-line"
-            style="color: var(--warn)"
-          >
-            [warning] {{ warn }}
-          </div>
-          <div
-            v-if="selected.error"
-            class="jobs-log-line"
-            style="color: var(--err)"
-          >
-            [error] {{ selected.error.code }}: {{ selected.error.message }}
-          </div>
-          <div
-            v-if="events.length === 0 && !selected.error && !(selected.warnings?.length)"
-            class="jobs-dock-empty"
-          >
-            {{ selected.status === "running" || selected.status === "queued" ? "Waiting for SSE events..." : "No buffered stream events for this job." }}
-          </div>
-        </div>
-
-        <!-- Artifacts Tab (Real job.artifacts[] with copyable SHA-256) -->
-        <div
-          v-else-if="detailTab === 'artifacts'"
-          class="jobs-artifacts-wrap"
+          <PeIcon
+            name="terminal"
+            :size="13"
+          />
+          <span>Output</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': detailTab === 'artifacts' }]"
+          @click="detailTab = 'artifacts'"
         >
-          <div
-            v-if="!selected.artifacts?.length"
-            class="jobs-dock-empty-pad"
-          >
-            No artifacts recorded for this job yet.
-          </div>
-          <table
-            v-else
-            class="pe-table"
-          >
-            <thead>
-              <tr>
-                <th>Filename</th>
-                <th style="width: 84px">
-                  Kind
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 96px"
-                >
-                  Size
-                </th>
-                <th>SHA-256</th>
-                <th
-                  class="pe-num-col"
-                  style="width: 84px"
-                >
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="art in selected.artifacts"
-                :key="art.sha256 + art.name"
-              >
-                <td class="pe-mono">
-                  {{ art.name }}
-                </td>
-                <td class="jobs-cell-muted">
-                  {{ art.kind || "other" }}
-                </td>
-                <td class="pe-num-col">
-                  {{ formatBytes(art.bytes) }}
-                </td>
-                <td
-                  class="pe-mono jobs-cell-muted pe-truncate"
-                  style="max-width: 300px"
-                  :title="art.sha256"
-                >
-                  {{ art.sha256 || "—" }}
-                </td>
-                <td class="pe-num-col">
-                  <button
-                    v-if="art.sha256"
-                    type="button"
-                    :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === `art-${art.name}` }]"
-                    @click="copy(`art-${art.name}`, art.sha256)"
-                  >
-                    <PeIcon
-                      :name="copiedKey === `art-${art.name}` ? 'check' : 'copy'"
-                      :size="11"
-                    />
-                    <span>{{ copiedKey === `art-${art.name}` ? "Copied" : "Copy" }}</span>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+          <PeIcon
+            name="package"
+            :size="13"
+          />
+          <span>Artifacts</span>
+          <span
+            v-if="selected.artifacts?.length"
+            class="pe-tab-count"
+          >{{ selected.artifacts.length }}</span>
+        </button>
+        <button
+          type="button"
+          :class="['pe-tab', { 'pe-tab-active': detailTab === 'manifest' }]"
+          @click="detailTab = 'manifest'"
+        >
+          <PeIcon
+            name="file-json"
+            :size="13"
+          />
+          <span>Manifest</span>
+        </button>
+      </template>
 
-        <!-- Manifest Tab (Real JobDTO Metadata & Stage Progression) -->
+      <template #actions>
+        <span
+          v-if="selected.status === 'running' || selected.status === 'queued'"
+          class="pe-status-inline jobs-sse-state"
+          :style="{ color: connected ? 'var(--ok)' : 'var(--warn)' }"
+        >
+          <span
+            class="pe-status-sq"
+            :style="{ background: connected ? 'var(--ok)' : 'var(--warn)' }"
+          />
+          <span>{{ connected ? "SSE live" : "Reconnecting" }}</span>
+        </span>
+        <span
+          v-else-if="ended"
+          class="jobs-sse-state"
+        >
+          Stream closed
+        </span>
+        <span class="pe-mono jobs-dock-id">{{ selected.jobId }}</span>
+      </template>
+
+      <PeLogViewer
+        v-if="detailTab === 'output'"
+        :lines="logLines"
+        :empty-text="selected.status === 'running' || selected.status === 'queued' ? 'Waiting for SSE events...' : 'No buffered stream events for this job.'"
+        copy-key="job-log"
+      />
+
+      <div
+        v-else-if="detailTab === 'artifacts'"
+        class="jobs-artifacts-wrap"
+      >
         <div
+          v-if="!selected.artifacts?.length"
+          class="jobs-dock-empty-pad"
+        >
+          No artifacts recorded for this job yet.
+        </div>
+        <table
           v-else
-          class="jobs-manifest-pad"
+          class="pe-table"
         >
-          <div class="pe-kv-grid jobs-manifest-grid">
-            <span class="pe-kv-k">Job ID</span>
-            <span class="pe-kv-v pe-mono">{{ selected.jobId }}</span>
-
-            <span class="pe-kv-k">Session</span>
-            <span class="pe-kv-v pe-mono">{{ selected.session || "—" }}</span>
-
-            <span class="pe-kv-k">Pipeline stage</span>
-            <span class="pe-kv-v jobs-stages-inline">
-              <span
-                v-for="(st, idx) in STAGES"
-                :key="st"
-                class="jobs-stage-step"
+          <thead>
+            <tr>
+              <th>Filename</th>
+              <th style="width: 84px">
+                Kind
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 96px"
               >
-                <span
-                  :style="{
-                    color:
-                      idx < stageIndex(selected.stage)
-                        ? 'var(--ok)'
-                        : idx === stageIndex(selected.stage)
-                          ? 'var(--accent)'
-                          : 'var(--text-3)',
-                    fontWeight: idx === stageIndex(selected.stage) ? 600 : 400,
-                  }"
-                >{{ statusLabel(st) }}</span>
-                <span
-                  v-if="idx < STAGES.length - 1"
-                  class="jobs-stage-arrow"
-                >→</span>
-              </span>
-            </span>
+                Size
+              </th>
+              <th>SHA-256</th>
+              <th
+                class="pe-num-col"
+                style="width: 84px"
+              >
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="art in selected.artifacts"
+              :key="art.sha256 + art.name"
+            >
+              <td class="pe-mono">
+                {{ art.name }}
+              </td>
+              <td class="jobs-cell-muted">
+                {{ art.kind || "other" }}
+              </td>
+              <td class="pe-num-col">
+                {{ formatBytes(art.bytes) }}
+              </td>
+              <td
+                class="pe-mono jobs-cell-muted pe-truncate"
+                style="max-width: 300px"
+                :title="art.sha256"
+              >
+                {{ art.sha256 || "—" }}
+              </td>
+              <td class="pe-num-col">
+                <button
+                  v-if="art.sha256"
+                  type="button"
+                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === `art-${art.name}` }]"
+                  @click="copy(`art-${art.name}`, art.sha256)"
+                >
+                  <PeIcon
+                    :name="copiedKey === `art-${art.name}` ? 'check' : 'copy'"
+                    :size="11"
+                  />
+                  <span>{{ copiedKey === `art-${art.name}` ? "Copied" : "Copy" }}</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-            <span class="pe-kv-k">Source URLs</span>
-            <span class="pe-kv-v pe-mono">
-              <div
-                v-for="u in selected.urls"
-                :key="u"
-              >{{ u }}</div>
-            </span>
+      <div
+        v-else
+        class="jobs-manifest-pad"
+      >
+        <div class="pe-kv-grid jobs-manifest-grid">
+          <span class="pe-kv-k">Job ID</span>
+          <span class="pe-kv-v pe-mono">{{ selected.jobId }}</span>
 
-            <span class="pe-kv-k">Counts</span>
-            <span class="pe-kv-v pe-tabular">
-              {{ selected.counts?.done ?? 0 }} done, {{ selected.counts?.failed ?? 0 }} failed, {{ selected.counts?.skipped ?? 0 }} skipped of {{ selected.counts?.total ?? selected.urls.length }}
-            </span>
+          <span class="pe-kv-k">Session</span>
+          <span class="pe-kv-v pe-mono">{{ selected.session || "—" }}</span>
 
-            <span class="pe-kv-k">Bytes written</span>
-            <span class="pe-kv-v pe-tabular">{{ formatBytes(bytesForJob(selected)) }}</span>
-
-            <span class="pe-kv-k">Created</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
-
-            <span class="pe-kv-k">Finished</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.finishedAt) }}</span>
-
-            <template v-if="selected.error">
-              <span class="pe-kv-k">Error</span>
+          <span class="pe-kv-k">Pipeline stage</span>
+          <span class="pe-kv-v jobs-stages-inline">
+            <span
+              v-for="(st, idx) in STAGES"
+              :key="st"
+              class="jobs-stage-step"
+            >
               <span
-                class="pe-kv-v pe-mono"
-                style="color: var(--err)"
-              >{{ selected.error.code }}: {{ selected.error.message }}</span>
-            </template>
-          </div>
+                :style="{
+                  color:
+                    idx < stageIndex(selected.stage)
+                      ? 'var(--ok)'
+                      : idx === stageIndex(selected.stage)
+                        ? 'var(--accent)'
+                        : 'var(--text-3)',
+                  fontWeight: idx === stageIndex(selected.stage) ? 600 : 400,
+                }"
+              >{{ statusLabel(st) }}</span>
+              <span
+                v-if="idx < STAGES.length - 1"
+                class="jobs-stage-arrow"
+              >→</span>
+            </span>
+          </span>
+
+          <span class="pe-kv-k">Source URLs</span>
+          <span class="pe-kv-v pe-mono">
+            <div
+              v-for="u in selected.urls"
+              :key="u"
+            >{{ u }}</div>
+          </span>
+
+          <span class="pe-kv-k">Counts</span>
+          <span class="pe-kv-v pe-tabular">
+            {{ selected.counts?.done ?? 0 }} done, {{ selected.counts?.failed ?? 0 }} failed, {{ selected.counts?.skipped ?? 0 }} skipped of {{ selected.counts?.total ?? selected.urls.length }}
+          </span>
+
+          <span class="pe-kv-k">Bytes written</span>
+          <span class="pe-kv-v pe-tabular">{{ formatBytes(bytesForJob(selected)) }}</span>
+
+          <span class="pe-kv-k">Created</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
+
+          <span class="pe-kv-k">Finished</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.finishedAt) }}</span>
+
+          <template v-if="selected.error">
+            <span class="pe-kv-k">Error</span>
+            <span
+              class="pe-kv-v pe-mono"
+              style="color: var(--err)"
+            >{{ selected.error.code }}: {{ selected.error.message }}</span>
+          </template>
         </div>
       </div>
-    </div>
+    </PeDock>
 
-    <!-- Contextual Right Inspector -->
-    <Teleport to="#pe-inspector-content">
+    <!-- Contextual Right Inspector (mounted only when a job is selected) -->
+    <Teleport
+      v-if="showInspectorPortal && selected"
+      to="#pe-inspector-content"
+    >
       <div class="pe-insp-body">
         <div class="pe-insp-header">
           <span class="pe-insp-header-title">
@@ -775,145 +767,138 @@ function eventLineColor(ev: JobEvent): string {
               name="jobs"
               :size="14"
             />
-            <span>Selected operation</span>
+            <span>Selected job</span>
           </span>
         </div>
-        <template v-if="selected">
-          <div class="jobs-insp-title">
-            {{ jobPrimaryName(selected) }}
-          </div>
 
-          <div
-            v-if="selected.cookieConsent?.required"
-            class="jobs-consent-box"
-          >
-            <div class="jobs-consent-title">
-              <PeIcon
-                name="shield"
-                :size="13"
-              />
-              <span>Cookie consent required</span>
-            </div>
-            <div class="pe-mono jobs-consent-domains">
-              {{ selected.cookieConsent.domains?.join(", ") || "Source host" }}
-            </div>
-            <button
-              type="button"
-              class="pe-btn-primary pe-btn-sm"
-              @click="openCookieDialog(selected)"
-            >
-              <PeIcon
-                name="shield"
-                :size="13"
-              />
-              <span>Grant cookie consent</span>
-            </button>
-          </div>
+        <div class="jobs-insp-title">
+          {{ jobPrimaryName(selected) }}
+        </div>
 
-          <div class="pe-kv-grid jobs-insp-kv">
-            <span class="pe-kv-k">Job ID</span>
-            <span class="pe-kv-v pe-mono">{{ selected.jobId }}</span>
-            <span class="pe-kv-k">Session</span>
-            <span class="pe-kv-v pe-mono">{{ selected.session || "—" }}</span>
-            <span class="pe-kv-k">Status</span>
-            <span class="pe-kv-v">
-              <span
-                class="pe-status-inline"
-                :style="{ color: jobStatusColor(selected) }"
-              >
-                <span
-                  class="pe-status-sq"
-                  :style="{ background: jobStatusColor(selected) }"
-                />
-                <span>{{ jobStatusText(selected) }}</span>
-              </span>
-            </span>
-            <span class="pe-kv-k">Stage</span>
-            <span class="pe-kv-v">{{ statusLabel(selected.stage) }}</span>
-            <span class="pe-kv-k">Progress</span>
-            <span class="pe-kv-v pe-tabular">{{ progressPercent(selected) }}%</span>
-            <span class="pe-kv-k">Items</span>
-            <span class="pe-kv-v pe-tabular">
-              {{ selected.counts?.done ?? 0 }}/{{ selected.counts?.total ?? selected.urls.length }}
-            </span>
-            <span class="pe-kv-k">Written</span>
-            <span class="pe-kv-v pe-tabular">{{ formatBytes(bytesForJob(selected)) }}</span>
-            <span class="pe-kv-k">Created</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
-            <span class="pe-kv-k">Finished</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.finishedAt) }}</span>
-          </div>
-
-          <div class="pe-form-stack">
-            <div>
-              <div class="pe-label-row">
-                <span
-                  class="pe-label"
-                  style="margin: 0"
-                >Source URI</span>
-                <button
-                  type="button"
-                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'job-uri' }]"
-                  @click="copy('job-uri', selected.urls[0] ?? '')"
-                >
-                  <PeIcon
-                    :name="copiedKey === 'job-uri' ? 'check' : 'copy'"
-                    :size="11"
-                  />
-                  <span>{{ copiedKey === "job-uri" ? "Copied" : "Copy" }}</span>
-                </button>
-              </div>
-              <div class="pe-mono-box">
-                {{ selected.urls[0] ?? "—" }}
-              </div>
-            </div>
-
-            <div v-if="selected.artifacts?.length">
-              <div class="pe-label-row">
-                <span
-                  class="pe-label"
-                  style="margin: 0"
-                >
-                  SHA-256{{ selected.artifacts.length > 1 ? ` (1 of ${selected.artifacts.length})` : "" }}
-                </span>
-                <button
-                  type="button"
-                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'job-sha' }]"
-                  @click="copy('job-sha', selected.artifacts[0].sha256)"
-                >
-                  <PeIcon
-                    :name="copiedKey === 'job-sha' ? 'check' : 'copy'"
-                    :size="11"
-                  />
-                  <span>{{ copiedKey === "job-sha" ? "Copied" : "Copy" }}</span>
-                </button>
-              </div>
-              <div
-                class="pe-mono-box"
-                style="color: var(--ok)"
-              >
-                {{ selected.artifacts[0].sha256 || "—" }}
-              </div>
-            </div>
-
-            <div v-if="selected.error">
-              <div class="pe-label">
-                Error
-              </div>
-              <div
-                class="pe-mono-box"
-                style="color: var(--err)"
-              >
-                {{ selected.error.code }}: {{ selected.error.message }}
-              </div>
-            </div>
-          </div>
-        </template>
         <div
-          v-else
-          class="jobs-insp-empty"
+          v-if="selected.cookieConsent?.required"
+          class="jobs-consent-box"
         >
-          No job selected.
+          <div class="jobs-consent-title">
+            <PeIcon
+              name="shield"
+              :size="13"
+            />
+            <span>Cookie consent required</span>
+          </div>
+          <div class="pe-mono jobs-consent-domains">
+            {{ selected.cookieConsent.domains?.join(", ") || "Source host" }}
+          </div>
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            @click="openCookieDialog(selected)"
+          >
+            <PeIcon
+              name="shield"
+              :size="13"
+            />
+            <span>Grant cookie consent</span>
+          </button>
+        </div>
+
+        <div class="pe-kv-grid jobs-insp-kv">
+          <span class="pe-kv-k">Job ID</span>
+          <span class="pe-kv-v pe-mono">{{ selected.jobId }}</span>
+          <span class="pe-kv-k">Session</span>
+          <span class="pe-kv-v pe-mono">{{ selected.session || "—" }}</span>
+          <span class="pe-kv-k">Status</span>
+          <span class="pe-kv-v">
+            <span
+              class="pe-status-inline"
+              :style="{ color: jobStatusColor(selected) }"
+            >
+              <span
+                class="pe-status-sq"
+                :style="{ background: jobStatusColor(selected) }"
+              />
+              <span>{{ jobStatusText(selected) }}</span>
+            </span>
+          </span>
+          <span class="pe-kv-k">Stage</span>
+          <span class="pe-kv-v">{{ statusLabel(selected.stage) }}</span>
+          <span class="pe-kv-k">Progress</span>
+          <span class="pe-kv-v pe-tabular">{{ progressPercent(selected) }}%</span>
+          <span class="pe-kv-k">Items</span>
+          <span class="pe-kv-v pe-tabular">
+            {{ selected.counts?.done ?? 0 }}/{{ selected.counts?.total ?? selected.urls.length }}
+          </span>
+          <span class="pe-kv-k">Written</span>
+          <span class="pe-kv-v pe-tabular">{{ formatBytes(bytesForJob(selected)) }}</span>
+          <span class="pe-kv-k">Created</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.createdAt) }}</span>
+          <span class="pe-kv-k">Finished</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.finishedAt) }}</span>
+        </div>
+
+        <div class="pe-form-stack">
+          <div>
+            <div class="pe-label-row">
+              <span
+                class="pe-label"
+                style="margin: 0"
+              >Source URI</span>
+              <button
+                type="button"
+                :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'job-uri' }]"
+                @click="copy('job-uri', selected.urls[0] ?? '')"
+              >
+                <PeIcon
+                  :name="copiedKey === 'job-uri' ? 'check' : 'copy'"
+                  :size="11"
+                />
+                <span>{{ copiedKey === "job-uri" ? "Copied" : "Copy" }}</span>
+              </button>
+            </div>
+            <div class="pe-mono-box">
+              {{ selected.urls[0] ?? "—" }}
+            </div>
+          </div>
+
+          <div v-if="selected.artifacts?.length">
+            <div class="pe-label-row">
+              <span
+                class="pe-label"
+                style="margin: 0"
+              >
+                SHA-256{{ selected.artifacts.length > 1 ? ` (1 of ${selected.artifacts.length})` : "" }}
+              </span>
+              <button
+                type="button"
+                :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'job-sha' }]"
+                @click="copy('job-sha', selected.artifacts[0].sha256)"
+              >
+                <PeIcon
+                  :name="copiedKey === 'job-sha' ? 'check' : 'copy'"
+                  :size="11"
+                />
+                <span>{{ copiedKey === "job-sha" ? "Copied" : "Copy" }}</span>
+              </button>
+            </div>
+            <div
+              class="pe-mono-box"
+              style="color: var(--ok)"
+            >
+              {{ selected.artifacts[0].sha256 || "—" }}
+            </div>
+          </div>
+
+          <div v-if="selected.error">
+            <div class="pe-label">
+              Error
+            </div>
+            <div
+              class="pe-mono-box"
+              style="color: var(--err)"
+            >
+              {{ selected.error.code }}: {{ selected.error.message }}
+            </div>
+          </div>
         </div>
       </div>
     </Teleport>
@@ -981,8 +966,28 @@ function eventLineColor(ev: JobEvent): string {
   min-height: 0;
 }
 
+.jobs-subbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
 .jobs-filter-wrap {
-  width: 210px;
+  width: 220px;
+}
+
+.jobs-seg-cnt {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.jobs-refresh-btn {
+  margin-left: auto;
 }
 
 .jobs-alert-strip {
@@ -1048,66 +1053,10 @@ function eventLineColor(ev: JobEvent): string {
   color: var(--text-3);
 }
 
-.jobs-dock-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.jobs-sse-state {
-  font-size: 12px;
-  color: var(--text-3);
-}
-
+.jobs-sse-state,
 .jobs-dock-id {
   font-size: 12px;
   color: var(--text-3);
-}
-
-.jobs-dock-body {
-  padding: 0;
-}
-
-.jobs-output {
-  padding: 10px 14px;
-  font-size: 12px;
-  line-height: 1.65;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.jobs-log-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  word-break: break-word;
-}
-
-.jobs-log-ts {
-  color: var(--text-3);
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.jobs-log-seq {
-  color: var(--text-3);
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.jobs-log-kind {
-  flex-shrink: 0;
-}
-
-.jobs-log-msg {
-  min-width: 0;
-  word-break: break-word;
-}
-
-.jobs-dock-empty {
-  color: var(--text-3);
-  font-family: var(--pe-font-ui);
 }
 
 .jobs-dock-empty-pad {
@@ -1153,11 +1102,6 @@ function eventLineColor(ev: JobEvent): string {
 
 .jobs-insp-kv {
   margin-bottom: 14px;
-}
-
-.jobs-insp-empty {
-  font-size: 12px;
-  color: var(--text-3);
 }
 
 .jobs-consent-box {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, ref } from "vue";
 import { api } from "../api/client";
 import PeDialog from "../components/PeDialog.vue";
 import PeEmpty from "../components/PeEmpty.vue";
@@ -15,7 +15,7 @@ import {
   statusLabel,
 } from "../composables/useFormat";
 
-useViewInspector();
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 interface HistoryRun {
   id: string;
@@ -70,6 +70,9 @@ const selected = computed<HistoryRun | null>(() => {
   return filtered.value[0] ?? null;
 });
 
+const showInspectorPortal = computed(() => Boolean(props.active && selected.value));
+useViewInspector(showInspectorPortal);
+
 async function load(): Promise<void> {
   loading.value = runs.value.length === 0;
   loadError.value = "";
@@ -87,6 +90,10 @@ async function load(): Promise<void> {
 }
 
 onMounted(() => {
+  void load();
+});
+
+onActivated(() => {
   void load();
 });
 
@@ -122,7 +129,7 @@ async function clearAll(): Promise<void> {
 
 <template>
   <div class="hist-root">
-    <Teleport to="#pe-toolbar-controls">
+    <div class="hist-subbar">
       <div class="pe-search-wrap hist-search">
         <PeIcon
           name="search"
@@ -157,19 +164,32 @@ async function clearAll(): Promise<void> {
           aria-label="Filter by status"
         />
       </div>
-      <button
-        type="button"
-        class="pe-btn-destructive pe-btn-sm"
-        :disabled="runs.length === 0"
-        @click="clearDialogOpen = true"
-      >
-        <PeIcon
-          name="trash"
-          :size="13"
-        />
-        <span>Clear all</span>
-      </button>
-    </Teleport>
+      <div class="hist-bar-right">
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="load"
+        >
+          <PeIcon
+            name="refresh"
+            :size="13"
+          />
+          <span>Refresh</span>
+        </button>
+        <button
+          type="button"
+          class="pe-btn-destructive pe-btn-sm"
+          :disabled="runs.length === 0"
+          @click="clearDialogOpen = true"
+        >
+          <PeIcon
+            name="trash"
+            :size="13"
+          />
+          <span>Clear all</span>
+        </button>
+      </div>
+    </div>
 
     <div
       v-if="actionError"
@@ -324,107 +344,102 @@ async function clearAll(): Promise<void> {
       </table>
     </div>
 
-    <Teleport to="#pe-inspector-content">
+    <Teleport
+      v-if="showInspectorPortal && selected"
+      to="#pe-inspector-content"
+    >
       <div class="pe-insp-body">
-        <template v-if="selected">
-          <div class="pe-insp-header">
-            <span class="pe-insp-header-title">
-              <PeIcon
-                name="history"
-                :size="14"
-              />
-              <span>History run</span>
-            </span>
-          </div>
-          <div class="pe-kv-grid hist-insp-kv">
-            <span class="pe-kv-k">Run ID</span>
-            <span class="pe-kv-v pe-mono">{{ selected.id }}</span>
-            <span class="pe-kv-k">Site</span>
-            <span class="pe-kv-v">{{ selected.site || "—" }}</span>
-            <span class="pe-kv-k">Status</span>
-            <span class="pe-kv-v">
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="history"
+              :size="14"
+            />
+            <span>History run</span>
+          </span>
+        </div>
+        <div class="pe-kv-grid hist-insp-kv">
+          <span class="pe-kv-k">Run ID</span>
+          <span class="pe-kv-v pe-mono">{{ selected.id }}</span>
+          <span class="pe-kv-k">Site</span>
+          <span class="pe-kv-v">{{ selected.site || "—" }}</span>
+          <span class="pe-kv-k">Status</span>
+          <span class="pe-kv-v">
+            <span
+              class="pe-status-inline"
+              :style="{ color: statusColorVar(selected.status) }"
+            >
               <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(selected.status) }"
-              >
-                <span
-                  class="pe-status-sq"
-                  :style="{ background: statusColorVar(selected.status) }"
-                />
-                <span>{{ statusLabel(selected.status) }}</span>
-              </span>
+                class="pe-status-sq"
+                :style="{ background: statusColorVar(selected.status) }"
+              />
+              <span>{{ statusLabel(selected.status) }}</span>
             </span>
-            <span class="pe-kv-k">Items</span>
-            <span class="pe-kv-v pe-tabular">{{ selected.itemCount ?? 0 }}</span>
-            <span class="pe-kv-k">Recorded</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.at) }}</span>
-          </div>
+          </span>
+          <span class="pe-kv-k">Items</span>
+          <span class="pe-kv-v pe-tabular">{{ selected.itemCount ?? 0 }}</span>
+          <span class="pe-kv-k">Recorded</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.at) }}</span>
+        </div>
 
-          <div class="pe-form-stack">
-            <div>
-              <div class="pe-label-row">
-                <span
-                  class="pe-label"
-                  style="margin: 0"
-                >Source URL</span>
-                <button
-                  type="button"
-                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'hist-url' }]"
-                  @click="copy('hist-url', selected.url)"
-                >
-                  <PeIcon
-                    :name="copiedKey === 'hist-url' ? 'check' : 'copy'"
-                    :size="11"
-                  />
-                  <span>{{ copiedKey === "hist-url" ? "Copied" : "Copy" }}</span>
-                </button>
-              </div>
-              <div class="pe-mono-box">
-                {{ selected.url || "—" }}
-              </div>
-            </div>
-
-            <div v-if="selected.outputDir">
-              <div class="pe-label">
-                Relative output directory
-              </div>
-              <div class="pe-mono-box">
-                {{ selected.outputDir }}
-              </div>
-            </div>
-
-            <div class="hist-insp-actions">
-              <button
-                v-if="selected.url"
-                type="button"
-                class="pe-btn-secondary pe-btn-sm"
-                @click="openCaptureWithUrl(selected.url)"
-              >
-                <PeIcon
-                  name="capture"
-                  :size="13"
-                />
-                <span>Re-capture URL</span>
-              </button>
+        <div class="pe-form-stack">
+          <div>
+            <div class="pe-label-row">
+              <span
+                class="pe-label"
+                style="margin: 0"
+              >Source URL</span>
               <button
                 type="button"
-                class="pe-btn-destructive pe-btn-sm"
-                @click="removeRun(selected.id)"
+                :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'hist-url' }]"
+                @click="copy('hist-url', selected.url)"
               >
                 <PeIcon
-                  name="trash"
-                  :size="13"
+                  :name="copiedKey === 'hist-url' ? 'check' : 'copy'"
+                  :size="11"
                 />
-                <span>Delete</span>
+                <span>{{ copiedKey === "hist-url" ? "Copied" : "Copy" }}</span>
               </button>
             </div>
+            <div class="pe-mono-box">
+              {{ selected.url || "—" }}
+            </div>
           </div>
-        </template>
-        <div
-          v-else
-          class="hist-muted"
-        >
-          No history run selected.
+
+          <div v-if="selected.outputDir">
+            <div class="pe-label">
+              Relative output directory
+            </div>
+            <div class="pe-mono-box">
+              {{ selected.outputDir }}
+            </div>
+          </div>
+
+          <div class="hist-insp-actions">
+            <button
+              v-if="selected.url"
+              type="button"
+              class="pe-btn-secondary pe-btn-sm"
+              @click="openCaptureWithUrl(selected.url)"
+            >
+              <PeIcon
+                name="capture"
+                :size="13"
+              />
+              <span>Re-capture URL</span>
+            </button>
+            <button
+              type="button"
+              class="pe-btn-destructive pe-btn-sm"
+              @click="removeRun(selected.id)"
+            >
+              <PeIcon
+                name="trash"
+                :size="13"
+              />
+              <span>Delete</span>
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>
@@ -475,12 +490,30 @@ async function clearAll(): Promise<void> {
   min-height: 0;
 }
 
+.hist-subbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
 .hist-search {
-  width: 196px;
+  width: 220px;
 }
 
 .hist-filter {
-  width: 126px;
+  width: 132px;
+}
+
+.hist-bar-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .hist-alert {

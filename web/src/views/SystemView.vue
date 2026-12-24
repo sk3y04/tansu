@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { api, eventStream } from "../api/client";
+import PeDock from "../components/PeDock.vue";
 import PeIcon from "../components/PeIcon.vue";
-import { useAppState, useViewInspector } from "../composables/useAppState";
+import PeLogViewer, { type LogLine } from "../components/PeLogViewer.vue";
+import { isOptionalDatabaseFallback, useAppState } from "../composables/useAppState";
 import { useCopy } from "../composables/useCopy";
 import {
   apiErrorMessage,
@@ -11,7 +13,7 @@ import {
   statusLabel,
 } from "../composables/useFormat";
 
-useViewInspector();
+defineProps<{ active?: boolean }>();
 
 interface DoctorCheck {
   name: string;
@@ -61,9 +63,11 @@ const updateInfo = ref<UpdateCheck | null>(null);
 
 const installing = ref(false);
 const installError = ref("");
-const installLog = ref<string[]>([]);
+const installLogLines = ref<LogLine[]>([]);
+const showInstallDock = ref(false);
 
 const diagnostics = ref<DiagnosticsBundle | null>(null);
+const showDiagJson = ref(false);
 const torrentRunner = ref("");
 const slskState = ref("");
 const slskDetail = ref("");
@@ -151,7 +155,8 @@ async function runUpdateCheck(): Promise<void> {
 async function runInstall(): Promise<void> {
   installing.value = true;
   installError.value = "";
-  installLog.value = [];
+  installLogLines.value = [];
+  showInstallDock.value = true;
   const { url, headers } = eventStream("/api/v1/install");
   let res: Response;
   try {
@@ -170,6 +175,7 @@ async function runInstall(): Promise<void> {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
+  let idx = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -183,12 +189,31 @@ async function runInstall(): Promise<void> {
         if (!dataLine) continue;
         try {
           const ev = JSON.parse(dataLine.slice(5).trim()) as InstallEvent;
+          const ts = new Date().toTimeString().slice(0, 8);
           if (ev.kind === "output") {
-            installLog.value.push(ev.tool ? `[${ev.tool}] ${ev.line ?? ""}` : (ev.line ?? ""));
+            installLogLines.value.push({
+              id: `inst-${idx++}`,
+              timestamp: ts,
+              tag: ev.tool || "install",
+              text: ev.line ?? "",
+              level: "info",
+            });
           } else if (ev.kind === "done") {
-            installLog.value.push(ev.ok === false ? "[done] failed" : `[done] ${ev.line ?? "tools ready"}`);
+            installLogLines.value.push({
+              id: `inst-${idx++}`,
+              timestamp: ts,
+              tag: "done",
+              text: ev.ok === false ? "failed" : (ev.line ?? "tools ready"),
+              level: ev.ok === false ? "error" : "ok",
+            });
           } else if (ev.kind === "error") {
-            installLog.value.push(`[error] ${ev.line ?? "unknown"}`);
+            installLogLines.value.push({
+              id: `inst-${idx++}`,
+              timestamp: ts,
+              tag: "error",
+              text: ev.line ?? "unknown",
+              level: "error",
+            });
           }
         } catch {
           /* skip malformed SSE frame */
@@ -223,11 +248,16 @@ onMounted(() => {
   void loadOverview();
   void runDoctor();
 });
+
+onActivated(() => {
+  void loadOverview();
+});
 </script>
 
 <template>
   <div class="sys-root">
-    <Teleport to="#pe-toolbar-controls">
+    <!-- Maintenance action sub-bar -->
+    <div class="sys-subbar">
       <button
         type="button"
         class="pe-btn-secondary pe-btn-sm"
@@ -252,7 +282,7 @@ onMounted(() => {
           name="update"
           :size="13"
         />
-        <span>{{ updateRunning ? "Checking..." : "Updates" }}</span>
+        <span>{{ updateRunning ? "Checking..." : "Check updates" }}</span>
       </button>
       <button
         type="button"
@@ -265,25 +295,74 @@ onMounted(() => {
           name="wrench"
           :size="13"
         />
-        <span>{{ installing ? "Installing..." : "Pre-warm" }}</span>
+        <span>{{ installing ? "Installing..." : "Pre-warm tools" }}</span>
       </button>
-      <span class="pe-toolbar-sep" />
-      <button
-        type="button"
-        class="pe-btn-ghost pe-btn-sm"
-        title="Export redacted diagnostics JSON"
-        :disabled="!diagnostics"
-        @click="downloadDiagnostics"
-      >
-        <PeIcon
-          name="download"
-          :size="13"
-        />
-        <span>Export</span>
-      </button>
-    </Teleport>
+      <div class="sys-subbar-right">
+        <span class="sys-runtime pe-tabular">
+          {{ health?.version || "—" }}
+        </span>
+        <span class="sys-runtime pe-tabular">
+          Uptime {{ formatUptime(health?.uptimeSeconds) }}
+        </span>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-sm"
+          title="Export redacted diagnostics JSON"
+          :disabled="!diagnostics"
+          @click="downloadDiagnostics"
+        >
+          <PeIcon
+            name="download"
+            :size="13"
+          />
+          <span>Export diagnostics</span>
+        </button>
+      </div>
+    </div>
 
     <div class="sys-scroll">
+      <!-- Update check banner -->
+      <div
+        v-if="updateError"
+        class="pe-banner pe-banner--err"
+      >
+        <span>{{ updateError }}</span>
+      </div>
+      <div
+        v-else-if="updateInfo"
+        class="pe-banner"
+      >
+        <div class="sys-update-line">
+          <span :style="{ color: statusColorVar(updateInfo.state), fontWeight: 500 }">
+            {{ statusLabel(updateInfo.state) }}
+          </span>
+          <span class="pe-tabular sys-muted">
+            Current {{ updateInfo.current }}<template v-if="updateInfo.latest"> → Latest {{ updateInfo.latest }}</template>
+          </span>
+          <span
+            v-if="updateInfo.detail"
+            class="sys-muted"
+          >{{ updateInfo.detail }}</span>
+        </div>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          @click="updateInfo = null"
+        >
+          <PeIcon
+            name="close"
+            :size="12"
+          />
+        </button>
+      </div>
+
+      <div
+        v-if="installError"
+        class="pe-banner pe-banner--err"
+      >
+        <span>{{ installError }}</span>
+      </div>
+
       <!-- Engine components table -->
       <section class="sys-section">
         <div class="sys-section-head">
@@ -382,13 +461,13 @@ onMounted(() => {
               <td class="pe-num-col">
                 <span
                   class="pe-status-inline sys-status-right"
-                  :style="{ color: statusColorVar(sub.state) }"
+                  :style="{ color: isOptionalDatabaseFallback(sub) ? 'var(--text-2)' : statusColorVar(sub.state) }"
                 >
                   <span
                     class="pe-status-sq"
-                    :style="{ background: statusColorVar(sub.state) }"
+                    :style="{ background: isOptionalDatabaseFallback(sub) ? 'var(--text-3)' : statusColorVar(sub.state) }"
                   />
-                  <span>{{ statusLabel(sub.state) }}</span>
+                  <span>{{ isOptionalDatabaseFallback(sub) ? "Optional" : statusLabel(sub.state) }}</span>
                 </span>
               </td>
             </tr>
@@ -460,108 +539,88 @@ onMounted(() => {
                 colspan="3"
                 class="sys-empty"
               >
-                {{ doctorRunning ? "Running doctor checks..." : "Click Run doctor in the toolbar to probe host prerequisites." }}
+                {{ doctorRunning ? "Running doctor checks..." : "Click Run doctor above to probe host prerequisites." }}
               </td>
             </tr>
           </tbody>
         </table>
       </section>
 
-      <!-- Update check & tool pre-warm log -->
+      <!-- Redacted Diagnostics JSON (collapsible, no right inspector clutter) -->
       <section
-        v-if="updateInfo || updateError || installLog.length || installError"
+        v-if="diagnostics"
         class="sys-section"
       >
-        <div class="sys-section-title">
-          Maintenance output
-        </div>
-
-        <div
-          v-if="updateError"
-          class="pe-mono-box"
-          style="color: var(--err); margin-bottom: 10px"
-        >
-          {{ updateError }}
-        </div>
-        <div
-          v-else-if="updateInfo"
-          class="pe-banner"
-          style="margin-bottom: 10px"
-        >
-          <span :style="{ color: statusColorVar(updateInfo.state) }">{{ statusLabel(updateInfo.state) }}</span>
-          <span class="pe-tabular sys-muted">
-            Current {{ updateInfo.current }}<template v-if="updateInfo.latest"> → Latest {{ updateInfo.latest }}</template>
-          </span>
-          <span
-            v-if="updateInfo.detail"
-            class="sys-muted"
-          >{{ updateInfo.detail }}</span>
-        </div>
-
-        <div
-          v-if="installError"
-          class="pe-mono-box"
-          style="color: var(--err)"
-        >
-          {{ installError }}
+        <div class="sys-section-head">
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-sm"
+            @click="showDiagJson = !showDiagJson"
+          >
+            <PeIcon
+              :name="showDiagJson ? 'chevron-down' : 'chevron-right'"
+              :size="13"
+            />
+            <span>Redacted diagnostics JSON</span>
+          </button>
+          <button
+            v-if="showDiagJson"
+            type="button"
+            :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'sys-diag' }]"
+            @click="copy('sys-diag', JSON.stringify(diagnostics, null, 2))"
+          >
+            <PeIcon
+              :name="copiedKey === 'sys-diag' ? 'check' : 'copy'"
+              :size="11"
+            />
+            <span>{{ copiedKey === "sys-diag" ? "Copied" : "Copy" }}</span>
+          </button>
         </div>
         <pre
-          v-else-if="installLog.length"
-          class="pe-mono-box sys-log"
-        >{{ installLog.join("\n") }}</pre>
+          v-if="showDiagJson"
+          class="pe-mono-box sys-diag-box"
+        >{{ JSON.stringify(diagnostics, null, 2) }}</pre>
       </section>
     </div>
 
-    <Teleport to="#pe-inspector-content">
-      <div class="pe-insp-body">
-        <div class="pe-insp-header">
-          <span class="pe-insp-header-title">
-            <PeIcon
-              name="system"
-              :size="14"
-            />
-            <span>Runtime and diagnostics</span>
-          </span>
-        </div>
-        <div
-          class="pe-kv-grid"
-          style="margin-bottom: 14px"
+    <!-- Resizable Pre-warm Tool Install Output Dock -->
+    <PeDock
+      v-if="showInstallDock"
+      storage-key="pe.dock.system"
+      :default-height="220"
+    >
+      <template #tabs>
+        <button
+          type="button"
+          class="pe-tab pe-tab-active"
         >
-          <span class="pe-kv-k">Listen addr</span>
-          <span class="pe-kv-v pe-mono">{{ health?.listenAddr || "localhost:8791" }}</span>
-          <span class="pe-kv-k">Version</span>
-          <span class="pe-kv-v pe-tabular">{{ health?.version || "—" }}</span>
-          <span class="pe-kv-k">Uptime</span>
-          <span class="pe-kv-v pe-tabular">{{ formatUptime(health?.uptimeSeconds) }}</span>
-          <span class="pe-kv-k">Diagnostics</span>
-          <span class="pe-kv-v">{{ diagnostics?.redacted ? "Redacted" : "—" }}</span>
-        </div>
-
-        <div
-          v-if="diagnostics"
-          class="pe-form-stack"
+          <PeIcon
+            name="terminal"
+            :size="13"
+          />
+          <span>Tool install output</span>
+        </button>
+      </template>
+      <template #actions>
+        <button
+          v-if="!installing"
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          @click="showInstallDock = false"
         >
-          <div class="pe-label-row">
-            <span
-              class="pe-label"
-              style="margin: 0"
-            >Redacted JSON bundle</span>
-            <button
-              type="button"
-              :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'sys-diag' }]"
-              @click="copy('sys-diag', JSON.stringify(diagnostics, null, 2))"
-            >
-              <PeIcon
-                :name="copiedKey === 'sys-diag' ? 'check' : 'copy'"
-                :size="11"
-              />
-              <span>{{ copiedKey === "sys-diag" ? "Copied" : "Copy" }}</span>
-            </button>
-          </div>
-          <pre class="pe-mono-box sys-diag-box">{{ JSON.stringify(diagnostics, null, 2) }}</pre>
-        </div>
-      </div>
-    </Teleport>
+          <PeIcon
+            name="close"
+            :size="11"
+          />
+          <span>Close</span>
+        </button>
+      </template>
+      <PeLogViewer
+        :lines="installLogLines"
+        empty-text="Starting tool pre-warm..."
+        copy-key="sys-install-log"
+      />
+    </PeDock>
   </div>
 </template>
 
@@ -573,14 +632,44 @@ onMounted(() => {
   min-height: 0;
 }
 
+.sys-subbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.sys-subbar-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sys-runtime {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 .sys-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px;
+  padding: 18px 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 22px;
+}
+
+.sys-update-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .sys-section {
@@ -630,16 +719,9 @@ onMounted(() => {
   color: var(--text-3);
 }
 
-.sys-log {
-  margin: 0;
-  max-height: 180px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-}
-
 .sys-diag-box {
   margin: 0;
-  max-height: 280px;
+  max-height: 300px;
   overflow-y: auto;
   white-space: pre-wrap;
 }

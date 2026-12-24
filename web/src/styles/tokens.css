@@ -750,7 +750,15 @@ select.pe-input {
   white-space: nowrap;
 }
 
-/* Flat tabs for docked bottom panes (0px radius, 2px accent underline) */
+/* Flat tabs for toolbar workspaces and docked bottom panes (0px radius, 2px accent underline) */
+.pe-subtabs {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 14px;
+  height: 100%;
+  flex-shrink: 0;
+}
+
 .pe-tab {
   height: 100%;
   padding: 0 2px;

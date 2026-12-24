@@ -3,21 +3,16 @@ import { unlock, openView } from "./helpers";
 
 const ALL_VIEWS = [
   "Capture",
-  "Jobs",
-  "Watches",
+  "Activity",
+  "Subscriptions",
   "Library",
-  "Collections",
-  "History",
-  "Sessions",
   "Torrent",
   "Soulseek",
   "Encode",
-  "Cookies",
   "Settings",
-  "System",
 ];
 
-test("every view renders its toolbar heading with zero console errors", async ({ page }) => {
+test("every workspace renders its toolbar heading with zero console errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
+import PeDock from "../components/PeDock.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
+import PeLogViewer from "../components/PeLogViewer.vue";
 import PeState from "../components/PeState.vue";
 import { useViewInspector } from "../composables/useAppState";
 import { useCopy } from "../composables/useCopy";
@@ -15,8 +17,9 @@ import {
   statusLabel,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
+import { jobEventsToLogLines } from "../composables/useLogFormat";
 
-useViewInspector();
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 interface WatchEntry {
   name: string;
@@ -52,6 +55,11 @@ const selected = computed<WatchEntry | null>(() => {
   return watches.value[0] ?? null;
 });
 
+const showInspectorPortal = computed(() => Boolean(props.active && selected.value));
+useViewInspector(showInspectorPortal);
+
+const runLogLines = computed(() => jobEventsToLogLines(events.value));
+
 const activeRun = computed(() => {
   if (!runTask.value) return null;
   const evs = events.value;
@@ -71,9 +79,7 @@ const activeRun = computed(() => {
 });
 
 watch(ended, (isDone) => {
-  if (isDone) {
-    void load();
-  }
+  if (isDone) void load();
 });
 
 async function load(): Promise<void> {
@@ -93,6 +99,10 @@ async function load(): Promise<void> {
 }
 
 onMounted(() => {
+  void load();
+});
+
+onActivated(() => {
   void load();
 });
 
@@ -148,20 +158,6 @@ async function deleteWatch(name: string): Promise<void> {
 
 <template>
   <div class="w-root">
-    <Teleport to="#pe-toolbar-controls">
-      <button
-        type="button"
-        class="pe-btn-secondary pe-btn-sm"
-        @click="load"
-      >
-        <PeIcon
-          name="refresh"
-          :size="13"
-        />
-        <span>Refresh</span>
-      </button>
-    </Teleport>
-
     <!-- Add watch strip -->
     <form
       class="w-add-bar"
@@ -193,6 +189,17 @@ async function deleteWatch(name: string): Promise<void> {
           :size="14"
         />
         <span>{{ adding ? "Adding..." : "Add watch" }}</span>
+      </button>
+      <button
+        type="button"
+        class="pe-btn-secondary"
+        title="Refresh watches"
+        @click="load"
+      >
+        <PeIcon
+          name="refresh"
+          :size="14"
+        />
       </button>
     </form>
 
@@ -269,7 +276,7 @@ async function deleteWatch(name: string): Promise<void> {
         v-else-if="watches.length === 0"
         icon="watches"
         title="No watches configured"
-        hint="Add a named URL above to run it on demand."
+        hint="Watches save a named source URL so you can re-run it on demand with one click."
       />
       <table
         v-else
@@ -375,113 +382,131 @@ async function deleteWatch(name: string): Promise<void> {
       </table>
     </div>
 
-    <Teleport to="#pe-inspector-content">
-      <div class="pe-insp-body">
-        <template v-if="selected">
-          <div class="pe-insp-header">
-            <span class="pe-insp-header-title">
-              <PeIcon
-                name="watches"
-                :size="14"
-              />
-              <span>{{ selected.name }}</span>
-            </span>
-          </div>
-          <div class="pe-kv-grid w-insp-kv">
-            <span class="pe-kv-k">Status</span>
-            <span class="pe-kv-v">
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(selected.lastRunStatus) }"
-              >
-                <span
-                  class="pe-status-sq"
-                  :style="{ background: statusColorVar(selected.lastRunStatus) }"
-                />
-                <span>{{ selected.lastRunStatus ? statusLabel(selected.lastRunStatus) : "Never run" }}</span>
-              </span>
-            </span>
-            <span class="pe-kv-k">Added</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.addedAt) }}</span>
-            <span class="pe-kv-k">Last run</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.lastRunAt) }}</span>
-            <span class="pe-kv-k">Duration</span>
-            <span class="pe-kv-v pe-tabular">
-              {{ selected.lastRunAt ? formatDurationMs(selected.lastRunDurationMs) : "—" }}
-            </span>
-          </div>
-
-          <div class="pe-form-stack">
-            <div>
-              <div class="pe-label-row">
-                <span
-                  class="pe-label"
-                  style="margin: 0"
-                >Source URL</span>
-                <button
-                  type="button"
-                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'w-url' }]"
-                  @click="copy('w-url', selected.url)"
-                >
-                  <PeIcon
-                    :name="copiedKey === 'w-url' ? 'check' : 'copy'"
-                    :size="11"
-                  />
-                  <span>{{ copiedKey === "w-url" ? "Copied" : "Copy" }}</span>
-                </button>
-              </div>
-              <div class="pe-mono-box">
-                {{ selected.url }}
-              </div>
-            </div>
-
-            <div class="w-insp-actions">
-              <button
-                type="button"
-                class="pe-btn-primary pe-btn-sm"
-                :disabled="activeRun?.name === selected.name && !activeRun.done"
-                @click="runWatch(selected.name)"
-              >
-                <PeIcon
-                  name="play"
-                  :size="13"
-                />
-                <span>Run now</span>
-              </button>
-              <button
-                type="button"
-                class="pe-btn-destructive pe-btn-sm"
-                @click="deleteWatch(selected.name)"
-              >
-                <PeIcon
-                  name="trash"
-                  :size="13"
-                />
-                <span>Delete</span>
-              </button>
-            </div>
-
-            <div v-if="activeRun?.name === selected.name && events.length">
-              <div class="pe-divider" />
-              <div class="pe-label">
-                Live run output
-              </div>
-              <div class="pe-mono-box w-insp-log">
-                <div
-                  v-for="(ev, idx) in events.slice(-12)"
-                  :key="ev.sequence ?? idx"
-                >
-                  [{{ ev.kind }}] {{ ev.stage || ev.state || ev.detail || ev.error?.message || "" }}
-                </div>
-              </div>
-            </div>
-          </div>
-        </template>
-        <div
-          v-else
-          class="w-muted"
+    <!-- Resizable Live Watch Output Dock -->
+    <PeDock
+      v-if="runTask"
+      storage-key="pe.dock.watches"
+      :default-height="220"
+    >
+      <template #tabs>
+        <button
+          type="button"
+          class="pe-tab pe-tab-active"
         >
-          No watch selected.
+          <PeIcon
+            name="terminal"
+            :size="13"
+          />
+          <span>Run output: {{ runTask.name }}</span>
+        </button>
+      </template>
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          @click="runTask = null"
+        >
+          <PeIcon
+            name="close"
+            :size="11"
+          />
+          <span>Close</span>
+        </button>
+      </template>
+      <PeLogViewer
+        :lines="runLogLines"
+        empty-text="Waiting for watch output..."
+        copy-key="watch-run-log"
+      />
+    </PeDock>
+
+    <Teleport
+      v-if="showInspectorPortal && selected"
+      to="#pe-inspector-content"
+    >
+      <div class="pe-insp-body">
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="watches"
+              :size="14"
+            />
+            <span>{{ selected.name }}</span>
+          </span>
+        </div>
+        <div class="pe-kv-grid w-insp-kv">
+          <span class="pe-kv-k">Status</span>
+          <span class="pe-kv-v">
+            <span
+              class="pe-status-inline"
+              :style="{ color: statusColorVar(selected.lastRunStatus) }"
+            >
+              <span
+                class="pe-status-sq"
+                :style="{ background: statusColorVar(selected.lastRunStatus) }"
+              />
+              <span>{{ selected.lastRunStatus ? statusLabel(selected.lastRunStatus) : "Never run" }}</span>
+            </span>
+          </span>
+          <span class="pe-kv-k">Added</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.addedAt) }}</span>
+          <span class="pe-kv-k">Last run</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.lastRunAt) }}</span>
+          <span class="pe-kv-k">Duration</span>
+          <span class="pe-kv-v pe-tabular">
+            {{ selected.lastRunAt ? formatDurationMs(selected.lastRunDurationMs) : "—" }}
+          </span>
+        </div>
+
+        <div class="pe-form-stack">
+          <div>
+            <div class="pe-label-row">
+              <span
+                class="pe-label"
+                style="margin: 0"
+              >Source URL</span>
+              <button
+                type="button"
+                :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'w-url' }]"
+                @click="copy('w-url', selected.url)"
+              >
+                <PeIcon
+                  :name="copiedKey === 'w-url' ? 'check' : 'copy'"
+                  :size="11"
+                />
+                <span>{{ copiedKey === "w-url" ? "Copied" : "Copy" }}</span>
+              </button>
+            </div>
+            <div class="pe-mono-box">
+              {{ selected.url }}
+            </div>
+          </div>
+
+          <div class="w-insp-actions">
+            <button
+              type="button"
+              class="pe-btn-primary pe-btn-sm"
+              :disabled="activeRun?.name === selected.name && !activeRun.done"
+              @click="runWatch(selected.name)"
+            >
+              <PeIcon
+                name="play"
+                :size="13"
+              />
+              <span>Run now</span>
+            </button>
+            <button
+              type="button"
+              class="pe-btn-destructive pe-btn-sm"
+              @click="deleteWatch(selected.name)"
+            >
+              <PeIcon
+                name="trash"
+                :size="13"
+              />
+              <span>Delete</span>
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>
@@ -592,11 +617,6 @@ async function deleteWatch(name: string): Promise<void> {
 .w-insp-actions {
   display: flex;
   gap: 8px;
-}
-
-.w-insp-log {
-  max-height: 200px;
-  overflow-y: auto;
 }
 
 @media (max-width: 720px) {

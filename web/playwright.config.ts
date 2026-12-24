@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // server is started from the repo-root binary so the embedded dist (built by
 // `make web-build` / `npm run build`) is what the browser loads — matching how
 // the Docker image and release artifacts ship it.
-const PORT = 8791;
+const PORT = Number(process.env.E2E_PORT) || 8791;
 const BASE = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({

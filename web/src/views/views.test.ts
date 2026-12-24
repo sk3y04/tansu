@@ -2,30 +2,24 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, VIEWS, viewMeta } from "./views";
 
 describe("workstation navigation registry", () => {
-  it("exposes all 13 desktop workstation views across 5 groups", () => {
+  it("exposes all 8 desktop workstation views across 3 groups", () => {
     expect(NAV_GROUPS.map((g) => g.label)).toEqual([
-      "Intake",
-      "Archive",
+      "Workspace",
       "Sources",
-      "Tools",
-      "App",
+      "Configure",
     ]);
-    expect(VIEWS).toHaveLength(13);
+    expect(VIEWS).toHaveLength(8);
     expect(VIEWS.map((v) => v.id)).toEqual([
       "capture",
-      "jobs",
-      "watches",
+      "activity",
+      "subscriptions",
       "library",
-      "collections",
-      "history",
-      "sessions",
       "torrent",
       "soulseek",
       "encode",
-      "cookies",
       "settings",
-      "system",
     ]);
     expect(viewMeta("encode").label).toBe("Encode");
+    expect(viewMeta("activity").label).toBe("Activity");
   });
 });

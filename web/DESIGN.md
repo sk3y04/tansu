@@ -78,10 +78,10 @@ Rules:
 
 ### Shell Dimensions
 - Viewport container: `height: 100vh; width: 100vw; overflow: hidden;` (`display: flex; flex-direction: column`).
-- Left sidebar: fixed `208px` width, `1px` right hairline, `42px` brand header, 5 normal-case nav groups (`Intake`, `Archive`, `Sources`, `Tools`, `App`), `28px` nav item height.
-- Top toolbar: fixed `42px` height, `1px` bottom hairline, `--bg-elevated`, holds the single visible `<h1>` view title, contextual view controls, `Command Palette (Ctrl+K)`, and `Inspector` toggle.
-- Right inspector: collapsible `320px` width, `1px` left hairline, `--bg-canvas`, contextual per active view and selection.
-- Docked bottom detail pane (Jobs, Torrent, Soulseek, Encode): fixed `240px` height, `1px` top hairline, `--bg-chrome`, with `32px` `--bg-elevated` tab bar.
+- Left sidebar: fixed `208px` width, `1px` right hairline, `42px` brand header, 3 normal-case nav groups (`Workspace`, `Sources`, `Configure`) across 8 tabbed workspaces (`Capture`, `Activity`, `Subscriptions`, `Library`, `Torrent`, `Soulseek`, `Encode`, `Settings`), `28px` nav item height.
+- Top toolbar: fixed `42px` height, `1px` bottom hairline, `--bg-elevated`, holds the single visible `<h1>` view title, workspace sub-tabs or contextual controls, `Command Palette (Ctrl+K)`, and `Inspector` toggle (shown only when the active view has a contextual selection inspector).
+- Right inspector: collapsible and drag-resizable (`260px`–`480px`, default `320px`, persisted) `1px` left hairline, `--bg-canvas`, strictly for inspecting a selected item.
+- Docked bottom detail pane (`PeDock` in Capture, Activity, Subscriptions, Torrent, Soulseek, Encode, System): drag-resizable (`120px` to `78%` height, default `240px`, persisted, double-click to reset) with collapse/maximize controls, `1px` top hairline, `--bg-chrome`, and `32px` `--bg-elevated` tab bar. Streaming log panes (`PeLogViewer`) follow the latest line by default, auto-pause on manual scroll-up with a jump-to-latest button, and support line wrap, severity filter, text search, and copy.
 - Bottom status bar: fixed `26px` height, `1px` top hairline, `--bg-chrome`, `12px` tabular readouts.
 - Narrow viewports (`< 960px`): right inspector defaults closed and overlays when opened; sidebar collapses into a toggleable drawer so horizontal overflow stays `0px`.
 
@@ -125,4 +125,4 @@ The following patterns are **strictly prohibited** across all stylesheets, templ
 - Full keyboard navigation: visible `1px` `--accent` focus border / `2px` `:focus-visible` outline, `Ctrl+K` / `Cmd+K` Command Palette with Arrow/Enter/Escape, accessible modal dialogs via `reka-ui`.
 - Respect `prefers-reduced-motion: reduce`.
 - Every view handles `loading`, `empty`, `error` (with Retry), and live/partial states honestly.
-- Verification gate: `npm run typecheck`, `npm run lint`, `npm test`, `make web-build`, `make build`, `make test`, and live browser inspection on `http://localhost:8791` confirming zero console/network errors across all 13 views.
+- Verification gate: `npm run typecheck`, `npm run lint`, `npm test`, `make web-build`, `make build`, `make test`, and live browser inspection on `http://localhost:8791` confirming zero console/network errors across all 8 workspaces and their sub-tabs.

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, eventStream } from "../api/client";
+import PeDialog from "../components/PeDialog.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
+import PeSelect from "../components/PeSelect.vue";
 import PeState from "../components/PeState.vue";
 import { useAppState, useViewInspector } from "../composables/useAppState";
 import { useCopy } from "../composables/useCopy";
@@ -12,8 +14,20 @@ import {
   formatDateShort,
   formatTimestamp,
 } from "../composables/useFormat";
+import type { IconName } from "./views";
 
-useViewInspector();
+interface FileEntry {
+  id: string;
+  name: string;
+  isDir: boolean;
+  bytes?: number;
+  mediaKind?: string;
+}
+
+interface FolderCrumb {
+  id: string;
+  name: string;
+}
 
 interface VaultCapture {
   id: string;
@@ -56,12 +70,6 @@ interface CaptureManifest {
   citations?: Citation[];
 }
 
-interface VaultCollection {
-  name: string;
-  revisions?: number;
-  captures?: number;
-}
-
 interface VaultBackup {
   name: string;
   sha256: string;
@@ -75,34 +83,181 @@ interface VerifyResult {
   missing: string[];
 }
 
-const { density, triggerVaultVerify, refreshVaultSummary } = useAppState();
+const {
+  activeView,
+  libraryTab,
+  density,
+  triggerVaultVerify,
+  setLibraryTab,
+  setView,
+  openEncodeWithSource,
+  refreshVaultSummary,
+} = useAppState();
 const { copiedKey, copy } = useCopy();
 
+const isActive = computed(() => activeView.value === "library");
+
+// --- Downloads tab state (/api/v1/files) ---
+const dlStack = ref<FolderCrumb[]>([]);
+const dlEntries = ref<FileEntry[]>([]);
+const dlLoading = ref(true);
+const dlError = ref("");
+const dlSearch = ref("");
+const selectedFile = ref<FileEntry | null>(null);
+const dlPreviewUrl = ref<string | null>(null);
+const dlPreviewKind = ref<"video" | "audio" | "image" | null>(null);
+const newFolderOpen = ref(false);
+const newFolderName = ref("");
+const creatingFolder = ref(false);
+const folderError = ref("");
+const downloadingFile = ref(false);
+
+const currentDlDirId = computed(() => dlStack.value[dlStack.value.length - 1]?.id ?? "");
+
+const filteredDlEntries = computed(() => {
+  const q = dlSearch.value.trim().toLowerCase();
+  const list = dlEntries.value.filter((e) => !q || e.name.toLowerCase().includes(q));
+  return [...list].sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+});
+
+function fileIcon(entry: FileEntry): IconName {
+  if (entry.isDir) return "folder";
+  if (entry.mediaKind === "video") return "video";
+  if (entry.mediaKind === "audio") return "audio";
+  if (entry.mediaKind === "image") return "image";
+  return "file";
+}
+
+function resetDlPreview(): void {
+  if (dlPreviewUrl.value) URL.revokeObjectURL(dlPreviewUrl.value);
+  dlPreviewUrl.value = null;
+  dlPreviewKind.value = null;
+}
+
+async function loadDownloads(dirId?: string): Promise<void> {
+  dlLoading.value = dlEntries.value.length === 0;
+  dlError.value = "";
+  const { data, error, response } = await api.GET("/api/v1/files", {
+    params: dirId ? { query: { dir: dirId } } : undefined,
+  });
+  dlLoading.value = false;
+  if (!response.ok || !data) {
+    dlError.value = apiErrorMessage(response.status, error, `Could not list files (${response.status})`);
+    return;
+  }
+  const body = data as unknown as { entries?: FileEntry[] };
+  dlEntries.value = body.entries ?? [];
+  if (selectedFile.value && !dlEntries.value.some((e) => e.id === selectedFile.value?.id)) {
+    selectedFile.value = null;
+    resetDlPreview();
+  }
+}
+
+function enterDlFolder(entry: FileEntry): void {
+  if (!entry.isDir) return;
+  dlStack.value = [...dlStack.value, { id: entry.id, name: entry.name }];
+  selectedFile.value = null;
+  resetDlPreview();
+  void loadDownloads(entry.id);
+}
+
+function dlGoUp(): void {
+  if (dlStack.value.length === 0) return;
+  dlStack.value = dlStack.value.slice(0, -1);
+  selectedFile.value = null;
+  resetDlPreview();
+  void loadDownloads(currentDlDirId.value || undefined);
+}
+
+function dlGoTo(idx: number): void {
+  dlStack.value = idx < 0 ? [] : dlStack.value.slice(0, idx + 1);
+  selectedFile.value = null;
+  resetDlPreview();
+  void loadDownloads(currentDlDirId.value || undefined);
+}
+
+async function selectDlEntry(entry: FileEntry): Promise<void> {
+  selectedFile.value = entry;
+  resetDlPreview();
+  if (entry.isDir) return;
+  const kind =
+    entry.mediaKind === "video" || entry.mediaKind === "audio" || entry.mediaKind === "image"
+      ? entry.mediaKind
+      : mediaKindOf(entry.name);
+  if (!kind) return;
+  const { url, headers } = eventStream(`/api/v1/files/${encodeURIComponent(entry.id)}/raw`);
+  try {
+    const res = await fetch(url, { headers });
+    if (!res.ok) return;
+    dlPreviewUrl.value = URL.createObjectURL(await res.blob());
+    dlPreviewKind.value = kind;
+  } catch {
+    /* ignore preview fetch failure */
+  }
+}
+
+async function downloadRawFile(entry: FileEntry): Promise<void> {
+  if (entry.isDir || downloadingFile.value) return;
+  downloadingFile.value = true;
+  const { url, headers } = eventStream(`/api/v1/files/${encodeURIComponent(entry.id)}/raw`);
+  try {
+    const res = await fetch(url, { headers });
+    if (!res.ok) return;
+    const blobUrl = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = entry.name;
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+  } finally {
+    downloadingFile.value = false;
+  }
+}
+
+async function createDlFolder(): Promise<void> {
+  const name = newFolderName.value.trim();
+  if (!name || creatingFolder.value) return;
+  creatingFolder.value = true;
+  folderError.value = "";
+  const body: { parent?: string; name: string } = { name };
+  if (currentDlDirId.value) body.parent = currentDlDirId.value;
+  const { error, response } = await api.POST("/api/v1/files/folders", { body });
+  creatingFolder.value = false;
+  if (!response.ok) {
+    folderError.value = apiErrorMessage(response.status, error, `Could not create folder (${response.status})`);
+    return;
+  }
+  newFolderName.value = "";
+  newFolderOpen.value = false;
+  await loadDownloads(currentDlDirId.value || undefined);
+}
+
+// --- Vault & Backups state (/api/v1/vault) ---
 const captures = ref<VaultCapture[]>([]);
 const totalBytes = ref(0);
 const truncated = ref(false);
-const loading = ref(true);
-const loadError = ref("");
-
-const vaultCollections = ref<VaultCollection[]>([]);
-const vaultRevisions = ref<string[]>([]);
+const vaultLoading = ref(true);
+const vaultError = ref("");
 const backups = ref<VaultBackup[]>([]);
 
-const treeFilter = ref<string>("all"); // "all" | "site:<name>" | "backups"
+const siteFilter = ref<string>("all");
 const viewMode = ref<"list" | "grid">("list");
 const searchInput = ref("");
 const activeSearchQuery = ref("");
 const searchBackend = ref("");
 const searching = ref(false);
 
-const selectedId = ref<string | null>(null);
+const selectedCaptureId = ref<string | null>(null);
 const manifest = ref<CaptureManifest | null>(null);
 const manifestLoading = ref(false);
 const manifestError = ref("");
 const activeManifestItemIdx = ref(0);
 
-const previewUrl = ref<string | null>(null);
-const previewKind = ref<"video" | "audio" | "image" | null>(null);
+const vaultPreviewUrl = ref<string | null>(null);
+const vaultPreviewKind = ref<"video" | "audio" | "image" | null>(null);
 
 const verifying = ref(false);
 const verifyResult = ref<VerifyResult | null>(null);
@@ -112,34 +267,31 @@ const noticeError = ref("");
 
 const openSections = ref({
   info: true,
-  tansu: true,
+  provenance: true,
   items: true,
   citations: true,
-  backups: false,
 });
 
 function toggleSection(key: keyof typeof openSections.value): void {
   openSections.value[key] = !openSections.value[key];
 }
 
-const siteFacets = computed(() => {
+const siteFilterOptions = computed<{ value: string; label: string }[]>(() => {
   const counts = new Map<string, number>();
   for (const c of captures.value) {
     const key = c.site || "unknown";
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  return Array.from(counts.entries())
+  const facets = Array.from(counts.entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([site, count]) => ({ site, count }));
+    .map(([site, count]) => ({ value: site, label: `${site} (${count})` }));
+  return [{ value: "all", label: `All sites (${captures.value.length})` }, ...facets];
 });
 
 const filteredCaptures = computed(() => {
   const q = activeSearchQuery.value ? "" : searchInput.value.trim().toLowerCase();
   return captures.value.filter((c) => {
-    if (treeFilter.value.startsWith("site:")) {
-      const want = treeFilter.value.slice(5);
-      if ((c.site || "unknown") !== want) return false;
-    }
+    if (siteFilter.value !== "all" && (c.site || "unknown") !== siteFilter.value) return false;
     if (q) {
       const hay = `${c.title ?? ""} ${c.url ?? ""} ${c.site ?? ""} ${c.id}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -149,8 +301,8 @@ const filteredCaptures = computed(() => {
 });
 
 const selectedCapture = computed<VaultCapture | null>(() => {
-  if (selectedId.value) {
-    const found = captures.value.find((c) => c.id === selectedId.value);
+  if (selectedCaptureId.value) {
+    const found = captures.value.find((c) => c.id === selectedCaptureId.value);
     if (found) return found;
   }
   return filteredCaptures.value[0] ?? null;
@@ -161,98 +313,13 @@ const activeManifestItem = computed<ManifestItem | null>(() => {
   return items[activeManifestItemIdx.value] ?? items[0] ?? null;
 });
 
-async function loadVault(): Promise<void> {
-  loading.value = captures.value.length === 0;
-  loadError.value = "";
-  activeSearchQuery.value = "";
-  searchBackend.value = "";
-  const [vaultRes, colRes, bkRes] = await Promise.all([
-    api.GET("/api/v1/vault", { params: { query: { limit: 50 } } }),
-    api.GET("/api/v1/vault/collections"),
-    api.GET("/api/v1/vault/backups"),
-  ]);
-  loading.value = false;
-
-  if (!vaultRes.response.ok || !vaultRes.data) {
-    loadError.value = apiErrorMessage(
-      vaultRes.response.status,
-      vaultRes.error,
-      `Could not load vault (${vaultRes.response.status})`,
-    );
-    return;
-  }
-  const vBody = vaultRes.data as unknown as {
-    captures?: VaultCapture[];
-    totalBytes?: number;
-    truncated?: boolean;
-  };
-  captures.value = vBody.captures ?? [];
-  totalBytes.value = vBody.totalBytes ?? 0;
-  truncated.value = Boolean(vBody.truncated);
-
-  if (colRes.response.ok && colRes.data) {
-    const cBody = colRes.data as unknown as {
-      collections?: VaultCollection[];
-      revisions?: string[];
-    };
-    vaultCollections.value = cBody.collections ?? [];
-    vaultRevisions.value = cBody.revisions ?? [];
-  }
-  if (bkRes.response.ok && bkRes.data) {
-    const bBody = bkRes.data as unknown as { backups?: VaultBackup[] };
-    backups.value = bBody.backups ?? [];
-  }
-
-  if (captures.value.length > 0 && !captures.value.some((c) => c.id === selectedId.value)) {
-    void selectCapture(captures.value[0]);
-  } else if (captures.value.length === 0) {
-    selectedId.value = null;
-    manifest.value = null;
-    resetPreview();
-  }
-}
-
-async function runServerSearch(): Promise<void> {
-  const q = searchInput.value.trim();
-  if (!q) {
-    await loadVault();
-    return;
-  }
-  searching.value = true;
-  loadError.value = "";
-  const { data, error, response } = await api.GET("/api/v1/vault/search", {
-    params: { query: { q, limit: 50 } },
-  });
-  searching.value = false;
-  if (!response.ok || !data) {
-    loadError.value = apiErrorMessage(response.status, error, `Search failed (${response.status})`);
-    return;
-  }
-  const body = data as unknown as { results?: VaultCapture[]; searchBackend?: string };
-  captures.value = body.results ?? [];
-  searchBackend.value = body.searchBackend ?? "";
-  activeSearchQuery.value = q;
-  truncated.value = false;
-  if (captures.value.length > 0) {
-    void selectCapture(captures.value[0]);
-  } else {
-    selectedId.value = null;
-    manifest.value = null;
-    resetPreview();
-  }
-}
-
-function clearSearch(): void {
-  searchInput.value = "";
-  activeSearchQuery.value = "";
-  void loadVault();
-}
-
-function resetPreview(): void {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
-  previewUrl.value = null;
-  previewKind.value = null;
-}
+const showInspectorPortal = computed(() => {
+  if (!isActive.value) return false;
+  if (libraryTab.value === "downloads") return Boolean(selectedFile.value);
+  if (libraryTab.value === "vault") return Boolean(selectedCapture.value);
+  return false;
+});
+useViewInspector(showInspectorPortal);
 
 function fileIdFor(relPath: string): string {
   const bytes = new TextEncoder().encode("downloads:" + relPath);
@@ -269,28 +336,112 @@ function mediaKindOf(path: string): "video" | "audio" | "image" | null {
   return null;
 }
 
-async function loadPreview(relPath: string): Promise<void> {
-  resetPreview();
+function resetVaultPreview(): void {
+  if (vaultPreviewUrl.value) URL.revokeObjectURL(vaultPreviewUrl.value);
+  vaultPreviewUrl.value = null;
+  vaultPreviewKind.value = null;
+}
+
+async function loadVaultPreview(relPath: string): Promise<void> {
+  resetVaultPreview();
   const kind = mediaKindOf(relPath);
   if (!kind) return;
   const { url, headers } = eventStream(`/api/v1/files/${fileIdFor(relPath)}/raw`);
   try {
     const res = await fetch(url, { headers });
     if (!res.ok) return;
-    previewUrl.value = URL.createObjectURL(await res.blob());
-    previewKind.value = kind;
+    vaultPreviewUrl.value = URL.createObjectURL(await res.blob());
+    vaultPreviewKind.value = kind;
   } catch {
-    /* ignore preview fetch failure */
+    /* ignore */
   }
 }
 
+async function loadVault(): Promise<void> {
+  vaultLoading.value = captures.value.length === 0;
+  vaultError.value = "";
+  activeSearchQuery.value = "";
+  searchBackend.value = "";
+  const [vaultRes, bkRes] = await Promise.all([
+    api.GET("/api/v1/vault", { params: { query: { limit: 50 } } }),
+    api.GET("/api/v1/vault/backups"),
+  ]);
+  vaultLoading.value = false;
+
+  if (!vaultRes.response.ok || !vaultRes.data) {
+    vaultError.value = apiErrorMessage(
+      vaultRes.response.status,
+      vaultRes.error,
+      `Could not load vault (${vaultRes.response.status})`,
+    );
+    return;
+  }
+  const vBody = vaultRes.data as unknown as {
+    captures?: VaultCapture[];
+    totalBytes?: number;
+    truncated?: boolean;
+  };
+  captures.value = vBody.captures ?? [];
+  totalBytes.value = vBody.totalBytes ?? 0;
+  truncated.value = Boolean(vBody.truncated);
+
+  if (bkRes.response.ok && bkRes.data) {
+    const bBody = bkRes.data as unknown as { backups?: VaultBackup[] };
+    backups.value = bBody.backups ?? [];
+  }
+
+  if (captures.value.length > 0 && !captures.value.some((c) => c.id === selectedCaptureId.value)) {
+    void selectCapture(captures.value[0]);
+  } else if (captures.value.length === 0) {
+    selectedCaptureId.value = null;
+    manifest.value = null;
+    resetVaultPreview();
+  }
+}
+
+async function runServerSearch(): Promise<void> {
+  const q = searchInput.value.trim();
+  if (!q) {
+    await loadVault();
+    return;
+  }
+  searching.value = true;
+  vaultError.value = "";
+  const { data, error, response } = await api.GET("/api/v1/vault/search", {
+    params: { query: { q, limit: 50 } },
+  });
+  searching.value = false;
+  if (!response.ok || !data) {
+    vaultError.value = apiErrorMessage(response.status, error, `Search failed (${response.status})`);
+    return;
+  }
+  const body = data as unknown as { results?: VaultCapture[]; searchBackend?: string };
+  captures.value = body.results ?? [];
+  searchBackend.value = body.searchBackend ?? "";
+  activeSearchQuery.value = q;
+  truncated.value = false;
+  if (captures.value.length > 0) {
+    void selectCapture(captures.value[0]);
+  } else {
+    selectedCaptureId.value = null;
+    manifest.value = null;
+    resetVaultPreview();
+  }
+}
+
+function clearSearch(): void {
+  searchInput.value = "";
+  activeSearchQuery.value = "";
+  void loadVault();
+}
+
 async function selectCapture(c: VaultCapture): Promise<void> {
-  selectedId.value = c.id;
+  selectedCaptureId.value = c.id;
   manifest.value = null;
   manifestError.value = "";
   manifestLoading.value = true;
   activeManifestItemIdx.value = 0;
-  resetPreview();
+  resetVaultPreview();
 
   const { data, error, response } = await api.GET("/api/v1/vault/captures/{id}/manifest", {
     params: { path: { id: c.id } },
@@ -309,7 +460,7 @@ async function selectCapture(c: VaultCapture): Promise<void> {
   const firstIdx = m.items.findIndex((i) => i.downloadedPath && mediaKindOf(i.downloadedPath));
   if (firstIdx >= 0) {
     activeManifestItemIdx.value = firstIdx;
-    await loadPreview(m.items[firstIdx].downloadedPath!);
+    await loadVaultPreview(m.items[firstIdx].downloadedPath!);
   }
 }
 
@@ -317,9 +468,9 @@ function selectManifestItem(idx: number): void {
   activeManifestItemIdx.value = idx;
   const it = manifest.value?.items[idx];
   if (it?.downloadedPath) {
-    void loadPreview(it.downloadedPath);
+    void loadVaultPreview(it.downloadedPath);
   } else {
-    resetPreview();
+    resetVaultPreview();
   }
 }
 
@@ -357,484 +508,837 @@ watch(triggerVaultVerify, () => {
 });
 
 onMounted(() => {
+  void loadDownloads();
+  void loadVault();
+});
+
+onActivated(() => {
+  void loadDownloads(currentDlDirId.value || undefined);
   void loadVault();
 });
 
 onBeforeUnmount(() => {
-  resetPreview();
+  resetDlPreview();
+  resetVaultPreview();
 });
 </script>
 
 <template>
   <div class="lib-root">
-    <!-- Toolbar controls -->
-    <Teleport to="#pe-toolbar-controls">
-      <form
-        class="lib-search-form"
-        @submit.prevent="runServerSearch"
-      >
-        <div class="pe-search-wrap lib-search-input">
-          <PeIcon
-            name="search"
-            :size="13"
-            class="pe-search-icon"
-          />
-          <input
-            v-model="searchInput"
-            class="pe-input pe-input-sm"
-            type="text"
-            placeholder="Search library..."
-            aria-label="Search library"
-          >
-          <button
-            v-if="searchInput || activeSearchQuery"
-            type="button"
-            class="pe-search-clear"
-            aria-label="Clear search"
-            @click="clearSearch"
-          >
-            <PeIcon
-              name="close"
-              :size="12"
-            />
-          </button>
-        </div>
-        <button
-          type="submit"
-          class="pe-btn-secondary pe-btn-sm"
-          :disabled="searching"
-        >
-          <PeIcon
-            name="search"
-            :size="13"
-          />
-          <span>{{ searching ? "Searching..." : "Search" }}</span>
-        </button>
-      </form>
-      <span class="pe-toolbar-sep" />
-      <div
-        class="pe-seg-group"
-        role="group"
-        aria-label="Row density"
-      >
-        <button
-          type="button"
-          :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'compact' }]"
-          title="Compact rows (28px)"
-          @click="density = 'compact'"
-        >
-          <PeIcon
-            name="rows-compact"
-            :size="12"
-          />
-          <span>Compact</span>
-        </button>
-        <button
-          type="button"
-          :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'comfortable' }]"
-          title="Comfortable rows (38px)"
-          @click="density = 'comfortable'"
-        >
-          <PeIcon
-            name="rows-comfortable"
-            :size="12"
-          />
-          <span>Comfortable</span>
-        </button>
-      </div>
-      <div
-        class="pe-seg-group"
-        role="group"
-        aria-label="Layout mode"
-      >
-        <button
-          type="button"
-          :class="['pe-seg-btn', { 'pe-seg-btn--active': viewMode === 'list' }]"
-          @click="viewMode = 'list'"
-        >
-          <PeIcon
-            name="list"
-            :size="12"
-          />
-          <span>List</span>
-        </button>
-        <button
-          type="button"
-          :class="['pe-seg-btn', { 'pe-seg-btn--active': viewMode === 'grid' }]"
-          @click="viewMode = 'grid'"
-        >
-          <PeIcon
-            name="grid"
-            :size="12"
-          />
-          <span>Grid</span>
-        </button>
-      </div>
-      <span class="pe-toolbar-sep" />
-      <button
-        type="button"
-        class="pe-btn-secondary pe-btn-sm"
-        title="Verify vault checksums and integrity"
-        :disabled="verifying"
-        @click="runVerify"
-      >
-        <PeIcon
-          name="shield"
-          :size="13"
-        />
-        <span>{{ verifying ? "Verifying..." : "Verify" }}</span>
-      </button>
-      <button
-        type="button"
-        class="pe-btn-ghost pe-btn-sm"
-        :disabled="backingUp"
-        @click="runBackup"
-      >
-        <PeIcon
-          name="archive"
-          :size="13"
-        />
-        <span>{{ backingUp ? "Backing up..." : "Backup" }}</span>
-      </button>
-    </Teleport>
-
-    <!-- Slim 184px Zotero-style left tree -->
-    <aside
-      class="lib-tree"
-      aria-label="Library filters"
+    <!-- Clean Toolbar Tabs: Downloads | Vault | Backups -->
+    <Teleport
+      v-if="isActive"
+      to="#pe-toolbar-controls"
     >
-      <div class="pe-nav-group-label">
-        Vault
-      </div>
-      <button
-        type="button"
-        :class="['pe-nav-item', { 'pe-nav-active': treeFilter === 'all' }]"
-        @click="treeFilter = 'all'"
+      <div
+        class="pe-subtabs"
+        role="tablist"
+        aria-label="Library sections"
       >
-        <span class="lib-tree-main">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="libraryTab === 'downloads'"
+          :class="['pe-tab', { 'pe-tab-active': libraryTab === 'downloads' }]"
+          @click="setLibraryTab('downloads')"
+        >
+          <PeIcon
+            name="folder"
+            :size="13"
+          />
+          <span>Downloads</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="libraryTab === 'vault'"
+          :class="['pe-tab', { 'pe-tab-active': libraryTab === 'vault' }]"
+          @click="setLibraryTab('vault')"
+        >
           <PeIcon
             name="library"
             :size="13"
           />
-          <span>All captures</span>
-        </span>
-        <span class="pe-tabular lib-tree-count">{{ captures.length }}</span>
-      </button>
-      <button
-        type="button"
-        :class="['pe-nav-item', { 'pe-nav-active': treeFilter === 'backups' }]"
-        @click="treeFilter = 'backups'"
-      >
-        <span class="lib-tree-main">
+          <span>Vault</span>
+          <span
+            v-if="captures.length"
+            class="pe-tab-count"
+          >{{ captures.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="libraryTab === 'backups'"
+          :class="['pe-tab', { 'pe-tab-active': libraryTab === 'backups' }]"
+          @click="setLibraryTab('backups')"
+        >
           <PeIcon
             name="archive"
             :size="13"
           />
           <span>Backups</span>
-        </span>
-        <span class="pe-tabular lib-tree-count">{{ backups.length }}</span>
+          <span
+            v-if="backups.length"
+            class="pe-tab-count"
+          >{{ backups.length }}</span>
+        </button>
+      </div>
+    </Teleport>
+
+    <!-- Status / Verify banners -->
+    <div
+      v-if="notice || noticeError"
+      :class="['lib-strip', { 'lib-strip--err': Boolean(noticeError) }]"
+      role="status"
+    >
+      <span>{{ noticeError || notice }}</span>
+      <button
+        type="button"
+        class="pe-btn-ghost pe-btn-xs"
+        @click="notice = ''; noticeError = ''"
+      >
+        Dismiss
       </button>
+    </div>
 
-      <template v-if="siteFacets.length">
-        <div
-          class="pe-nav-group-label"
-          style="margin-top: 12px"
-        >
-          By site
-        </div>
-        <button
-          v-for="sf in siteFacets"
-          :key="sf.site"
-          type="button"
-          :class="['pe-nav-item', { 'pe-nav-active': treeFilter === `site:${sf.site}` }]"
-          @click="treeFilter = `site:${sf.site}`"
-        >
-          <span class="pe-truncate">{{ sf.site }}</span>
-          <span class="pe-tabular lib-tree-count">{{ sf.count }}</span>
-        </button>
-      </template>
-
-      <template v-if="vaultCollections.length">
-        <div
-          class="pe-nav-group-label"
-          style="margin-top: 12px"
-        >
-          Archive collections
-        </div>
-        <div
-          v-for="vc in vaultCollections"
-          :key="vc.name"
-          class="lib-tree-static"
-        >
-          <span class="pe-truncate">{{ vc.name }}</span>
-          <span class="pe-tabular lib-tree-count">{{ vaultRevisions.length }}</span>
-        </div>
-      </template>
-
-      <div class="lib-tree-footer pe-tabular">
-        <div>Total {{ formatBytes(totalBytes) }}</div>
-        <div v-if="searchBackend">
-          Engine: {{ searchBackend }}
-        </div>
+    <div
+      v-if="verifyResult"
+      class="lib-strip"
+      role="status"
+    >
+      <div class="lib-verify-counts pe-tabular">
+        <span style="color: var(--ok)">{{ verifyResult.verified }} verified</span>
+        <span
+          v-if="verifyResult.failed.length"
+          style="color: var(--err)"
+        >{{ verifyResult.failed.length }} failed</span>
+        <span
+          v-if="verifyResult.missing.length"
+          style="color: var(--warn)"
+        >{{ verifyResult.missing.length }} missing</span>
       </div>
-    </aside>
-
-    <!-- Center Ledger / Grid / Backups -->
-    <div class="lib-main">
-      <div
-        v-if="notice || noticeError"
-        :class="['lib-strip', { 'lib-strip--err': Boolean(noticeError) }]"
-        role="status"
+      <button
+        type="button"
+        class="pe-btn-ghost pe-btn-xs"
+        @click="verifyResult = null"
       >
-        <span>{{ noticeError || notice }}</span>
-        <button
-          type="button"
-          class="pe-btn-ghost pe-btn-sm"
-          @click="notice = ''; noticeError = ''"
-        >
-          Dismiss
-        </button>
-      </div>
+        Dismiss
+      </button>
+    </div>
 
-      <div
-        v-if="verifyResult"
-        class="lib-strip"
-        role="status"
-      >
-        <div class="lib-verify-counts pe-tabular">
-          <span style="color: var(--ok)">{{ verifyResult.verified }} verified</span>
-          <span
-            v-if="verifyResult.failed.length"
-            style="color: var(--err)"
-          >{{ verifyResult.failed.length }} failed</span>
-          <span
-            v-if="verifyResult.missing.length"
-            style="color: var(--warn)"
-          >{{ verifyResult.missing.length }} missing</span>
+    <!-- TAB 1: Downloads File Browser -->
+    <template v-if="libraryTab === 'downloads'">
+      <div class="lib-subbar">
+        <div class="lib-crumbs">
+          <button
+            type="button"
+            class="lib-crumb"
+            @click="dlGoTo(-1)"
+          >
+            Download root
+          </button>
+          <template
+            v-for="(crumb, idx) in dlStack"
+            :key="crumb.id"
+          >
+            <span class="lib-crumb-sep">/</span>
+            <button
+              type="button"
+              class="lib-crumb"
+              @click="dlGoTo(idx)"
+            >
+              {{ crumb.name }}
+            </button>
+          </template>
         </div>
-        <button
-          type="button"
-          class="pe-btn-ghost pe-btn-sm"
-          @click="verifyResult = null"
-        >
-          Dismiss
-        </button>
-      </div>
 
-      <div
-        v-if="truncated && treeFilter !== 'backups'"
-        class="lib-strip lib-strip--muted"
-      >
-        <span>Showing the 50 most recent captures. Use Search to query older records.</span>
+        <div class="lib-subbar-right">
+          <button
+            v-if="dlStack.length > 0"
+            type="button"
+            class="pe-btn-ghost pe-btn-sm"
+            @click="dlGoUp"
+          >
+            <PeIcon
+              name="arrow-up"
+              :size="12"
+            />
+            <span>Up</span>
+          </button>
+          <div class="pe-search-wrap lib-search-input">
+            <PeIcon
+              name="search"
+              :size="13"
+              class="pe-search-icon"
+            />
+            <input
+              v-model="dlSearch"
+              class="pe-input pe-input-sm"
+              type="text"
+              placeholder="Filter folder..."
+              aria-label="Filter files"
+            >
+            <button
+              v-if="dlSearch"
+              type="button"
+              class="pe-search-clear"
+              aria-label="Clear filter"
+              @click="dlSearch = ''"
+            >
+              <PeIcon
+                name="close"
+                :size="12"
+              />
+            </button>
+          </div>
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            @click="newFolderOpen = true; folderError = ''"
+          >
+            <PeIcon
+              name="plus"
+              :size="13"
+            />
+            <span>New folder</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            @click="loadDownloads(currentDlDirId || undefined)"
+          >
+            <PeIcon
+              name="refresh"
+              :size="13"
+            />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       <div class="lib-scroll">
-        <!-- Backups view -->
-        <template v-if="treeFilter === 'backups'">
-          <PeEmpty
-            v-if="backups.length === 0"
-            icon="archive"
-            title="No vault backups yet"
-            hint="Use Backup in the toolbar to create a verified tar.gz snapshot of the vault."
-          />
-          <table
-            v-else
-            class="pe-table"
-          >
-            <thead>
-              <tr>
-                <th>Archive name</th>
-                <th
-                  class="pe-num-col"
-                  style="width: 100px"
-                >
-                  Size
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 160px"
-                >
-                  Created
-                </th>
-                <th>SHA-256</th>
-                <th
-                  class="pe-num-col"
-                  style="width: 80px"
-                >
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="b in backups"
-                :key="b.name"
-              >
-                <td class="pe-mono">
-                  {{ b.name }}
-                </td>
-                <td class="pe-num-col">
-                  {{ formatBytes(b.bytes) }}
-                </td>
-                <td class="pe-num-col lib-muted">
-                  {{ formatTimestamp(b.createdAt) }}
-                </td>
-                <td
-                  class="pe-mono lib-muted pe-truncate"
-                  style="max-width: 280px"
-                  :title="b.sha256"
-                >
-                  {{ b.sha256 }}
-                </td>
-                <td class="pe-num-col">
-                  <button
-                    type="button"
-                    :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === `bk-${b.name}` }]"
-                    @click="copy(`bk-${b.name}`, b.sha256)"
-                  >
-                    <PeIcon
-                      :name="copiedKey === `bk-${b.name}` ? 'check' : 'copy'"
-                      :size="11"
-                    />
-                    <span>{{ copiedKey === `bk-${b.name}` ? "Copied" : "Copy" }}</span>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
-
-        <!-- Captures ledger or grid -->
-        <template v-else>
-          <PeState
-            v-if="loadError"
-            state="error"
-            :message="loadError"
-            @retry="loadVault"
-          />
-          <PeState
-            v-else-if="loading"
-            state="loading"
-            message="Loading vault..."
-          />
-          <PeEmpty
-            v-else-if="filteredCaptures.length === 0"
-            icon="library"
-            :title="activeSearchQuery ? 'No matching captures' : 'Vault is empty'"
-            :hint="activeSearchQuery ? 'Try a different query or clear the filter.' : 'Archive a URL in Capture or sync a collection to populate the vault.'"
-          />
-          <table
-            v-else-if="viewMode === 'list'"
-            class="pe-table"
-          >
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th style="width: 110px">
-                  Site
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 72px"
-                >
-                  Items
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 96px"
-                >
-                  Size
-                </th>
-                <th
-                  class="pe-num-col"
-                  style="width: 108px"
-                >
-                  Captured
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="c in filteredCaptures"
-                :key="c.id"
-                :class="['lib-row', { 'pe-row-selected': selectedCapture?.id === c.id }]"
-                tabindex="0"
-                @click="selectCapture(c)"
-                @keydown.enter.self="selectCapture(c)"
-                @keydown.space.prevent.self="selectCapture(c)"
-              >
-                <td class="lib-cell-title pe-truncate">
-                  {{ c.title || c.url || c.id }}
-                </td>
-                <td class="lib-muted">
-                  {{ c.site || "—" }}
-                </td>
-                <td class="pe-num-col lib-muted">
-                  {{ c.itemCount ?? 0 }}
-                </td>
-                <td class="pe-num-col">
-                  {{ formatBytes(c.bytes) }}
-                </td>
-                <td class="pe-num-col lib-muted">
-                  {{ formatDateShort(c.capturedAt) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div
-            v-else
-            class="lib-grid"
+        <PeState
+          v-if="dlError"
+          state="error"
+          :message="dlError"
+          @retry="loadDownloads(currentDlDirId || undefined)"
+        />
+        <PeState
+          v-else-if="dlLoading"
+          state="loading"
+          message="Loading downloads..."
+        />
+        <PeEmpty
+          v-else-if="filteredDlEntries.length === 0"
+          icon="folder"
+          :title="dlSearch ? 'No matching files' : 'This folder is empty'"
+          :hint="dlSearch ? 'Try another filter or clear search.' : 'Captured media files saved to the download root appear here.'"
+        >
+          <template
+            v-if="!dlSearch && dlStack.length === 0"
+            #actions
           >
             <button
-              v-for="c in filteredCaptures"
-              :key="c.id"
               type="button"
-              :class="['lib-tile', { 'lib-tile--selected': selectedCapture?.id === c.id }]"
-              @click="selectCapture(c)"
+              class="pe-btn-primary pe-btn-sm"
+              @click="setView('capture')"
             >
-              <div class="lib-tile-title">
-                {{ c.title || c.url || c.id }}
-              </div>
-              <div class="lib-tile-site">
-                {{ c.site || "capture" }}
-              </div>
-              <div class="lib-tile-foot pe-tabular">
-                <span>{{ formatBytes(c.bytes) }}</span>
-                <span>{{ c.itemCount ?? 0 }} items</span>
-              </div>
+              <PeIcon
+                name="capture"
+                :size="13"
+              />
+              <span>Open Capture</span>
+            </button>
+          </template>
+        </PeEmpty>
+        <table
+          v-else
+          class="pe-table"
+        >
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th style="width: 100px">
+                Kind
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 108px"
+              >
+                Size
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 180px"
+              >
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="e in filteredDlEntries"
+              :key="e.id"
+              :class="['lib-row', { 'pe-row-selected': selectedFile?.id === e.id }]"
+              tabindex="0"
+              @click="selectDlEntry(e)"
+              @dblclick="e.isDir ? enterDlFolder(e) : undefined"
+              @keydown.enter.self="e.isDir ? enterDlFolder(e) : selectDlEntry(e)"
+            >
+              <td>
+                <div class="lib-file-name">
+                  <PeIcon
+                    :name="fileIcon(e)"
+                    :size="14"
+                    class="lib-file-icon"
+                  />
+                  <span class="pe-mono pe-truncate">{{ e.name }}</span>
+                </div>
+              </td>
+              <td class="lib-muted">
+                {{ e.isDir ? "Folder" : (e.mediaKind || "file") }}
+              </td>
+              <td class="pe-num-col lib-muted">
+                {{ e.isDir ? "—" : formatBytes(e.bytes) }}
+              </td>
+              <td
+                class="pe-num-col"
+                @click.stop
+                @keydown.stop
+              >
+                <div class="lib-row-actions">
+                  <button
+                    v-if="e.isDir"
+                    type="button"
+                    class="pe-btn-secondary pe-btn-xs"
+                    @click="enterDlFolder(e)"
+                  >
+                    <PeIcon
+                      name="folder-open"
+                      :size="11"
+                    />
+                    <span>Open</span>
+                  </button>
+                  <template v-else>
+                    <button
+                      v-if="e.mediaKind === 'video'"
+                      type="button"
+                      class="pe-btn-ghost pe-btn-xs"
+                      title="Open in AV1 Encode workbench"
+                      @click="openEncodeWithSource(e)"
+                    >
+                      <PeIcon
+                        name="encode"
+                        :size="11"
+                      />
+                      <span>Encode</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="pe-btn-secondary pe-btn-xs"
+                      :disabled="downloadingFile"
+                      @click="downloadRawFile(e)"
+                    >
+                      <PeIcon
+                        name="download"
+                        :size="11"
+                      />
+                      <span>Save</span>
+                    </button>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <!-- TAB 2: Vault Archive -->
+    <template v-else-if="libraryTab === 'vault'">
+      <div class="lib-subbar">
+        <form
+          class="lib-search-form"
+          @submit.prevent="runServerSearch"
+        >
+          <div class="pe-search-wrap lib-search-input">
+            <PeIcon
+              name="search"
+              :size="13"
+              class="pe-search-icon"
+            />
+            <input
+              v-model="searchInput"
+              class="pe-input pe-input-sm"
+              type="text"
+              placeholder="Search vault..."
+              aria-label="Search library"
+            >
+            <button
+              v-if="searchInput || activeSearchQuery"
+              type="button"
+              class="pe-search-clear"
+              aria-label="Clear search"
+              @click="clearSearch"
+            >
+              <PeIcon
+                name="close"
+                :size="12"
+              />
             </button>
           </div>
-        </template>
-      </div>
-    </div>
+          <button
+            type="submit"
+            class="pe-btn-secondary pe-btn-sm"
+            :disabled="searching"
+          >
+            <span>{{ searching ? "Searching..." : "Search" }}</span>
+          </button>
+        </form>
 
-    <!-- Contextual Right Inspector with collapsible accordions -->
-    <Teleport to="#pe-inspector-content">
+        <div class="lib-site-filter">
+          <PeSelect
+            v-model="siteFilter"
+            :options="siteFilterOptions"
+            size="sm"
+            aria-label="Filter by site"
+          />
+        </div>
+
+        <div class="lib-subbar-right">
+          <div
+            class="pe-seg-group"
+            role="group"
+            aria-label="Row density"
+          >
+            <button
+              type="button"
+              :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'compact' }]"
+              title="Compact rows (28px)"
+              @click="density = 'compact'"
+            >
+              <PeIcon
+                name="rows-compact"
+                :size="12"
+              />
+            </button>
+            <button
+              type="button"
+              :class="['pe-seg-btn', { 'pe-seg-btn--active': density === 'comfortable' }]"
+              title="Comfortable rows (38px)"
+              @click="density = 'comfortable'"
+            >
+              <PeIcon
+                name="rows-comfortable"
+                :size="12"
+              />
+            </button>
+          </div>
+
+          <div
+            class="pe-seg-group"
+            role="group"
+            aria-label="Layout mode"
+          >
+            <button
+              type="button"
+              :class="['pe-seg-btn', { 'pe-seg-btn--active': viewMode === 'list' }]"
+              @click="viewMode = 'list'"
+            >
+              <PeIcon
+                name="list"
+                :size="12"
+              />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              :class="['pe-seg-btn', { 'pe-seg-btn--active': viewMode === 'grid' }]"
+              @click="viewMode = 'grid'"
+            >
+              <PeIcon
+                name="grid"
+                :size="12"
+              />
+              <span>Grid</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="pe-btn-secondary pe-btn-sm"
+            title="Verify vault checksums and integrity"
+            :disabled="verifying"
+            @click="runVerify"
+          >
+            <PeIcon
+              name="shield"
+              :size="13"
+            />
+            <span>{{ verifying ? "Verifying..." : "Verify" }}</span>
+          </button>
+          <button
+            type="button"
+            class="pe-btn-ghost pe-btn-sm"
+            :disabled="backingUp"
+            @click="runBackup"
+          >
+            <PeIcon
+              name="archive"
+              :size="13"
+            />
+            <span>{{ backingUp ? "Backing up..." : "Backup" }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="truncated"
+        class="lib-strip lib-strip--muted"
+      >
+        <span>Showing the 50 most recent captures ({{ formatBytes(totalBytes) }} total). Use Search to query older records.</span>
+      </div>
+
+      <div class="lib-scroll">
+        <PeState
+          v-if="vaultError"
+          state="error"
+          :message="vaultError"
+          @retry="loadVault"
+        />
+        <PeState
+          v-else-if="vaultLoading"
+          state="loading"
+          message="Loading vault..."
+        />
+        <PeEmpty
+          v-else-if="filteredCaptures.length === 0"
+          icon="library"
+          :title="activeSearchQuery ? 'No matching captures' : 'Vault is empty'"
+          :hint="activeSearchQuery ? 'Try a different query or clear the filter.' : 'Switch Capture mode to Vault or sync a Collection to store SHA-256 verified captures here.'"
+        >
+          <template
+            v-if="!activeSearchQuery"
+            #actions
+          >
+            <button
+              type="button"
+              class="pe-btn-secondary pe-btn-sm"
+              @click="setLibraryTab('downloads')"
+            >
+              <PeIcon
+                name="folder"
+                :size="13"
+              />
+              <span>Browse Downloads</span>
+            </button>
+          </template>
+        </PeEmpty>
+        <table
+          v-else-if="viewMode === 'list'"
+          class="pe-table"
+        >
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th style="width: 110px">
+                Site
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 72px"
+              >
+                Items
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 96px"
+              >
+                Size
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 108px"
+              >
+                Captured
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in filteredCaptures"
+              :key="c.id"
+              :class="['lib-row', { 'pe-row-selected': selectedCapture?.id === c.id }]"
+              tabindex="0"
+              @click="selectCapture(c)"
+              @keydown.enter.self="selectCapture(c)"
+              @keydown.space.prevent.self="selectCapture(c)"
+            >
+              <td class="lib-cell-title pe-truncate">
+                {{ c.title || c.url || c.id }}
+              </td>
+              <td class="lib-muted">
+                {{ c.site || "—" }}
+              </td>
+              <td class="pe-num-col lib-muted">
+                {{ c.itemCount ?? 0 }}
+              </td>
+              <td class="pe-num-col">
+                {{ formatBytes(c.bytes) }}
+              </td>
+              <td class="pe-num-col lib-muted">
+                {{ formatDateShort(c.capturedAt) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div
+          v-else
+          class="lib-grid"
+        >
+          <button
+            v-for="c in filteredCaptures"
+            :key="c.id"
+            type="button"
+            :class="['lib-tile', { 'lib-tile--selected': selectedCapture?.id === c.id }]"
+            @click="selectCapture(c)"
+          >
+            <div class="lib-tile-title">
+              {{ c.title || c.url || c.id }}
+            </div>
+            <div class="lib-tile-site">
+              {{ c.site || "capture" }}
+            </div>
+            <div class="lib-tile-foot pe-tabular">
+              <span>{{ formatBytes(c.bytes) }}</span>
+              <span>{{ c.itemCount ?? 0 }} items</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- TAB 3: Vault Backups -->
+    <template v-else>
+      <div class="lib-subbar">
+        <span
+          class="lib-muted pe-tabular"
+          style="font-size: 12px"
+        >
+          {{ backups.length }} snapshot{{ backups.length === 1 ? "" : "s" }}
+        </span>
+        <div class="lib-subbar-right">
+          <button
+            type="button"
+            class="pe-btn-primary pe-btn-sm"
+            :disabled="backingUp"
+            @click="runBackup"
+          >
+            <PeIcon
+              name="archive"
+              :size="13"
+            />
+            <span>{{ backingUp ? "Creating backup..." : "Create backup" }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="lib-scroll">
+        <PeEmpty
+          v-if="backups.length === 0"
+          icon="archive"
+          title="No vault backups yet"
+          hint="Create a verified tar.gz snapshot of your vault archive at any time."
+        />
+        <table
+          v-else
+          class="pe-table"
+        >
+          <thead>
+            <tr>
+              <th>Archive name</th>
+              <th
+                class="pe-num-col"
+                style="width: 100px"
+              >
+                Size
+              </th>
+              <th
+                class="pe-num-col"
+                style="width: 160px"
+              >
+                Created
+              </th>
+              <th>SHA-256</th>
+              <th
+                class="pe-num-col"
+                style="width: 80px"
+              >
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="b in backups"
+              :key="b.name"
+            >
+              <td class="pe-mono">
+                {{ b.name }}
+              </td>
+              <td class="pe-num-col">
+                {{ formatBytes(b.bytes) }}
+              </td>
+              <td class="pe-num-col lib-muted">
+                {{ formatTimestamp(b.createdAt) }}
+              </td>
+              <td
+                class="pe-mono lib-muted pe-truncate"
+                style="max-width: 280px"
+                :title="b.sha256"
+              >
+                {{ b.sha256 }}
+              </td>
+              <td class="pe-num-col">
+                <button
+                  type="button"
+                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === `bk-${b.name}` }]"
+                  @click="copy(`bk-${b.name}`, b.sha256)"
+                >
+                  <PeIcon
+                    :name="copiedKey === `bk-${b.name}` ? 'check' : 'copy'"
+                    :size="11"
+                  />
+                  <span>{{ copiedKey === `bk-${b.name}` ? "Copied" : "Copy" }}</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <!-- Contextual Right Inspector -->
+    <Teleport
+      v-if="showInspectorPortal"
+      to="#pe-inspector-content"
+    >
       <div class="pe-insp-body">
-        <template v-if="selectedCapture">
+        <!-- Downloads File Inspector -->
+        <template v-if="libraryTab === 'downloads' && selectedFile">
+          <div class="pe-insp-header">
+            <span class="pe-insp-header-title">
+              <PeIcon
+                :name="fileIcon(selectedFile)"
+                :size="14"
+              />
+              <span class="pe-mono">{{ selectedFile.name }}</span>
+            </span>
+          </div>
+
+          <div
+            v-if="dlPreviewUrl && dlPreviewKind"
+            class="lib-preview"
+          >
+            <video
+              v-if="dlPreviewKind === 'video'"
+              :src="dlPreviewUrl"
+              controls
+              preload="metadata"
+            />
+            <audio
+              v-else-if="dlPreviewKind === 'audio'"
+              :src="dlPreviewUrl"
+              controls
+            />
+            <img
+              v-else
+              :src="dlPreviewUrl"
+              :alt="selectedFile.name"
+            >
+          </div>
+
+          <div
+            class="pe-kv-grid"
+            style="margin-bottom: 14px"
+          >
+            <span class="pe-kv-k">Type</span>
+            <span class="pe-kv-v">{{ selectedFile.isDir ? "Folder" : (selectedFile.mediaKind || "File") }}</span>
+            <span class="pe-kv-k">Size</span>
+            <span class="pe-kv-v pe-tabular">{{ selectedFile.isDir ? "—" : formatBytes(selectedFile.bytes) }}</span>
+            <span class="pe-kv-k">Location</span>
+            <span class="pe-kv-v pe-mono">
+              {{ dlStack.length ? dlStack.map((c) => c.name).join(" / ") : "Download root" }}
+            </span>
+          </div>
+
+          <div class="lib-insp-actions">
+            <button
+              v-if="selectedFile.isDir"
+              type="button"
+              class="pe-btn-primary pe-btn-sm"
+              @click="enterDlFolder(selectedFile)"
+            >
+              <PeIcon
+                name="folder-open"
+                :size="13"
+              />
+              <span>Open folder</span>
+            </button>
+            <template v-else>
+              <button
+                type="button"
+                class="pe-btn-primary pe-btn-sm"
+                :disabled="downloadingFile"
+                @click="downloadRawFile(selectedFile)"
+              >
+                <PeIcon
+                  name="download"
+                  :size="13"
+                />
+                <span>Download file</span>
+              </button>
+              <button
+                v-if="selectedFile.mediaKind === 'video'"
+                type="button"
+                class="pe-btn-secondary pe-btn-sm"
+                @click="openEncodeWithSource(selectedFile)"
+              >
+                <PeIcon
+                  name="encode"
+                  :size="13"
+                />
+                <span>Encode AV1</span>
+              </button>
+            </template>
+          </div>
+        </template>
+
+        <!-- Vault Capture Inspector -->
+        <template v-else-if="libraryTab === 'vault' && selectedCapture">
           <div class="pe-insp-header">
             {{ selectedCapture.title || selectedCapture.url || selectedCapture.id }}
           </div>
 
           <div
-            v-if="previewUrl && previewKind"
+            v-if="vaultPreviewUrl && vaultPreviewKind"
             class="lib-preview"
           >
             <video
-              v-if="previewKind === 'video'"
-              :src="previewUrl"
+              v-if="vaultPreviewKind === 'video'"
+              :src="vaultPreviewUrl"
               controls
               preload="metadata"
             />
             <audio
-              v-else-if="previewKind === 'audio'"
-              :src="previewUrl"
+              v-else-if="vaultPreviewKind === 'audio'"
+              :src="vaultPreviewUrl"
               controls
             />
             <img
               v-else
-              :src="previewUrl"
+              :src="vaultPreviewUrl"
               :alt="selectedCapture.title || 'Capture preview'"
             >
           </div>
@@ -852,7 +1356,6 @@ onBeforeUnmount(() => {
             {{ manifestError }}
           </div>
 
-          <!-- Capture Info accordion -->
           <div class="pe-accordion">
             <button
               type="button"
@@ -884,21 +1387,20 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Tansu & Hash accordion -->
           <div class="pe-accordion">
             <button
               type="button"
               class="pe-accordion-btn"
-              @click="toggleSection('tansu')"
+              @click="toggleSection('provenance')"
             >
               <PeIcon
-                :name="openSections.tansu ? 'chevron-down' : 'chevron-right'"
+                :name="openSections.provenance ? 'chevron-down' : 'chevron-right'"
                 :size="13"
               />
-              <span>Tansu and hash</span>
+              <span>Provenance &amp; hash</span>
             </button>
             <div
-              v-if="openSections.tansu"
+              v-if="openSections.provenance"
               class="pe-accordion-body pe-form-stack"
             >
               <div v-if="activeManifestItem?.downloadedPath">
@@ -975,7 +1477,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Manifest items accordion -->
           <div
             v-if="manifest"
             class="pe-accordion"
@@ -1019,7 +1520,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Citations accordion -->
           <div
             v-if="manifest?.citations?.length"
             class="pe-accordion"
@@ -1067,23 +1567,119 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </template>
-
-        <div
-          v-else
-          class="lib-insp-muted"
-        >
-          Select a capture from the vault to inspect tansu, checksums, and media preview.
-        </div>
       </div>
     </Teleport>
+
+    <!-- New Folder Dialog -->
+    <PeDialog v-model:open="newFolderOpen">
+      <template #title>
+        New folder
+      </template>
+      <template #description>
+        Create a subfolder inside the current downloads directory.
+      </template>
+      <div>
+        <label
+          class="pe-label"
+          for="lib-new-folder"
+        >Folder name</label>
+        <input
+          id="lib-new-folder"
+          v-model="newFolderName"
+          class="pe-input"
+          type="text"
+          autocomplete="off"
+          placeholder="e.g. clips"
+          @keydown.enter.prevent="createDlFolder"
+        >
+      </div>
+      <p
+        v-if="folderError"
+        class="lib-insp-err"
+        role="alert"
+      >
+        {{ folderError }}
+      </p>
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-secondary pe-btn-sm"
+          @click="newFolderOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="pe-btn-primary pe-btn-sm"
+          :disabled="!newFolderName.trim() || creatingFolder"
+          @click="createDlFolder"
+        >
+          <PeIcon
+            name="plus"
+            :size="12"
+          />
+          <span>{{ creatingFolder ? "Creating..." : "Create" }}</span>
+        </button>
+      </template>
+    </PeDialog>
   </div>
 </template>
 
 <style scoped>
 .lib-root {
   display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
+}
+
+.lib-subbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.lib-subbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.lib-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.lib-crumb {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.lib-crumb:hover {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+
+.lib-crumb-sep {
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 .lib-search-form {
@@ -1093,65 +1689,15 @@ onBeforeUnmount(() => {
 }
 
 .lib-search-input {
-  width: 164px;
+  width: 190px;
 }
 
-.lib-tree {
-  width: 184px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--hairline);
-  background: var(--bg-chrome);
-  padding: 10px 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-}
-
-.lib-tree-count {
-  font-size: 11.5px;
-  color: var(--text-3);
-  flex-shrink: 0;
-}
-
-.lib-tree-main {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.lib-tree-static {
-  height: 28px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text-2);
-  font-size: 13px;
-}
-
-.lib-tree-footer {
-  margin-top: auto;
-  padding: 12px 14px 4px;
-  border-top: 1px solid var(--hairline);
-  font-size: 12px;
-  color: var(--text-3);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.lib-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.lib-site-filter {
+  width: 160px;
 }
 
 .lib-strip {
-  padding: 6px 14px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--hairline);
   background: var(--bg-elevated);
   display: flex;
@@ -1185,9 +1731,27 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.lib-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lib-file-icon {
+  color: var(--text-3);
+}
+
+.lib-row-actions {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
 .lib-cell-title {
   font-weight: 500;
-  max-width: 340px;
+  max-width: 380px;
 }
 
 .lib-muted {
@@ -1252,13 +1816,19 @@ onBeforeUnmount(() => {
 .lib-preview img {
   display: block;
   width: 100%;
-  max-height: 180px;
+  max-height: 200px;
   object-fit: contain;
 }
 
 .lib-preview audio {
   display: block;
   width: 100%;
+}
+
+.lib-insp-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .lib-insp-muted {
@@ -1270,7 +1840,7 @@ onBeforeUnmount(() => {
 .lib-insp-err {
   font-size: 12px;
   color: var(--err);
-  margin-bottom: 10px;
+  margin: 0 0 8px;
 }
 
 .lib-item-list {
@@ -1309,11 +1879,5 @@ onBeforeUnmount(() => {
   font-size: 11px;
   color: var(--text-3);
   flex-shrink: 0;
-}
-
-@media (max-width: 720px) {
-  .lib-tree {
-    display: none;
-  }
 }
 </style>

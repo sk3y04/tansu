@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { api } from "../api/client";
+import PeDock from "../components/PeDock.vue";
 import PeEmpty from "../components/PeEmpty.vue";
 import PeIcon from "../components/PeIcon.vue";
+import PeLogViewer from "../components/PeLogViewer.vue";
 import PeState from "../components/PeState.vue";
 import { useAppState, useViewInspector } from "../composables/useAppState";
 import { useCopy } from "../composables/useCopy";
@@ -14,8 +16,9 @@ import {
   statusLabel,
 } from "../composables/useFormat";
 import { useJobEvents } from "../composables/useJobEvents";
+import { jobEventsToLogLines } from "../composables/useLogFormat";
 
-useViewInspector();
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 interface CollectionEntry {
   name: string;
@@ -29,6 +32,8 @@ interface CollectionEntry {
 
 interface VaultCollection {
   name: string;
+  revisions?: number;
+  captures?: number;
 }
 
 const { refreshVaultSummary } = useAppState();
@@ -58,6 +63,11 @@ const selected = computed<CollectionEntry | null>(() => {
   }
   return collections.value[0] ?? null;
 });
+
+const showInspectorPortal = computed(() => Boolean(props.active && selected.value));
+useViewInspector(showInspectorPortal);
+
+const syncLogLines = computed(() => jobEventsToLogLines(events.value));
 
 const activeSync = computed(() => {
   if (!syncTask.value) return null;
@@ -121,6 +131,10 @@ onMounted(() => {
   void load();
 });
 
+onActivated(() => {
+  void load();
+});
+
 async function addCollection(): Promise<void> {
   const name = newName.value.trim();
   const url = newUrl.value.trim();
@@ -173,20 +187,6 @@ async function deleteCollection(name: string): Promise<void> {
 
 <template>
   <div class="col-root">
-    <Teleport to="#pe-toolbar-controls">
-      <button
-        type="button"
-        class="pe-btn-secondary pe-btn-sm"
-        @click="load"
-      >
-        <PeIcon
-          name="refresh"
-          :size="13"
-        />
-        <span>Refresh</span>
-      </button>
-    </Teleport>
-
     <!-- Add synced collection strip -->
     <form
       class="col-add-bar"
@@ -205,7 +205,7 @@ async function deleteCollection(name: string): Promise<void> {
         class="pe-input pe-mono col-url-input"
         type="url"
         autocomplete="off"
-        placeholder="https://... (feed, playlist, or profile URL)"
+        placeholder="https://... (incremental feed, playlist, or profile URL)"
         aria-label="Collection source URL"
       >
       <button
@@ -218,6 +218,17 @@ async function deleteCollection(name: string): Promise<void> {
           :size="14"
         />
         <span>{{ adding ? "Adding..." : "Add collection" }}</span>
+      </button>
+      <button
+        type="button"
+        class="pe-btn-secondary"
+        title="Refresh collections"
+        @click="load"
+      >
+        <PeIcon
+          name="refresh"
+          :size="14"
+        />
       </button>
     </form>
 
@@ -291,7 +302,7 @@ async function deleteCollection(name: string): Promise<void> {
         v-else-if="collections.length === 0"
         icon="collections"
         title="No synced collections"
-        hint="Add a remote feed or profile URL above to track seen IDs and sync new items into the vault."
+        hint="Collections track seen item IDs so each sync downloads only new media from a feed, playlist, or profile."
       />
       <table
         v-else
@@ -318,7 +329,7 @@ async function deleteCollection(name: string): Promise<void> {
             >
               Last sync
             </th>
-            <th style="width: 96px">
+            <th style="width: 108px">
               Status
             </th>
             <th
@@ -402,11 +413,10 @@ async function deleteCollection(name: string): Promise<void> {
         </tbody>
       </table>
 
-      <!-- Read-only vault collections section when present -->
-      <template v-if="vaultCollections.length > 0 || vaultRevisions.length > 0">
+      <template v-if="vaultCollections.length > 0">
         <div class="col-section-bar">
           <span>Vault archive collections</span>
-          <span class="pe-tabular col-muted">{{ vaultRevisions.length }} revisions</span>
+          <span class="pe-tabular col-muted">{{ vaultRevisions.length }} total revisions</span>
         </div>
         <table class="pe-table">
           <thead>
@@ -416,7 +426,7 @@ async function deleteCollection(name: string): Promise<void> {
                 class="pe-num-col"
                 style="width: 120px"
               >
-                Revisions
+                Captures
               </th>
             </tr>
           </thead>
@@ -429,7 +439,7 @@ async function deleteCollection(name: string): Promise<void> {
                 {{ vc.name }}
               </td>
               <td class="pe-num-col col-muted">
-                {{ vaultRevisions.length }}
+                {{ vc.captures ?? vc.revisions ?? "—" }}
               </td>
             </tr>
           </tbody>
@@ -437,113 +447,131 @@ async function deleteCollection(name: string): Promise<void> {
       </template>
     </div>
 
-    <Teleport to="#pe-inspector-content">
-      <div class="pe-insp-body">
-        <template v-if="selected">
-          <div class="pe-insp-header">
-            <span class="pe-insp-header-title">
-              <PeIcon
-                name="collections"
-                :size="14"
-              />
-              <span>{{ selected.name }}</span>
-            </span>
-          </div>
-          <div class="pe-kv-grid col-insp-kv">
-            <span class="pe-kv-k">Site</span>
-            <span class="pe-kv-v">{{ selected.site || "—" }}</span>
-            <span class="pe-kv-k">Seen items</span>
-            <span class="pe-kv-v pe-tabular">{{ selected.seenCount ?? 0 }}</span>
-            <span class="pe-kv-k">Added</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.addedAt) }}</span>
-            <span class="pe-kv-k">Last sync</span>
-            <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.lastSyncAt) }}</span>
-            <span class="pe-kv-k">Status</span>
-            <span class="pe-kv-v">
-              <span
-                class="pe-status-inline"
-                :style="{ color: statusColorVar(selected.lastSyncStatus) }"
-              >
-                <span
-                  class="pe-status-sq"
-                  :style="{ background: statusColorVar(selected.lastSyncStatus) }"
-                />
-                <span>{{ selected.lastSyncStatus ? statusLabel(selected.lastSyncStatus) : "Never synced" }}</span>
-              </span>
-            </span>
-          </div>
-
-          <div class="pe-form-stack">
-            <div>
-              <div class="pe-label-row">
-                <span
-                  class="pe-label"
-                  style="margin: 0"
-                >Source URL</span>
-                <button
-                  type="button"
-                  :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'col-url' }]"
-                  @click="copy('col-url', selected.url)"
-                >
-                  <PeIcon
-                    :name="copiedKey === 'col-url' ? 'check' : 'copy'"
-                    :size="11"
-                  />
-                  <span>{{ copiedKey === "col-url" ? "Copied" : "Copy" }}</span>
-                </button>
-              </div>
-              <div class="pe-mono-box">
-                {{ selected.url }}
-              </div>
-            </div>
-
-            <div class="col-insp-actions">
-              <button
-                type="button"
-                class="pe-btn-primary pe-btn-sm"
-                :disabled="activeSync?.name === selected.name && !activeSync.done"
-                @click="syncCollection(selected.name)"
-              >
-                <PeIcon
-                  name="refresh"
-                  :size="13"
-                />
-                <span>Sync now</span>
-              </button>
-              <button
-                type="button"
-                class="pe-btn-destructive pe-btn-sm"
-                @click="deleteCollection(selected.name)"
-              >
-                <PeIcon
-                  name="trash"
-                  :size="13"
-                />
-                <span>Delete</span>
-              </button>
-            </div>
-
-            <div v-if="activeSync?.name === selected.name && events.length">
-              <div class="pe-divider" />
-              <div class="pe-label">
-                Live sync events
-              </div>
-              <div class="pe-mono-box col-insp-log">
-                <div
-                  v-for="(ev, idx) in events.slice(-12)"
-                  :key="ev.sequence ?? idx"
-                >
-                  [{{ ev.kind }}] {{ ev.stage || ev.state || ev.detail || ev.error?.message || "" }}
-                </div>
-              </div>
-            </div>
-          </div>
-        </template>
-        <div
-          v-else
-          class="col-muted"
+    <!-- Resizable Live Sync Output Dock -->
+    <PeDock
+      v-if="syncTask"
+      storage-key="pe.dock.collections"
+      :default-height="220"
+    >
+      <template #tabs>
+        <button
+          type="button"
+          class="pe-tab pe-tab-active"
         >
-          No collection selected.
+          <PeIcon
+            name="terminal"
+            :size="13"
+          />
+          <span>Sync output: {{ syncTask.name }}</span>
+        </button>
+      </template>
+      <template #actions>
+        <button
+          type="button"
+          class="pe-btn-ghost pe-btn-xs"
+          @click="syncTask = null"
+        >
+          <PeIcon
+            name="close"
+            :size="11"
+          />
+          <span>Close</span>
+        </button>
+      </template>
+      <PeLogViewer
+        :lines="syncLogLines"
+        empty-text="Waiting for sync output..."
+        copy-key="col-sync-log"
+      />
+    </PeDock>
+
+    <Teleport
+      v-if="showInspectorPortal && selected"
+      to="#pe-inspector-content"
+    >
+      <div class="pe-insp-body">
+        <div class="pe-insp-header">
+          <span class="pe-insp-header-title">
+            <PeIcon
+              name="collections"
+              :size="14"
+            />
+            <span>{{ selected.name }}</span>
+          </span>
+        </div>
+        <div class="pe-kv-grid col-insp-kv">
+          <span class="pe-kv-k">Site</span>
+          <span class="pe-kv-v">{{ selected.site || "—" }}</span>
+          <span class="pe-kv-k">Seen items</span>
+          <span class="pe-kv-v pe-tabular">{{ selected.seenCount ?? 0 }}</span>
+          <span class="pe-kv-k">Added</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.addedAt) }}</span>
+          <span class="pe-kv-k">Last sync</span>
+          <span class="pe-kv-v pe-tabular">{{ formatTimestamp(selected.lastSyncAt) }}</span>
+          <span class="pe-kv-k">Status</span>
+          <span class="pe-kv-v">
+            <span
+              class="pe-status-inline"
+              :style="{ color: statusColorVar(selected.lastSyncStatus) }"
+            >
+              <span
+                class="pe-status-sq"
+                :style="{ background: statusColorVar(selected.lastSyncStatus) }"
+              />
+              <span>{{ selected.lastSyncStatus ? statusLabel(selected.lastSyncStatus) : "Never synced" }}</span>
+            </span>
+          </span>
+        </div>
+
+        <div class="pe-form-stack">
+          <div>
+            <div class="pe-label-row">
+              <span
+                class="pe-label"
+                style="margin: 0"
+              >Source URL</span>
+              <button
+                type="button"
+                :class="['pe-btn-ghost pe-btn-copy', { 'pe-btn-copy--done': copiedKey === 'col-url' }]"
+                @click="copy('col-url', selected.url)"
+              >
+                <PeIcon
+                  :name="copiedKey === 'col-url' ? 'check' : 'copy'"
+                  :size="11"
+                />
+                <span>{{ copiedKey === "col-url" ? "Copied" : "Copy" }}</span>
+              </button>
+            </div>
+            <div class="pe-mono-box">
+              {{ selected.url }}
+            </div>
+          </div>
+
+          <div class="col-insp-actions">
+            <button
+              type="button"
+              class="pe-btn-primary pe-btn-sm"
+              :disabled="activeSync?.name === selected.name && !activeSync.done"
+              @click="syncCollection(selected.name)"
+            >
+              <PeIcon
+                name="refresh"
+                :size="13"
+              />
+              <span>Sync now</span>
+            </button>
+            <button
+              type="button"
+              class="pe-btn-destructive pe-btn-sm"
+              @click="deleteCollection(selected.name)"
+            >
+              <PeIcon
+                name="trash"
+                :size="13"
+              />
+              <span>Delete</span>
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>
@@ -660,11 +688,6 @@ async function deleteCollection(name: string): Promise<void> {
 .col-insp-actions {
   display: flex;
   gap: 8px;
-}
-
-.col-insp-log {
-  max-height: 200px;
-  overflow-y: auto;
 }
 
 @media (max-width: 720px) {

@@ -87,6 +87,16 @@ const igEncodingChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 
 var igUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+const (
+	igProfilePostsFriendlyName = "PolarisProfilePostsTabContentQuery_connection"
+	igProfilePostsDefaultDocID = "30713472481587388"
+	igProfilePostsRoute        = "PolarisProfilePostsTabRoute"
+)
+
+// igProfilePostsGraphQLURL is overridable in tests; production uses the web
+// GraphQL endpoint the profile page's own pagination requests hit.
+var igProfilePostsGraphQLURL = "https://www.instagram.com/api/graphql"
+
 func igAppIDFromEnv() string {
 	if id := os.Getenv("INSTAGRAM_APP_ID"); id != "" {
 		return id
@@ -297,6 +307,7 @@ type igCarouselMedia struct {
 
 type igFeedMedia struct {
 	ID             string            `json:"id"`
+	Pk             igFlexString      `json:"pk"`
 	Code           string            `json:"code"`
 	TakenAt        int64             `json:"taken_at"`
 	MediaType      int               `json:"media_type"`
@@ -329,6 +340,44 @@ type igWebFeedObject struct {
 		EndCursor   string `json:"end_cursor"`
 		HasNextPage bool   `json:"has_next_page"`
 	} `json:"page_info"`
+}
+
+type igProfileFeed struct {
+	Posts       []igFeedMedia
+	EndCursor   string
+	HasNextPage bool
+}
+
+// igProfileTokens are the per-page CSRF/LSD/Relay values embedded in the
+// server-rendered profile HTML. Instagram's web GraphQL rejects requests that
+// do not replay them alongside the session cookies.
+type igProfileTokens struct {
+	LSD            string
+	DTSG           string
+	ActorID        string
+	HasteSession   string
+	ServerRevision string
+	HSI            string
+	SpinR          string
+	SpinB          string
+	SpinT          string
+	EFPage         string
+}
+
+type igProfilePostsGraphQLResponse struct {
+	Data struct {
+		XDT     *igWebFeedObject `json:"xdt_api__v1__feed__user_timeline_graphql_connection"`
+		Polaris *igWebFeedObject `json:"polaris_ordered_timeline_connection"`
+		Node    *struct {
+			Polaris *igWebFeedObject `json:"polaris_ordered_timeline_connection"`
+		} `json:"node"`
+	} `json:"data"`
+	Errors []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
+	Error            int    `json:"error"`
+	ErrorSummary     string `json:"errorSummary"`
+	ErrorDescription string `json:"errorDescription"`
 }
 
 func resolveIgUserID(ctx context.Context, d *Deps, cookiesFile, csrfToken, username string, rl *ratelimit.Manager) (string, error) {
@@ -666,16 +715,28 @@ func resolveIgUserIDFromWeb(ctx context.Context, d *Deps, cookiesFile, username 
 	return "", fmt.Errorf("could not find user id in profile page html")
 }
 
-func parseIgProfilePosts(html string) ([]igFeedMedia, bool, error) {
-	obj, ok := igExtractJSONObject(html, `"xdt_api__v1__feed__user_timeline_graphql_connection":`)
-	if !ok {
-		return nil, false, fmt.Errorf("profile page did not embed a feed connection (possibly a login/challenge wall)")
+func parseIgProfileFeed(html string) (igProfileFeed, error) {
+	var (
+		conn  igWebFeedObject
+		found bool
+	)
+	for _, marker := range []string{
+		`"xdt_api__v1__feed__user_timeline_graphql_connection":`,
+		`"polaris_ordered_timeline_connection":`,
+	} {
+		obj, ok := igExtractJSONObject(html, marker)
+		if !ok {
+			continue
+		}
+		if err := json.Unmarshal([]byte(obj), &conn); err != nil {
+			return igProfileFeed{}, fmt.Errorf("decode embedded feed: %w", err)
+		}
+		found = true
+		break
 	}
-	var conn igWebFeedObject
-	if err := json.Unmarshal([]byte(obj), &conn); err != nil {
-		return nil, false, fmt.Errorf("decode embedded feed: %w", err)
+	if !found {
+		return igProfileFeed{}, fmt.Errorf("profile page did not embed a feed connection (possibly a login/challenge wall)")
 	}
-
 	posts := make([]igFeedMedia, 0, len(conn.Edges))
 	for _, edge := range conn.Edges {
 		if edge.Node != nil {
@@ -683,20 +744,420 @@ func parseIgProfilePosts(html string) ([]igFeedMedia, bool, error) {
 		}
 	}
 	if len(posts) == 0 {
-		return nil, conn.PageInfo.HasNextPage, fmt.Errorf("profile page embedded no posts")
+		return igProfileFeed{EndCursor: conn.PageInfo.EndCursor, HasNextPage: conn.PageInfo.HasNextPage}, fmt.Errorf("profile page embedded no posts")
 	}
-	return posts, conn.PageInfo.HasNextPage, nil
+	return igProfileFeed{
+		Posts:       posts,
+		EndCursor:   conn.PageInfo.EndCursor,
+		HasNextPage: conn.PageInfo.HasNextPage,
+	}, nil
 }
 
-// fetchIgProfilePostsFromWeb reads the posts embedded in the server-rendered
-// profile page. Instagram's REST endpoints now reject web sessions, but the
-// navigation response still contains the first page of the Relay feed.
-func fetchIgProfilePostsFromWeb(ctx context.Context, d *Deps, cookiesFile, username string) ([]igFeedMedia, bool, error) {
+func parseIgProfilePosts(html string) ([]igFeedMedia, bool, error) {
+	feed, err := parseIgProfileFeed(html)
+	if err != nil {
+		return nil, feed.HasNextPage, err
+	}
+	return feed.Posts, feed.HasNextPage, nil
+}
+
+// fetchIgProfileFromWeb reads the first page of posts and the request tokens
+// embedded in the server-rendered profile page.
+func fetchIgProfileFromWeb(ctx context.Context, d *Deps, cookiesFile, username string) (igProfileFeed, string, error) {
 	html, err := fetchIgHTMLPage(ctx, d, cookiesFile, fmt.Sprintf("https://www.instagram.com/%s/", username))
 	if err != nil {
-		return nil, false, err
+		return igProfileFeed{}, "", err
 	}
-	return parseIgProfilePosts(html)
+	feed, err := parseIgProfileFeed(html)
+	return feed, html, err
+}
+
+func igJSONStringField(html, key string) string {
+	marker := `"` + key + `":"`
+	idx := strings.Index(html, marker)
+	if idx < 0 {
+		return ""
+	}
+	rest := html[idx+len(marker):]
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == '"' {
+			return rest[:i]
+		}
+		if rest[i] == '<' || rest[i] == '\n' {
+			return ""
+		}
+	}
+	return ""
+}
+
+func igJSONNumberField(html, key string) string {
+	marker := `"` + key + `":`
+	idx := strings.Index(html, marker)
+	if idx < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(html[idx+len(marker):])
+	end := 0
+	for end < len(rest) && ((rest[end] >= '0' && rest[end] <= '9') || (end == 0 && rest[end] == '-')) {
+		end++
+	}
+	return rest[:end]
+}
+
+func igModuleToken(html, moduleName string) string {
+	marker := `["` + moduleName + `",`
+	idx := strings.Index(html, marker)
+	if idx < 0 {
+		return ""
+	}
+	rest := html[idx:]
+	if len(rest) > 1500 {
+		rest = rest[:1500]
+	}
+	next := strings.Index(rest, `["`)
+	if next > 0 {
+		rest = rest[:next]
+	}
+	tokIdx := strings.Index(rest, `"token":"`)
+	if tokIdx < 0 {
+		return ""
+	}
+	rest = rest[tokIdx+len(`"token":"`):]
+	end := strings.IndexByte(rest, '"')
+	if end < 0 {
+		return ""
+	}
+	return rest[:end]
+}
+
+func igProfileTokensFromHTML(html string) igProfileTokens {
+	return igProfileTokens{
+		LSD:            igModuleToken(html, "LSD"),
+		DTSG:           igModuleToken(html, "DTSGInitialData"),
+		ActorID:        igJSONStringField(html, "actorID"),
+		HasteSession:   igJSONStringField(html, "haste_session"),
+		ServerRevision: igJSONNumberField(html, "server_revision"),
+		HSI:            igJSONStringField(html, "hsi"),
+		SpinR:          igJSONNumberField(html, "__spin_r"),
+		SpinB:          igJSONStringField(html, "__spin_b"),
+		SpinT:          igJSONNumberField(html, "__spin_t"),
+		EFPage:         igJSONStringField(html, "ef_page"),
+	}
+}
+
+func igProfilePostsDocID() string {
+	if id := strings.TrimSpace(os.Getenv("INSTAGRAM_PROFILE_POSTS_DOC_ID")); id != "" {
+		return id
+	}
+	return igProfilePostsDefaultDocID
+}
+
+func igJazoest(lsd string) string {
+	sum := 0
+	for _, r := range lsd {
+		sum += int(r)
+	}
+	return "2" + strconv.Itoa(sum)
+}
+
+func igProfilePostsVariables(cursor, username string) map[string]any {
+	return map[string]any{
+		"after":  cursor,
+		"before": nil,
+		"data": map[string]any{
+			"count":                             igPageSize,
+			"include_reel_media_seen_timestamp": true,
+			"include_relationship_info":         true,
+			"latest_besties_reel_media":         true,
+			"latest_reel_media":                 true,
+		},
+		"first":                              igPageSize,
+		"include_multi_captions":             true,
+		"last":                               nil,
+		"pass_links_in_media_enabled":        true,
+		"pass_product_tag_indicator_enabled": true,
+		"username":                           username,
+		"__relay_internal__pv__PolarisProductTagIndicatorEnabledrelayprovider":   true,
+		"__relay_internal__pv__PolarisLinksInMediaEnabledrelayprovider":          true,
+		"__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider":  true,
+		"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":            true,
+		"__relay_internal__pv__PolarisFeaturesViewCountEnabledrelayprovider":     true,
+		"__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider":                 false,
+		"__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider":  false,
+		"__relay_internal__pv__PolarisReelsRecoDebugOverlayEnabledrelayprovider": false,
+		"__relay_internal__pv__PolarisIsMobileWebrelayprovider":                  false,
+	}
+}
+
+func igProfilePostsForm(actorID, username, cursor string, tokens igProfileTokens) (url.Values, error) {
+	variables, err := json.Marshal(igProfilePostsVariables(cursor, username))
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(actorID) == "" {
+		actorID = "0"
+	}
+	route := tokens.EFPage
+	if strings.TrimSpace(route) == "" {
+		route = igProfilePostsRoute
+	}
+	form := url.Values{}
+	form.Set("av", actorID)
+	form.Set("__d", "www")
+	form.Set("__user", "0")
+	form.Set("__a", "1")
+	form.Set("__req", "1")
+	form.Set("__hs", tokens.HasteSession)
+	form.Set("dpr", "1")
+	form.Set("__ccg", "EXCELLENT")
+	form.Set("__rev", tokens.ServerRevision)
+	form.Set("__hsi", tokens.HSI)
+	form.Set("__comet_req", "7")
+	form.Set("fb_dtsg", tokens.DTSG)
+	form.Set("jazoest", igJazoest(tokens.LSD))
+	form.Set("lsd", tokens.LSD)
+	form.Set("__spin_r", tokens.SpinR)
+	form.Set("__spin_b", tokens.SpinB)
+	form.Set("__spin_t", tokens.SpinT)
+	form.Set("__crn", "comet.igweb."+route)
+	form.Set("fb_api_caller_class", "RelayModern")
+	form.Set("fb_api_req_friendly_name", igProfilePostsFriendlyName)
+	form.Set("server_timestamps", "true")
+	form.Set("variables", string(variables))
+	form.Set("doc_id", igProfilePostsDocID())
+	return form, nil
+}
+
+func igProfilePostsGraphQLHeaders(cookiesFile, csrfToken, username string, tokens igProfileTokens) (http.Header, error) {
+	referer := "https://www.instagram.com/"
+	if username != "" {
+		referer = fmt.Sprintf("https://www.instagram.com/%s/", username)
+	}
+	h := http.Header{}
+	h.Set("User-Agent", igUserAgent)
+	h.Set("Accept", "*/*")
+	h.Set("Accept-Language", "en-US,en;q=0.9")
+	h.Set("Content-Type", "application/x-www-form-urlencoded")
+	h.Set("Origin", "https://www.instagram.com")
+	h.Set("Referer", referer)
+	h.Set("X-CSRFToken", csrfToken)
+	h.Set("X-FB-Friendly-Name", igProfilePostsFriendlyName)
+	h.Set("X-FB-LSD", tokens.LSD)
+	h.Set("X-IG-App-ID", igAppIDFromEnv())
+	h.Set("X-ASBD-ID", "359341")
+	h.Set("X-IG-Max-Touch-Points", "0")
+	h.Set("Sec-CH-UA", `"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"`)
+	h.Set("Sec-CH-UA-Mobile", "?0")
+	h.Set("Sec-CH-UA-Platform", `"Windows"`)
+	h.Set("Sec-Fetch-Dest", "empty")
+	h.Set("Sec-Fetch-Mode", "cors")
+	h.Set("Sec-Fetch-Site", "same-origin")
+	h.Set("Sec-Fetch-User", "?1")
+	h.Set("Priority", "u=1, i")
+	cv, err := cookieHeaderForHosts(cookiesFile, "www.instagram.com", "i.instagram.com")
+	if err != nil {
+		return nil, err
+	}
+	if cv != "" {
+		h.Set("Cookie", cv)
+	}
+	return h, nil
+}
+
+func igFeedConnectionFromGraphQL(resp igProfilePostsGraphQLResponse) *igWebFeedObject {
+	if resp.Data.XDT != nil && len(resp.Data.XDT.Edges) > 0 {
+		return resp.Data.XDT
+	}
+	if resp.Data.Polaris != nil && len(resp.Data.Polaris.Edges) > 0 {
+		return resp.Data.Polaris
+	}
+	if resp.Data.Node != nil && resp.Data.Node.Polaris != nil && len(resp.Data.Node.Polaris.Edges) > 0 {
+		return resp.Data.Node.Polaris
+	}
+	if resp.Data.XDT != nil {
+		return resp.Data.XDT
+	}
+	if resp.Data.Polaris != nil {
+		return resp.Data.Polaris
+	}
+	if resp.Data.Node != nil {
+		return resp.Data.Node.Polaris
+	}
+	return nil
+}
+
+func fetchIgProfilePostsGraphQLPage(ctx context.Context, d *Deps, cookiesFile, csrfToken, username, cursor string, tokens igProfileTokens, rl *ratelimit.Manager) ([]igFeedMedia, string, bool, error) {
+	if strings.TrimSpace(tokens.LSD) == "" || strings.TrimSpace(tokens.DTSG) == "" {
+		return nil, "", false, fmt.Errorf("profile page did not expose GraphQL request tokens")
+	}
+	form, err := igProfilePostsForm(tokens.ActorID, username, cursor, tokens)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("build pagination request: %w", err)
+	}
+	headers, err := igProfilePostsGraphQLHeaders(cookiesFile, csrfToken, username, tokens)
+	if err != nil {
+		return nil, "", false, err
+	}
+	client := d.HTTPClient
+	var lastErr error
+	for attempt := 1; attempt <= igMaxAttempts; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, igProfilePostsGraphQLURL, strings.NewReader(form.Encode()))
+		if err != nil {
+			return nil, "", false, fmt.Errorf("new request: %w", err)
+		}
+		req.Header = headers.Clone()
+		if rl != nil {
+			_ = rl.GetLimiter("www.instagram.com").Wait(ctx)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, "", false, fmt.Errorf("http: %w", err)
+			}
+			lastErr = fmt.Errorf("http: %w", err)
+			if attempt == igMaxAttempts {
+				return nil, "", false, fmt.Errorf("instagram graphql request failed after %d attempts: %w", attempt, lastErr)
+			}
+			if err := sleepCtx(ctx, igRetryBackoff<<min(attempt-1, 3)); err != nil {
+				return nil, "", false, err
+			}
+			continue
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		_ = resp.Body.Close()
+		if rerr != nil {
+			return nil, "", false, fmt.Errorf("read body: %w", rerr)
+		}
+		if resp.StatusCode >= 400 {
+			lastErr = fmt.Errorf("instagram graphql status %d: %s", resp.StatusCode, sanitizeErrorBody(string(body)))
+			if resp.StatusCode == http.StatusTooManyRequests {
+				delay, capped := retryAfterDelay(resp.Header.Get("Retry-After"), igMaxRetryBackoff)
+				if capped {
+					narratef(ctx, kindWarn, event.ReasonRetryAfterCapped, "", fmt.Sprintf("retry-after capped to %s", delay),
+						"[instagram] Retry-After exceeds %s cap, waiting %v...\n", maxRetryAfter, delay)
+				}
+				narratef(ctx, kindInfo, reasonInfo, "", fmt.Sprintf("waiting %s", delay), "[instagram] rate limited (429) on pagination, waiting %v...\n", delay)
+				if err := sleepCtx(ctx, delay); err != nil {
+					return nil, "", false, err
+				}
+				continue
+			}
+			if resp.StatusCode >= 500 && attempt < igMaxAttempts {
+				if err := sleepCtx(ctx, igRetryBackoff<<min(attempt-1, 3)); err != nil {
+					return nil, "", false, err
+				}
+				continue
+			}
+			return nil, "", false, lastErr
+		}
+		cleaned := strings.TrimSpace(string(body))
+		cleaned = strings.TrimPrefix(cleaned, "for (;;);")
+		var result igProfilePostsGraphQLResponse
+		if err := json.Unmarshal([]byte(cleaned), &result); err != nil {
+			lastErr = fmt.Errorf("decode pagination response: %w", err)
+			if attempt == igMaxAttempts {
+				return nil, "", false, lastErr
+			}
+			if err := sleepCtx(ctx, igRetryBackoff<<min(attempt-1, 3)); err != nil {
+				return nil, "", false, err
+			}
+			continue
+		}
+		if result.Error != 0 {
+			return nil, "", false, fmt.Errorf("instagram graphql error %d: %s (%s)", result.Error, sanitizeErrorBody(result.ErrorSummary), sanitizeErrorBody(result.ErrorDescription))
+		}
+		if len(result.Errors) > 0 {
+			return nil, "", false, fmt.Errorf("instagram graphql error: %s", sanitizeErrorBody(result.Errors[0].Message))
+		}
+		conn := igFeedConnectionFromGraphQL(result)
+		if conn == nil {
+			return nil, "", false, fmt.Errorf("instagram graphql response had no feed connection")
+		}
+		posts := make([]igFeedMedia, 0, len(conn.Edges))
+		for _, edge := range conn.Edges {
+			if edge.Node != nil {
+				posts = append(posts, *edge.Node)
+			}
+		}
+		return posts, conn.PageInfo.EndCursor, conn.PageInfo.HasNextPage, nil
+	}
+	return nil, "", false, lastErr
+}
+
+func igPostDedupeKey(post igFeedMedia) string {
+	if post.Code != "" {
+		return post.Code
+	}
+	if post.ID != "" {
+		return post.ID
+	}
+	if post.Pk != "" {
+		return post.Pk.String()
+	}
+	return ""
+}
+
+func fetchAllIgProfilePostsFromGraphQL(ctx context.Context, d *Deps, cookiesFile, csrfToken, username string, first igProfileFeed, html string, limit int, rl *ratelimit.Manager) []igFeedMedia {
+	all := make([]igFeedMedia, 0, len(first.Posts))
+	seen := map[string]bool{}
+	for _, p := range first.Posts {
+		all = append(all, p)
+		if key := igPostDedupeKey(p); key != "" {
+			seen[key] = true
+		}
+	}
+	if limit > 0 && len(all) >= limit {
+		return all[:limit]
+	}
+	if !first.HasNextPage {
+		return all
+	}
+	cursor := first.EndCursor
+	if cursor == "" {
+		narratef(ctx, kindWarn, reasonInfo, "", "", "[instagram] profile has older posts but page_info.end_cursor was empty\n")
+		return all
+	}
+	tokens := igProfileTokensFromHTML(html)
+	page := 1
+	for first.HasNextPage && cursor != "" {
+		if limit > 0 && len(all) >= limit {
+			break
+		}
+		page++
+		posts, nextCursor, hasNext, err := fetchIgProfilePostsGraphQLPage(ctx, d, cookiesFile, csrfToken, username, cursor, tokens, rl)
+		if err != nil {
+			narratef(ctx, kindWarn, reasonInfo, "", fmt.Sprintf("pagination stopped after %d posts", len(all)),
+				"[instagram] fetched %d posts from the profile; older posts stopped: %v\n", len(all), err)
+			break
+		}
+		if len(posts) == 0 {
+			break
+		}
+		for _, p := range posts {
+			key := igPostDedupeKey(p)
+			if key != "" && seen[key] {
+				continue
+			}
+			if key != "" {
+				seen[key] = true
+			}
+			all = append(all, p)
+		}
+		narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] profile page %d: %d posts (%d total)\n", page, len(posts), len(all))
+		if limit > 0 && len(all) >= limit {
+			return all[:limit]
+		}
+		if !hasNext || nextCursor == "" {
+			break
+		}
+		if nextCursor == cursor {
+			narratef(ctx, kindInfo, event.ReasonDuplicateCursor, "", "", "[instagram] repeated pagination cursor detected, stopping\n")
+			break
+		}
+		cursor = nextCursor
+		first.HasNextPage = hasNext
+	}
+	return all
 }
 
 func parseIgPostPage(html string) (*igFeedMedia, error) {
@@ -993,12 +1454,10 @@ func fetchAllIgPosts(ctx context.Context, d *Deps, cookiesFile, csrfToken, userI
 	// sessions. The profile page still server-renders the first page of the
 	// same feed, so prefer it and fall back to the API only if it is missing.
 	if username != "" {
-		posts, more, err := fetchIgProfilePostsFromWeb(ctx, d, cookiesFile, username)
+		feed, html, err := fetchIgProfileFromWeb(ctx, d, cookiesFile, username)
 		if err == nil {
-			narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] fetched %d posts from the profile page\n", len(posts))
-			if more && (limit == 0 || len(posts) < limit) {
-				narratef(ctx, kindWarn, reasonInfo, "", "", "[instagram] profile page only exposes the first %d posts; older posts need Instagram's authenticated API, which currently rejects web sessions\n", len(posts))
-			}
+			narratef(ctx, kindInfo, reasonInfo, "", "", "[instagram] fetched %d posts from the profile page\n", len(feed.Posts))
+			posts := fetchAllIgProfilePostsFromGraphQL(ctx, d, cookiesFile, csrfToken, username, feed, html, limit, rl)
 			if limit > 0 && len(posts) > limit {
 				posts = posts[:limit]
 			}

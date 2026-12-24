@@ -665,6 +665,112 @@ func TestParseIgProfilePosts(t *testing.T) {
 	if got := posts[1].CarouselMedia[1].VideoVersions[0].URL; got != "https://cdn.example/c2.mp4" {
 		t.Errorf("carousel video = %q", got)
 	}
+	feed, err := parseIgProfileFeed(string(data))
+	if err != nil {
+		t.Fatalf("parseIgProfileFeed: %v", err)
+	}
+	if feed.EndCursor != "CURSOR123" || !feed.HasNextPage {
+		t.Errorf("feed page info = %+v, want end cursor CURSOR123 and more pages", feed)
+	}
+}
+
+func TestIgProfileTokensFromHTML(t *testing.T) {
+	data, err := os.ReadFile("testdata/instagram_web_profile.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := igProfileTokensFromHTML(string(data))
+	if tokens.LSD != "test-lsd-token" || tokens.DTSG != "test-dtsg-token" {
+		t.Fatalf("tokens = %+v", tokens)
+	}
+	if tokens.ActorID != "17841445940774012" || tokens.EFPage != "PolarisProfilePostsTabRoute" {
+		t.Errorf("tokens = %+v", tokens)
+	}
+	if tokens.HasteSession == "" || tokens.ServerRevision == "" || tokens.HSI == "" {
+		t.Errorf("site data tokens missing: %+v", tokens)
+	}
+	if got := igJazoest(tokens.LSD); !strings.HasPrefix(got, "2") || len(got) < 2 {
+		t.Errorf("jazoest = %q", got)
+	}
+}
+
+func TestFetchAllIgProfilePostsGraphQLPagination(t *testing.T) {
+	data, err := os.ReadFile("testdata/instagram_web_profile.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+	feed, err := parseIgProfileFeed(html)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookiePath := filepath.Join(t.TempDir(), "cookies.txt")
+	if err := os.WriteFile(cookiePath, []byte(".instagram.com\tTRUE\t/\tTRUE\t0\tcsrftoken\ttest-csrf\n.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\ttest-session\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s, want POST", r.Method)
+		}
+		if got := r.Header.Get("X-FB-Friendly-Name"); got != igProfilePostsFriendlyName {
+			t.Errorf("friendly name = %q", got)
+		}
+		if got := r.Header.Get("X-FB-LSD"); got != "test-lsd-token" {
+			t.Errorf("x-fb-lsd = %q", got)
+		}
+		if got := r.Header.Get("X-CSRFToken"); got != "test-csrf" {
+			t.Errorf("csrf = %q", got)
+		}
+		if r.Header.Get("Cookie") == "" {
+			t.Error("missing Cookie header")
+		}
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		if r.Form.Get("lsd") != "test-lsd-token" || r.Form.Get("fb_dtsg") != "test-dtsg-token" {
+			t.Errorf("form tokens = lsd:%q dtsg:%q", r.Form.Get("lsd"), r.Form.Get("fb_dtsg"))
+		}
+		if r.Form.Get("doc_id") == "" || r.Form.Get("jazoest") == "" {
+			t.Errorf("missing doc_id/jazoest")
+		}
+		var vars map[string]any
+		if err := json.Unmarshal([]byte(r.Form.Get("variables")), &vars); err != nil {
+			t.Fatalf("variables JSON: %v", err)
+		}
+		if vars["username"] != "testprofile" {
+			t.Errorf("username = %v", vars["username"])
+		}
+		after, _ := vars["after"].(string)
+		w.Header().Set("Content-Type", "application/javascript")
+		switch after {
+		case "CURSOR123":
+			fmt.Fprint(w, `{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[{"node":{"code":"CCC333","pk":"4000000000000000003","media_type":1,"taken_at":1680000000,"user":{"pk":"9000000001","username":"testprofile"},"image_versions2":{"candidates":[{"url":"https://cdn.example/img3.jpg","width":100,"height":100}]}}},{"node":{"code":"AAA111","pk":"4000000000000000001","media_type":1}}],"page_info":{"end_cursor":"CURSOR456","has_next_page":true}}}}`)
+		case "CURSOR456":
+			fmt.Fprint(w, `{"data":{"node":{"polaris_ordered_timeline_connection":{"edges":[{"node":{"code":"DDD444","pk":"4000000000000000004","media_type":1,"taken_at":1670000000,"user":{"pk":"9000000001","username":"testprofile"},"image_versions2":{"candidates":[{"url":"https://cdn.example/img4.jpg","width":100,"height":100}]}}}],"page_info":{"end_cursor":"CURSOR789","has_next_page":false}}}} }`)
+		default:
+			t.Errorf("unexpected after cursor %q", after)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	oldURL := igProfilePostsGraphQLURL
+	igProfilePostsGraphQLURL = srv.URL
+	t.Cleanup(func() { igProfilePostsGraphQLURL = oldURL })
+
+	posts := fetchAllIgProfilePostsFromGraphQL(context.Background(), &Deps{HTTPClient: srv.Client()}, cookiePath, "test-csrf", "testprofile", feed, html, 0, nil)
+	if calls != 2 {
+		t.Errorf("graphql calls = %d, want 2", calls)
+	}
+	codes := make([]string, 0, len(posts))
+	for _, p := range posts {
+		codes = append(codes, p.Code)
+	}
+	want := []string{"AAA111", "BBB222", "CCC333", "DDD444"}
+	if strings.Join(codes, ",") != strings.Join(want, ",") {
+		t.Errorf("posts = %v, want %v", codes, want)
+	}
 }
 
 func TestParseIgPostPage(t *testing.T) {

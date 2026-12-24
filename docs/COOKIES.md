@@ -99,7 +99,7 @@ The file (or matching jars) is loaded and sent as the `Cookie` header on API req
 
 #### Instagram extractor
 
-The file (or matching jars) is loaded into memory; cookies are sent as the `Cookie` HTTP header on every API request, filtered to Instagram hosts. The `sessionid` cookie is required for authentication. The `csrftoken` cookie is extracted as the CSRF token (`X-CSRFToken` header).
+The file (or matching jars) is loaded into memory; cookies are sent as the `Cookie` HTTP header on every API request, filtered to Instagram hosts. The `sessionid` cookie is required for authentication. The `csrftoken` cookie is extracted as the CSRF token (`X-CSRFToken` header). Profile scans use these cookies and the tokens embedded in the profile page to paginate older posts through Instagram's web GraphQL endpoint.
 
 If `cookiesFile` is empty, the Instagram extractor returns an error: `"cookies file is required for Instagram"`.
 

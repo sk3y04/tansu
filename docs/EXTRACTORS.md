@@ -474,7 +474,7 @@ Uses Instagram's REST API v1 (`i.instagram.com/api/v1/`):
 | `/feed/reels_media/?reel_ids=highlight:{highlight_id}` | Fetch a story highlight's stories |
 | `/media/{media_id}/info/` | Get single post/reel metadata + media URLs |
 
-No GraphQL query hash tracking required (unlike Twitter). The REST API is simpler and more stable.
+**Profile posts:** the REST `/feed/user/` endpoint increasingly rejects web sessions, so profile scans read the first page from the server-rendered profile page's embedded `xdt_api__v1__feed__user_timeline_graphql_connection` (or `polaris_ordered_timeline_connection`) payload. Older pages are then fetched from `https://www.instagram.com/api/graphql` (`PolarisProfilePostsTabContentQuery_connection`) using the `LSD`, `DTSGInitialData`, route and session values embedded in that same profile HTML plus the session cookies and `X-CSRFToken`. Responses are deduplicated by post code. If the embedded tokens or GraphQL request fail, the scan keeps the posts already fetched and emits a warning. The persisted query `doc_id` defaults to `30713472481587388` and can be overridden with `INSTAGRAM_PROFILE_POSTS_DOC_ID` when Instagram rotates it.
 
 **User ID resolution** employs a multi-method cascade: the primary `web_profile_info` API call (with `Referer` header and fallback to `id` field if `pk` is empty), followed by web page HTML scraping (`profilePage_` pattern, iOS deep link meta tags, `user_id` JSON blobs), the `?__a=1&__d=1` JSON endpoint, and finally the `users/search` endpoint as a last resort.
 
@@ -515,7 +515,7 @@ ParseIgURL(rawURL) → IgTarget (profile | stories | highlight | post | reel)
   │
   ├─ Profile URL:
   │   resolveIgUserID() → multi-method cascade (API → web scrape → JSON → search)
-  │   fetchAllIgPosts() → feed/user/{id}/ with max_id cursor
+  │   fetchAllIgPosts() → profile page feed + GraphQL pagination (REST feed fallback)
   │
   ├─ Stories URL:
   │   resolveIgUserID() → multi-method cascade

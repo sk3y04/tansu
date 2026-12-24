@@ -165,6 +165,14 @@ function expand(): void {
   if (collapsed.value) collapsed.value = false;
 }
 
+function onTabsKeyDown(e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    expand();
+  }
+}
+
 defineExpose({ expand, toggleCollapsed, toggleMaximized, resetHeight });
 
 onBeforeUnmount(() => {
@@ -206,7 +214,11 @@ onBeforeUnmount(() => {
     <div class="pe-dock-bar">
       <div
         class="pe-dock-tabs"
+        role="group"
+        aria-label="Dock tabs"
+        tabindex="0"
         @click="expand"
+        @keydown="onTabsKeyDown"
       >
         <slot name="tabs" />
       </div>

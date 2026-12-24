@@ -642,13 +642,13 @@ func loopbackAuthorities(listenAddr string, publicPort int) (map[string]struct{}
 		for _, name := range []string{"localhost", "127.0.0.1", "::1"} {
 			withPort := net.JoinHostPort(name, port)
 			hosts[withPort] = struct{}{}
-			origins["http://"+withPort] = struct{}{}
+			origins[loopbackOrigin(withPort)] = struct{}{}
 		}
-		// Browsers omit the default HTTP port from Host and Origin on port 80.
+		// Browsers omit the default port from Host and Origin on port 80.
 		if port == "80" {
 			for _, name := range []string{"localhost", "127.0.0.1", "[::1]"} {
 				hosts[name] = struct{}{}
-				origins["http://"+name] = struct{}{}
+				origins[loopbackOrigin(name)] = struct{}{}
 			}
 		}
 	}
@@ -658,6 +658,12 @@ func loopbackAuthorities(listenAddr string, publicPort int) (map[string]struct{}
 func validPort(raw string) bool {
 	n, err := strconv.Atoi(raw)
 	return err == nil && n >= 1 && n <= 65535
+}
+
+// loopbackOrigin builds the browser Origin for a loopback Host. Local mode is
+// HTTP-only on loopback; TLS termination belongs in front of token mode.
+func loopbackOrigin(host string) string {
+	return (&url.URL{Scheme: "http", Host: host}).String()
 }
 
 // requireLocalAccess is the loopback-trusted gate: it rejects DNS-rebinding

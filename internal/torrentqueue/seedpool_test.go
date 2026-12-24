@@ -134,13 +134,10 @@ func TestRunJoinsClosingSeedAttempt(t *testing.T) {
 	}
 
 	sess := newPoolSession()
-	t.Cleanup(func() {
-		select {
-		case <-sess.closeHold:
-		default:
-			close(sess.closeHold)
-		}
-	})
+	var releaseOnce sync.Once
+	release := func() {
+		releaseOnce.Do(func() { close(sess.closeHold) })
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	runDone := make(chan error, 1)
@@ -148,7 +145,16 @@ func TestRunJoinsClosingSeedAttempt(t *testing.T) {
 		_, rerr := NewRunner(store, &fakeSeedOpener{Adapter: realAdapter(), next: sess},
 			Options{MaxActive: 1, MaxSeeds: 1, PollInterval: 10 * time.Millisecond}).Run(ctx)
 		runDone <- rerr
+		close(runDone)
 	}()
+	t.Cleanup(func() {
+		cancel()
+		release()
+		select {
+		case <-runDone:
+		case <-time.After(30 * time.Second):
+		}
+	})
 
 	select {
 	case <-sess.serveEntered:
@@ -178,5 +184,15 @@ func TestRunJoinsClosingSeedAttempt(t *testing.T) {
 	if probe, lerr := store.LockRunner(); lerr == nil {
 		_ = probe.Release()
 		t.Fatal("runner ownership was released while an attempt still owned a client")
+	}
+	cancel()
+	release()
+	select {
+	case rerr := <-runDone:
+		if rerr != nil {
+			t.Fatalf("Run returned error after Close finished: %v", rerr)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("Run never returned after Close finished")
 	}
 }

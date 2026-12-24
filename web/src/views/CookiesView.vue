@@ -431,9 +431,10 @@ async function clearJar(): Promise<void> {
           <input
             id="ck-file"
             ref="fileInput"
-            class="ck-file-hidden"
+            class="pe-sr-only"
             type="file"
             accept=".txt,.cookies,text/plain"
+            aria-label="Choose cookie file"
             @change="onFileSelected"
           >
           <span class="pe-mono ck-muted ck-file-name">
@@ -1074,10 +1075,6 @@ async function clearJar(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.ck-file-hidden {
-  display: none;
 }
 
 .ck-file-name {

@@ -12,6 +12,6 @@ go 1.27.5
 use (
 	.
 	./cmd/tansu
-	./web
 	./engine/externaltest
+	./web
 )

@@ -8,7 +8,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/anacrolix/generics v0.3.0
 	github.com/anacrolix/torrent v1.66.2
-	github.com/chromedp/cdproto v0.162.2
+	github.com/chromedp/cdproto v0.162.5
 	github.com/chromedp/chromedp v0.24.8
 	github.com/gen2brain/beeep v0.12.0
 	github.com/jackc/pgx/v5 v5.13.0
